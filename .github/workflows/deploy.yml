@@ -4,19 +4,6 @@ name: Deploy to Azure Static Web Apps (manual)
 # It does NOT run automatically on push.
 on:
   workflow_dispatch:
-    inputs:
-      deployment_target:
-        description: Deploy to the named preview or to production (main only)
-        type: choice
-        required: true
-        default: preview
-        options:
-          - preview
-          - production
-      include_madonna_status:
-        description: Include the opt-in Madonna live-status feature and managed API
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -26,23 +13,12 @@ jobs:
     runs-on: ubuntu-latest
     name: Build and deploy
     steps:
-      - name: Validate deployment target
-        env:
-          DEPLOYMENT_TARGET: ${{ inputs.deployment_target }}
+      - name: Require main
         run: |
-          case "$DEPLOYMENT_TARGET" in
-            preview) ;;
-            production)
-              if [ "$GITHUB_REF" != refs/heads/main ]; then
-                echo "::error::Production deployments must run from main."
-                exit 1
-              fi
-              ;;
-            *)
-              echo "::error::Select preview or production."
-              exit 1
-              ;;
-          esac
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Run this workflow from main."
+            exit 1
+          fi
 
       - name: Checkout
         uses: actions/checkout@v4
@@ -57,15 +33,13 @@ jobs:
 
       - name: Build
         env:
-          VITE_MADONNA_STATUS: ${{ inputs.include_madonna_status && 'true' || 'false' }}
+          VITE_MADONNA_STATUS: 'true'
         run: npm run build
 
       - name: Check live-status release
-        if: inputs.include_madonna_status
         run: npm run probe:status-pilot
 
       - name: Build Madonna status API
-        if: inputs.include_madonna_status
         run: npm run build:status-api
 
       - name: Deploy to Azure Static Web Apps
@@ -74,9 +48,8 @@ jobs:
           azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
           action: upload
           production_branch: main
-          deployment_environment: ${{ inputs.deployment_target == 'preview' && 'madonna-preview' || '' }}
           # We build above, so skip the action's built-in Oryx build and just upload dist/.
           skip_app_build: true
           skip_api_build: true
           app_location: "dist"
-          api_location: ${{ inputs.include_madonna_status && 'dist-api' || '' }}
+          api_location: "dist-api"

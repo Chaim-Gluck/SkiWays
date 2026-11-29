@@ -266,7 +266,7 @@ The `/__dev/madonna-status` endpoint is development-only.
 The status-pilot probe covers parser, clock, HTTP, routing and server-rendered UI
 behavior without rendering a map.
 
-### Optional managed Madonna live status
+### Managed Madonna live status
 
 The existing Azure Static Web App can serve `GET /api/madonna-status`. The function
 fetches the two operator pages on demand, shares concurrent refreshes within the same
@@ -275,28 +275,17 @@ resort-local midnight. An outage returns unavailable; it cannot masquerade as an
 report. Memory caching does not enforce a global limit across multiple instances.
 No new storage account, database, separate Function App or scheduled job is required.
 
-This mode is off by default. After operator terms for automated access and public reuse
-are confirmed, the manual deployment workflow's `include_madonna_status` input includes
-the panel and the API package. `npm run build:status-api` packages the Node 22 function
-into `dist-api` separately from the frontend. The function refuses requests unless the
-Azure app setting `MADONNA_STATUS_ENABLED` is exactly `true`; remove it to turn off data
-access without a code deployment. No request is made with the preference off or at an
+The manual deployment from `main` includes the Madonna panel and API automatically.
+`npm run build:status-api` packages the Node 22 function into `dist-api` separately from
+the frontend. The function refuses requests unless the Azure app setting
+`MADONNA_STATUS_ENABLED` is exactly `true`; set it after confirming operator terms for
+automated access and public reuse. Remove it to turn off data access without a code
+deployment. The browser preference remains off by default. No request is made with it off or at an
 unsupported resort. Only a usable report suppresses the assumed-open notice and adds
 reviewed closures to **Now** routing. An expired or failed report restores manual-only
 behavior and its warnings; old results are displayed for reference only. A deployment
 with the feature enabled uses the same reviewed Madonna difficulty floors when
 live status is opted in; the operator feed cannot change those floors.
-
-For the first Azure trial, use **Actions → Deploy to Azure Static Web Apps (manual)**
-with `deployment_target=preview` (the default) and `include_madonna_status=true`.
-This targets the named Azure environment `madonna-preview`, not the live site.
-Preview URLs are not private by default. In Azure, select the preview environment
-before setting `MADONNA_STATUS_ENABLED=true`; leave the production setting unchanged.
-Use the preview URL from the deployment to check that `/api/madonna-status` returns
-404 with the setting off and a JSON report when enabled. Then check **Closed today**
-and **Refresh status** with the preference on, and verify that an unavailable report
-returns the app to manual closures. Choose `deployment_target=production` from `main`
-only for a separately approved release.
 
 > **Contributors / AI agents:** see [`AGENTS.md`](./AGENTS.md) for architecture, data model,
 > domain invariants, gotchas, and conventions.
@@ -440,7 +429,8 @@ Hosted on a **static web host** as a plain static site. Deploys are **manual** �
 `git push` never publishes.
 
 - **GitHub Actions (recommended):** Actions tab → *Deploy to Azure Static Web Apps (manual)* →
-  **Run workflow**. It builds on the runner and uploads `dist/`. It reads the deploy token from
+  **Run workflow** from `main`. There are no deployment options to select. It builds on the
+  runner and uploads `dist/` and `dist-api/`. It reads the deploy token from
   the repository secret `AZURE_STATIC_WEB_APPS_API_TOKEN` (stored in GitHub, never in the repo)
   and installs the committed dependency versions from public npm with `npm ci`, so it
   doesn't depend on any local registry.

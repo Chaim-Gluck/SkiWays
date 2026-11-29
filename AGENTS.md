@@ -2906,8 +2906,8 @@ states, not two closures or last-row-wins state. Neither local trial activates a
 production endpoint or cloud resource. The optional SWA `/api/madonna-status` shares
 the fixed upstream loader and parser under `server`. It returns data on
 demand, with a one-minute per-instance memory cache and no scheduled job or storage.
-The manual workflow excludes the function and panel unless `include_madonna_status`
-is selected, and the function refuses requests until `MADONNA_STATUS_ENABLED=true`
+The manual workflow from `main` always includes the function and panel, with no deployment
+inputs. The function refuses requests until `MADONNA_STATUS_ENABLED=true`
 is set after access/reuse review. With the preference off, on unsupported resorts, or
 after a failed or expired report, keep the manual closure behavior. Suppress the
 assumed-open warning only while a usable Madonna report is applied (or defer it while
