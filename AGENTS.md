@@ -2903,12 +2903,11 @@ and Skiweg Malghetto (39) apply a difficulty floor to both the graph and map in 
 when Madonna live status is in use. The status feed itself cannot change difficulty.
 Duplicate Colarin-Patascoss observations must describe one physical service and consistent
 states, not two closures or last-row-wins state. Neither local trial activates a
-production endpoint or cloud resource. The optional SWA `/api/madonna-status` shares
+production endpoint or cloud resource. The SWA `/api/madonna-status` shares
 the fixed upstream loader and parser under `server`. It returns data on
 demand, with a one-minute per-instance memory cache and no scheduled job or storage.
 The manual workflow from `main` always includes the function and panel, with no deployment
-inputs. The function refuses requests until `MADONNA_STATUS_ENABLED=true`
-is set after access/reuse review. With the preference off, on unsupported resorts, or
+inputs. The function needs no Azure app setting. With the preference off, on unsupported resorts, or
 after a failed or expired report, keep the manual closure behavior. Suppress the
 assumed-open warning only while a usable Madonna report is applied (or defer it while
 the initial report loads). Never suppress coverage, hours or terrain warnings.

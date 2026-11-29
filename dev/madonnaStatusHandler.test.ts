@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createMadonnaStatusHandler } from '../server/madonnaStatusHandler.ts';
 import { OperatorBackoff } from '../server/madonnaUpstream.ts';
-import { MADONNA_STATUS_PATH, requestManagedMadonnaStatus, type MadonnaPreview } from '../src/dev/madonnaStatus.ts';
+import madonnaStatus from '../server/swa/madonna-status/index.ts';
+import { MADONNA_LIFTS_URL, MADONNA_STATUS_PATH, requestManagedMadonnaStatus, type MadonnaPreview } from '../src/dev/madonnaStatus.ts';
 import { PilotRequestError } from '../src/dev/statusRequest.ts';
 
 const START = Date.parse('2026-11-29T10:00:00.000Z');
@@ -22,30 +23,35 @@ function snapshot(lifts: number, pistes = lifts): MadonnaPreview {
   };
 }
 
-test('the server gate prevents any operator requests while disabled, including cached replies', async () => {
-  let enabled = false;
+test('the server fetches on GET only', async () => {
   let loads = 0;
   const handler = createMadonnaStatusHandler({
-    enabled: () => enabled, now: () => START, load: async () => { loads++; return snapshot(START); },
+    now: () => START, load: async () => { loads++; return snapshot(START); },
   });
-  assert.equal((await handler('GET', unexpectedLog)).status, 404);
-  assert.equal(loads, 0);
-  enabled = true;
   const wrongMethod = await handler('POST', unexpectedLog);
   assert.equal(wrongMethod.status, 405);
   assert.equal(wrongMethod.headers.Allow, 'GET');
   assert.equal(loads, 0);
   assert.equal((await handler('GET', unexpectedLog)).status, 200);
-  enabled = false;
-  assert.equal((await handler('GET', unexpectedLog)).status, 404);
   assert.equal(loads, 1);
+});
+
+test('the Azure entry point fetches on demand without an enable setting', async t => {
+  const fetcher = t.mock.method(globalThis, 'fetch', async (url: string) => {
+    assert.equal(url, MADONNA_LIFTS_URL);
+    return new Response(null, { status: 503 });
+  });
+  const response = await madonnaStatus({ log: { error() {} } }, { method: 'GET' });
+  assert.equal(fetcher.mock.callCount(), 1);
+  assert.equal(response.status, 503);
+  assert.deepEqual(JSON.parse(response.body), { error: 'upstream' });
 });
 
 test('requests coalesce per instance and refresh only on demand without renewing retrieval timestamps', async () => {
   let time = START;
   let loads = 0;
   const handler = createMadonnaStatusHandler({
-    enabled: () => true, now: () => time, load: async () => { loads++; return snapshot(time); },
+    now: () => time, load: async () => { loads++; return snapshot(time); },
   });
   const responses = await Promise.all(Array.from({ length: 10 }, () => handler('GET', unexpectedLog)));
   assert.equal(loads, 1);
@@ -67,7 +73,7 @@ test('midnight invalidates the old report and a split-day response is not publis
   let loads = 0;
   const errors: string[] = [];
   const handler = createMadonnaStatusHandler({
-    enabled: () => true, now: () => time,
+    now: () => time,
     load: async () => ++loads === 1 ? snapshot(time) : snapshot(MIDNIGHT - 10_000, time),
   });
   assert.equal((await handler('GET', unexpectedLog)).status, 200);
@@ -86,7 +92,7 @@ test('an upstream failure does not return stale data and honors the operator bac
   const messages: string[] = [];
   const log = (message: string) => { messages.push(message); };
   const handler = createMadonnaStatusHandler({
-    enabled: () => true, now: () => time, load: async () => {
+    now: () => time, load: async () => {
       if (++loads === 2) throw new OperatorBackoff(429, '180', time);
       return snapshot(time);
     },
@@ -107,7 +113,7 @@ test('an upstream failure does not return stale data and honors the operator bac
   assert.equal(loads, 3);
 });
 
-test('the managed client uses the fixed same-origin GET and distinguishes a disabled API', async () => {
+test('the managed client uses the fixed same-origin GET and handles an unavailable API', async () => {
   const signal = new AbortController().signal;
   assert.deepEqual(await requestManagedMadonnaStatus(signal, async (url, init) => {
     assert.equal(url, MADONNA_STATUS_PATH);

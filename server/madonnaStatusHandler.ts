@@ -4,7 +4,6 @@ import { fetchMadonnaStatus, OperatorBackoff } from './madonnaUpstream.ts';
 const REFRESH_MS = 60_000;
 
 interface StatusHandlerOptions {
-  enabled: () => boolean;
   load?: () => Promise<MadonnaPreview>;
   now?: () => number;
 }
@@ -25,8 +24,8 @@ function reply(status: number, body: unknown, headers: Record<string, string> = 
 }
 
 export function createMadonnaStatusHandler({
-  enabled, load = fetchMadonnaStatus, now = Date.now,
-}: StatusHandlerOptions) {
+  load = fetchMadonnaStatus, now = Date.now,
+}: StatusHandlerOptions = {}) {
   let latest: { snapshot: MadonnaPreview; expiresAt: number } | undefined;
   let inFlight: Promise<MadonnaPreview> | undefined;
   let retryAt = -Infinity;
@@ -36,7 +35,6 @@ export function createMadonnaStatusHandler({
   });
 
   return async (method: string, logError: (message: string) => void) => {
-    if (!enabled()) return reply(404, { error: 'unavailable' });
     if (method !== 'GET') return reply(405, { error: 'method' }, { Allow: 'GET' });
     const at = now();
     if (latest && at < latest.expiresAt) return reply(200, latest.snapshot);
@@ -61,7 +59,7 @@ export function createMadonnaStatusHandler({
     }
     try {
       const snapshot = await inFlight;
-      return enabled() ? reply(200, snapshot) : reply(404, { error: 'unavailable' });
+      return reply(200, snapshot);
     } catch {
       return unavailable();
     }

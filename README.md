@@ -277,10 +277,9 @@ No new storage account, database, separate Function App or scheduled job is requ
 
 The manual deployment from `main` includes the Madonna panel and API automatically.
 `npm run build:status-api` packages the Node 22 function into `dist-api` separately from
-the frontend. The function refuses requests unless the Azure app setting
-`MADONNA_STATUS_ENABLED` is exactly `true`; set it after confirming operator terms for
-automated access and public reuse. Remove it to turn off data access without a code
-deployment. The browser preference remains off by default. No request is made with it off or at an
+the frontend. The deployed endpoint needs no Azure app setting. Confirm operator terms
+for automated access and public reuse before deploying. The browser preference
+remains off by default. The browser does not request the feed with the preference off or at an
 unsupported resort. Only a usable report suppresses the assumed-open notice and adds
 reviewed closures to **Now** routing. An expired or failed report restores manual-only
 behavior and its warnings; old results are displayed for reference only. A deployment
