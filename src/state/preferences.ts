@@ -12,6 +12,7 @@ export function loadPreferences(): Preferences {
     const merged: Preferences = {
       ...DEFAULT_PREFERENCES,
       ...parsed,
+      useLiveStatus: parsed.useLiveStatus === true,
       speeds: { ...DEFAULT_PREFERENCES.speeds, ...(parsed.speeds ?? {}) },
     };
     // Self-heal: base per-colour speeds are derived from the model, never persisted. Only keep a

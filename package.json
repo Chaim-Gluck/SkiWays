@@ -6,8 +6,10 @@
     "scripts": {
         "dev": "vite",
         "build": "tsc -b && vite build",
+        "build:status-api": "node server/swa/build.mjs",
         "lint": "oxlint",
         "preview": "vite preview",
+        "probe:status-pilot": "tsx --tsconfig tsconfig.pilot.json --test dev/cerviniaStatus.test.ts dev/cerviniaMatching.test.ts dev/cerviniaRestrictions.test.ts dev/routeAvailability.test.ts dev/routingTrialUi.test.tsx dev/madonnaStatus.test.ts dev/madonnaStatusUi.test.tsx dev/madonnaStatusHandler.test.ts dev/madonnaRestrictions.test.ts dev/madonnaLiftReview.test.ts dev/statusTrial.test.ts",
         "data": "tsx pipeline/build.ts",
         "data:all": "tsx pipeline/build.ts all",
         "data:refresh": "tsx pipeline/build.ts all --refresh",
@@ -61,6 +63,7 @@
         "@types/stylis": "^4.2.7",
         "@vitejs/plugin-react": "^6.0.3",
         "oxlint": "^1.71.0",
+        "parse5": "^8.1.1",
         "pngjs": "^7.0.0",
         "tsx": "^4.23.1",
         "typescript": "~6.0.2",

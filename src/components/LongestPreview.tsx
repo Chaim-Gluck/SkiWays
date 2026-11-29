@@ -12,6 +12,7 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import CloseIcon from '@mui/icons-material/Close';
 import DownhillSkiingIcon from '@mui/icons-material/DownhillSkiing';
 import MyLocationIcon from '@mui/icons-material/MyLocation';
+import { tr } from '../utils/text';
 
 interface Props {
   runs: LongestRunView[];
@@ -79,6 +80,11 @@ export function LongestPreview({ runs, index, onPrev, onNext, onDetails, onDismi
       {run.usesInferred && (
         <Typography variant="caption" color="warning.main" sx={{ display: 'block', mb: 0.5 }}>
           {t('longest.inferredWarning')}
+        </Typography>
+      )}
+      {run.operatingStatus && (
+        <Typography variant="caption" color={run.operatingStatus.applied ? 'text.secondary' : 'warning.main'} sx={{ display: 'block', mt: 0.5 }}>
+          {tr(t, run.operatingStatus.notice)}
         </Typography>
       )}
 

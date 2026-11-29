@@ -10,6 +10,7 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+dist-api
 *.local
 
 # Local corp npm registry override (not for CI / other users)

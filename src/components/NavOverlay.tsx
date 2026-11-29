@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import type { DisplayStep } from '../types/domain';
+import type { DisplayStep, TextRef } from '../types/domain';
 import type { LivePosition } from '../hooks/useLiveLocation';
 import { posAtS, type RoutePath, type TurnDir } from '../routing/navigation';
 import { tr, SHIELD_SLOT } from '../utils/text';
@@ -26,6 +26,7 @@ import TurnSlightRightIcon from '@mui/icons-material/TurnSlightRight';
 import StraightIcon from '@mui/icons-material/Straight';
 import AltRouteIcon from '@mui/icons-material/AltRoute';
 import CloseIcon from '@mui/icons-material/Close';
+import RefreshIcon from '@mui/icons-material/Refresh';
 
 interface StepInfo {
   current?: DisplayStep;
@@ -42,6 +43,11 @@ interface Props {
   waiting: boolean;
   onExit: () => void;
   onReroute: () => void;
+  routeWarning?: TextRef;
+  canReroute?: boolean;
+  statusNotice?: TextRef;
+  onRefreshStatus?: () => void;
+  statusBusy?: boolean;
   /**
    * GPS simulator. Shown to end users only in Preview mode (`preview: true`), which App offers when
    * navigation cannot work for real — no fix, or a fix far from the resort. In DEV it is always
@@ -166,7 +172,10 @@ function StepBadge({ step, big, inline }: { step?: DisplayStep; big?: boolean; i
   return <span className={`${big ? 'pdot big' : 'pdot'}${inline ? ' inline' : ''}`} style={{ background: bg }} title={step.color ? t(`color.${step.color}`) : t('nav.runBadge')} />;
 }
 
-export function NavOverlay({ step, remaining, speedMps, offRoute, waiting, onExit, onReroute, sim }: Props) {
+export function NavOverlay({
+  step, remaining, speedMps, offRoute, waiting, onExit, onReroute, sim,
+  routeWarning, canReroute = true, statusNotice, onRefreshStatus, statusBusy = false,
+}: Props) {
   const { t, i18n } = useTranslation();
   // The bottom bar is pinned to the physical corners in EVERY language (see the split-corner
   // comment below), so the two elements need a direction-aware `flexDirection` rather than the
@@ -180,6 +189,12 @@ export function NavOverlay({ step, remaining, speedMps, offRoute, waiting, onExi
   // circle shows the number a real run would show. A fixed 12 m/s dial is what made a red run
   // read 43 km/h for a skier whose model says 33.
   const [simS, setSimS] = useState(0);  const [playing, setPlaying] = useState(false);
+  const reviewRequired = !!routeWarning;
+  useEffect(() => {
+    setPlaying(false);
+    setSimS(0);
+  }, [sim?.path]);
+  useEffect(() => { if (reviewRequired) setPlaying(false); }, [reviewRequired]);
   const [speed, setSpeed] = useState(12); // m/s (DEV)
   const [factor, setFactor] = useState(1); // x modelled pace (Preview)
   const pace = sim?.pace;
@@ -238,7 +253,7 @@ export function NavOverlay({ step, remaining, speedMps, offRoute, waiting, onExi
   }, [preview, sim?.path]);
 
   useEffect(() => {
-    if (!playing || !sim?.path) return;
+    if (!playing || !sim?.path || reviewRequired) return;
     const dt = 0.5;
     const id = window.setInterval(() => {
       setSimS((s) => {
@@ -250,7 +265,7 @@ export function NavOverlay({ step, remaining, speedMps, offRoute, waiting, onExi
       });
     }, dt * 1000);
     return () => window.clearInterval(id);
-  }, [playing, advanceMps, displayMps, sim]);
+  }, [playing, advanceMps, displayMps, sim, reviewRequired]);
 
   return (
     <>
@@ -286,12 +301,14 @@ export function NavOverlay({ step, remaining, speedMps, offRoute, waiting, onExi
             pointerEvents: 'auto', width: '100%', maxWidth: 620,
             '@media (min-width: 821px)': { maxWidth: 460 },
             borderRadius: 3, overflow: 'hidden',
-            bgcolor: offRoute ? 'error.main' : NAV_BAR_BG,
+            bgcolor: offRoute || reviewRequired ? 'error.main' : NAV_BAR_BG,
             color: '#fff',
           }}
         >
           <Box sx={{ px: 1.75, py: 0.6 }}>
-          {waiting ? (
+          {routeWarning ? (
+            <Typography role="alert" sx={{ fontWeight: 700, fontSize: 16 }}>{tr(t, routeWarning)}</Typography>
+          ) : waiting ? (
             <Typography sx={{ fontWeight: 800, fontSize: 18 }}>{t('nav.waitingLocation')}</Typography>
           ) : offRoute ? (
             <>
@@ -342,6 +359,16 @@ export function NavOverlay({ step, remaining, speedMps, offRoute, waiting, onExi
             </Box>
           )}
           </Box>
+          {statusNotice && (
+            <Box sx={{ px: 1.75, pb: 0.75 }}>
+              <Typography variant="caption" sx={{ display: 'block' }}>{tr(t, statusNotice)}</Typography>
+              {onRefreshStatus && (
+                <Button size="small" color="inherit" startIcon={<RefreshIcon />} loading={statusBusy} onClick={onRefreshStatus}>
+                  {t('statusPilot.refresh')}
+                </Button>
+              )}
+            </Box>
+          )}
         </Paper>
 
         {/* Non-dismissable: a simulated position must never be mistakable for a real one. */}
@@ -387,7 +414,7 @@ export function NavOverlay({ step, remaining, speedMps, offRoute, waiting, onExi
             {!preview && (
               <Typography variant="caption" sx={{ fontWeight: 700 }}>{t('nav.devSim')}</Typography>
             )}
-            <IconButton size="small" onClick={() => setPlaying((p) => !p)} aria-label={playing ? t('nav.pause') : t('nav.play')}>
+            <IconButton size="small" disabled={reviewRequired} onClick={() => setPlaying((p) => !p)} aria-label={playing ? t('nav.pause') : t('nav.play')}>
               {playing ? <PauseIcon fontSize="small" /> : <PlayArrowIcon fontSize="small" />}
             </IconButton>
             <IconButton
@@ -415,7 +442,7 @@ export function NavOverlay({ step, remaining, speedMps, offRoute, waiting, onExi
                   <IconButton
                     size="small"
                     aria-label={t('preview.skipTurn')}
-                    disabled={!nextSkipS}
+                    disabled={!nextSkipS || reviewRequired}
                     onClick={() => {
                       if (nextSkipS == null || !sim.path) return;
                       setSimS(nextSkipS);
@@ -539,7 +566,9 @@ export function NavOverlay({ step, remaining, speedMps, offRoute, waiting, onExi
               sides: 20px of air at the reading end, and 52px at the other so the arrival clock
               never crowds the ✕. */}
           <Box sx={{ flex: 1, minWidth: 0 }}>
-            {remaining ? (
+            {routeWarning ? (
+              <Typography variant="body2">{t('statusTrial.navReviewShort')}</Typography>
+            ) : remaining ? (
               <>
                 {/* ARRIVAL CLOCK ON TOP. It is the reading you act on: "19:47" is what you compare
                     against a lift closing time or a lunch booking, while "36 min left" is the same
@@ -583,17 +612,21 @@ export function NavOverlay({ step, remaining, speedMps, offRoute, waiting, onExi
           </Box>
           </Box>
           {/* Re-route is an action, not a reading; its own row keeps it from crowding the ETA. */}
-          {offRoute && (
+          {(offRoute || reviewRequired) && (
             <Box sx={{ px: 1.5, pb: 0.75 }}>
               <Button
                 fullWidth
                 variant="contained"
                 startIcon={<AltRouteIcon />}
                 onClick={onReroute}
+                disabled={!canReroute}
                 sx={{ borderRadius: 5, textTransform: 'none', fontWeight: 700, px: 2, boxShadow: 2, flexShrink: 0 }}
               >
                 {t('nav.reroute')}
               </Button>
+              {!canReroute && (
+                <Typography variant="caption">{t('statusTrial.rerouteNeedsFix')}</Typography>
+              )}
             </Box>
           )}
         </Paper>

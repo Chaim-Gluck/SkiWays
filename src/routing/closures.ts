@@ -1,7 +1,7 @@
-import type { GraphEdge, ResortGraph, TextRef } from '../types/domain';
+import type { GraphEdge, ResortGraph, TextRef } from '../types/domain.ts';
 
 /** Canonical closure key for a piste (ref + name so different runs sharing a ref stay distinct). */
-export function pisteClosureKey(edge: GraphEdge): string | null {
+export function pisteClosureKey(edge: Pick<GraphEdge, 'pisteRef' | 'pisteName'>): string | null {
   const ref = edge.pisteRef;
   const name = edge.pisteName;
   if (ref && name) return `piste:${ref}~${name}`;
@@ -26,9 +26,13 @@ export function edgeClosureKeys(edge: GraphEdge): string[] {
     const k = liftClosureKey(edge);
     if (k) keys.push(k);
   }
-  if (edge.kind === 'piste') {
+  // Real piste flats/reverse traverses keep their source-way identity even when typed connector.
+  if (edge.kind === 'piste' || (edge.kind === 'connector' && edge.srcWayId != null && !edge.custom)) {
     const k = pisteClosureKey(edge);
     if (k) keys.push(k);
+    // A reviewed display label must not clear a closure saved under the original label.
+    const original = edge.sourcePisteLabel && pisteClosureKey(edge.sourcePisteLabel);
+    if (original && original !== k) keys.push(original);
   }
   return keys;
 }

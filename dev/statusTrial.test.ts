@@ -1,0 +1,169 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import type { ResortGraph, RouteType, TimingMode } from '../src/types/domain';
+import { DEFAULT_PREFERENCES } from '../src/config/defaults';
+import { mergeCurrentClosures } from '../src/routing/closurePolicy';
+import { resolveClosedEdgeIds } from '../src/routing/closures';
+import { findLongestRuns, planRoutes, routeForEdges, routeForNavigation } from '../src/routing/plan';
+import { closedRemainingEdges, heldClosureEdges } from '../src/routing/routeAvailability';
+import {
+  trialDecision, trialProvenance, usableTrialAssessment, type TrialAssessment, type TrialPresentation,
+} from '../src/dev/statusTrial';
+import type { MadonnaPreview, MadonnaRow } from '../src/dev/madonnaStatus';
+import { assessMadonnaRouting } from '../src/dev/madonnaRestrictions';
+import { MADONNA_TRIAL } from '../src/dev/useMadonnaRoutingTrial';
+
+const NOW = Date.parse('2026-11-18T10:10:00.000Z');
+const MIDNIGHT = Date.parse('2026-11-18T23:00:00.000Z');
+const presentation: TrialPresentation<TrialAssessment> = {
+  sourceId: 'fixture-source',
+  reasonKey: reason => `fixture.reason.${reason}`,
+  appliedKey: refresh => refresh ? 'fixture.refresh' : 'fixture.applied',
+  navKey: refresh => refresh ? 'fixture.navRefresh' : 'fixture.nav',
+  noReviewedKey: 'fixture.noReviewed', unverifiedKey: 'fixture.unverified',
+};
+function assessment(changes: Partial<TrialAssessment> = {}): TrialAssessment {
+  return {
+    reason: 'ready', sourceAt: null, fetchedAt: NOW - 60_000, validUntil: MIDNIGHT, refreshRecommended: false,
+    reviewedItems: [{ sourceId: 'service', name: 'Service', kind: 'lift', edgeIds: ['e1'], state: 'closed' }],
+    closedKeys: ['edge:e1'], ...changes,
+  };
+}
+
+test('one trial policy gates activation, unknowns, action-time expiry and arrive-by without losing manual closures', () => {
+  const known = assessment();
+  for (const [enabled, mode, at, applied] of [
+    [false, 'now', NOW, false], [true, 'now', NOW, true],
+    [true, 'arrive_by', NOW, false], [true, 'now', MIDNIGHT - 1, true],
+    [true, 'now', MIDNIGHT, false], [true, 'now', NaN, false],
+  ] as const) {
+    const result = trialDecision(known, enabled, mode, at, presentation);
+    assert.equal(result.applied, applied);
+    assert.deepEqual(result.keys, applied ? ['edge:e1'] : []);
+    assert.deepEqual(mergeCurrentClosures(['piste:manual'], {
+      enabled: result.enabled, eligible: result.applied, validUntil: result.assessment.validUntil, keys: result.keys,
+    }, mode, at), applied ? ['piste:manual', 'edge:e1'] : ['piste:manual']);
+  }
+  for (const invalid of [
+    assessment({ reason: 'different-day' }), assessment({ validUntil: null }),
+    assessment({ validUntil: Infinity }), assessment({ reviewedItems: [] }),
+    assessment({ reviewedItems: [{ ...known.reviewedItems[0], state: 'unknown' }], closedKeys: [] }),
+  ]) assert.equal(usableTrialAssessment(invalid, NOW), false);
+  assert.equal(trialDecision(known, true, 'now', MIDNIGHT, presentation).notice.key, 'fixture.unverified');
+});
+
+test('refresh advice and row ordering do not change effective restrictions, but source ownership does', () => {
+  const original = trialDecision(assessment({ closedKeys: ['edge:e2', 'edge:e1', 'edge:e2'] }), true, 'now', NOW, presentation);
+  const older = trialDecision(assessment({ closedKeys: ['edge:e1', 'edge:e2'], refreshRecommended: true }), true, 'now', NOW + 21 * 60_000, presentation);
+  assert.equal(original.signature, older.signature);
+  assert.deepEqual(older.keys, ['edge:e1', 'edge:e2']);
+  assert.equal(older.notice.key, 'fixture.refresh');
+  const otherSource = trialDecision(older.assessment, true, 'now', NOW, { ...presentation, sourceId: 'another-source' });
+  assert.notEqual(otherSource.signature, older.signature);
+  const open = trialDecision(assessment({
+    reviewedItems: [{ ...assessment().reviewedItems[0], state: 'open' }], closedKeys: [],
+  }), true, 'now', NOW, presentation);
+  assert.equal(open.applied, true);
+  assert.deepEqual(open.keys, []);
+});
+
+test('route provenance records the real source and retrieval separately, never inventing an observation update time', () => {
+  const observation = trialDecision(assessment(), true, 'now', NOW, presentation);
+  const status = trialProvenance(observation, NOW)!;
+  assert.equal(status.sourceId, 'fixture-source');
+  assert.equal(status.sourceTime, undefined);
+  assert.equal(status.retrievedAt, new Date(NOW - 60_000).toISOString());
+  assert.equal(status.validUntil, new Date(MIDNIGHT).toISOString());
+  assert.equal(status.notice.params?.count, 1);
+  const report = trialProvenance(trialDecision(assessment({ sourceAt: NOW - 5 * 60_000 }), true, 'now', NOW, {
+    ...presentation, sourceId: 'dated-source',
+  }), NOW)!;
+  assert.equal(report.sourceTime, new Date(NOW - 5 * 60_000).toISOString());
+  assert.equal(report.sourceId, 'dated-source');
+  assert.equal(status.sourceTime, undefined);
+  assert.equal(trialProvenance(trialDecision(assessment(), false, 'now', NOW, presentation), NOW), undefined);
+  const future = trialProvenance(trialDecision(assessment(), true, 'arrive_by', NOW, presentation), NOW)!;
+  assert.equal(future.applied, false);
+  assert.equal(future.notice.key, 'statusTrial.futurePlan');
+});
+
+const graph: ResortGraph = JSON.parse(readFileSync(new URL('../public/resorts/madonna-di-campiglio/graph.json', import.meta.url), 'utf8'));
+function row(sourceId: string, kind: MadonnaRow['kind'], ref: string, name: string, sourceType: string): MadonnaRow {
+  return {
+    id: JSON.stringify([kind, sourceId]), sourceId, kind, ref, name, sourceType, area: 'madonna',
+    rawStatus: 'Chiuso', rawCode: '0', hours: null, period: null, lengthM: null, dropM: null,
+  };
+}
+function snapshot(): MadonnaPreview {
+  const fetchedAt = '2026-11-18T10:04:00.000Z';
+  return {
+    version: 1, sourceUpdatedAt: null, fetchedAt, pageFetchedAt: { lifts: fetchedAt, pistes: fetchedAt },
+    items: [
+      row('2236', 'lift', '45', "Groste' 1", 'Cabinovia'),
+      row('2265', 'piste', '60', 'Graffer', 'Pista blu'),
+    ],
+  };
+}
+function context(data: MadonnaPreview, enabled: boolean, mode: TimingMode = 'now', at = NOW) {
+  const assessed = assessMadonnaRouting(data, graph, at);
+  const decision = trialDecision(assessed, enabled, mode, at, MADONNA_TRIAL);
+  const keys = mergeCurrentClosures([], {
+    enabled, eligible: decision.applied, validUntil: assessed.validUntil, keys: decision.keys,
+  }, mode, at);
+  return { assessed, decision, keys };
+}
+
+test('Madonna reviewed lift and piste closures reach planning, longest, replay and navigation through the common context', () => {
+  const data = snapshot();
+  const on = context(data, true);
+  assert.equal(on.assessed.reviewedItems.filter(item => item.kind === 'lift').length, 1);
+  assert.equal(on.assessed.reviewedItems.filter(item => item.kind === 'piste').length, 1);
+  assert.equal(on.decision.sourceId, 'madonna-local-trial');
+  assert.equal(trialProvenance(on.decision, NOW)?.sourceTime, undefined);
+  assert(on.keys.length > 0);
+  const blocked = resolveClosedEdgeIds(graph, on.keys);
+  const lift = graph.edges.find(edge => blocked.has(edge.id) && edge.kind === 'lift' && !edge.isDownload)!;
+  const piste = graph.edges.find(edge => blocked.has(edge.id) && edge.kind === 'piste')!;
+  assert(lift && piste);
+  const off = context(data, false);
+  const future = context(data, true, 'arrive_by');
+  for (const edge of [lift, piste]) {
+    const route = routeForEdges(graph, DEFAULT_PREFERENCES, [edge], 'available', off.keys, new Date(NOW));
+    assert(route);
+    assert.equal(routeForEdges(graph, DEFAULT_PREFERENCES, [edge], 'closed', on.keys, new Date(NOW)), null);
+    assert.equal(routeForNavigation(graph, DEFAULT_PREFERENCES, route, on.keys, new Date(NOW)), null);
+    assert(routeForNavigation(graph, DEFAULT_PREFERENCES, route, future.keys, new Date(NOW)));
+    const remaining = closedRemainingEdges(route, blocked, 0);
+    assert(remaining.includes(edge.id));
+    assert(heldClosureEdges(route, [], remaining, 0).includes(edge.id));
+  }
+  for (const routeType of ['balanced', 'fastest', 'fewest_lifts', 'preferred', 'longest'] satisfies RouteType[]) {
+    const planned = planRoutes(graph, {
+      resortId: graph.resortId, fromNodeId: piste.from, toNodeId: piste.to,
+      timing: { mode: 'now' }, prefs: { ...DEFAULT_PREFERENCES, routeType }, closedKeys: on.keys,
+    });
+    assert(planned.routes.every(route => route.legs.every(leg => !blocked.has(leg.edgeId))), routeType);
+  }
+  const runs = findLongestRuns(graph, DEFAULT_PREFERENCES, 3, on.keys);
+  assert(runs.length > 0);
+  assert(runs.every(run => run.edges.every(edge => !blocked.has(edge.id))));
+});
+
+test('Madonna keeps the daily observation closure set after 20 minutes and expires it at midnight', () => {
+  const data = snapshot();
+  const initial = context(data, true);
+  const aged = context(data, true, 'now', NOW + 30 * 60_000);
+  assert.equal(aged.assessed.refreshRecommended, true);
+  assert.deepEqual(aged.keys, initial.keys);
+  assert.equal(aged.decision.signature, initial.decision.signature);
+  assert.equal(aged.decision.notice.key, 'madonnaTrial.appliedRefresh');
+  const tomorrow = context(data, true, 'now', MIDNIGHT);
+  assert.equal(tomorrow.assessed.reason, 'different-day');
+  assert.deepEqual(tomorrow.keys, []);
+  const opened = context({ ...data, items: data.items.map(item => ({ ...item, rawStatus: 'Aperto', rawCode: '1' })) }, true);
+  const manual = ['piste:60~Graffer'];
+  assert.deepEqual(mergeCurrentClosures(manual, {
+    enabled: true, eligible: opened.decision.applied, validUntil: opened.assessed.validUntil, keys: opened.keys,
+  }, 'now', NOW), manual);
+});

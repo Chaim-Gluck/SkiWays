@@ -45,8 +45,9 @@ keys stay unchanged.
 - Light/dark themes and a mobile layout with bottom navigation and a bottom sheet.
 
 ## Safety, status and privacy
-**There is no live lift/piste-status or queue feed.** Terrain is assumed open unless you
-mark it closed. Opening-hours warnings use the hours recorded in the data, where available;
+**There is no live queue feed.** Terrain is assumed open unless you mark it closed or a
+reviewed operator closure applies through the optional Madonna live-status feature.
+Opening-hours warnings use the hours recorded in the data, where available;
 missing hours and queue waits rely on assumptions, not live resort information.
 Follow official closures, signs and resort instructions. Times and GPS positions are estimates,
 and dotted app-added connections are not proof that terrain is skiable.
@@ -79,6 +80,223 @@ npm run preview    # serve the production bundle after building
 The compiled resort data is already included, so running the web app does **not** require
 rebuilding it. App and pipeline APIs need no custom API keys. The committed lockfile uses
 public npm; keep machine-specific npm configuration in a git-ignored `.npmrc`, not the lockfile.
+
+### Local Cervinia status pilot
+
+With `npm run dev`, select **Zermatt - Cervinia**, then **This resort → Status (DEV)**.
+Use **Refresh status** to fetch the operator's reported lift and slope/activity records,
+grouped separately under **Breuil-Cervinia**, **Zermatt**, and any other reported area.
+There is no automatic fetch or polling; requests
+are limited to one per minute. Open the app through `localhost` or `127.0.0.1` on this
+machine: the development endpoint rejects non-loopback and cross-origin requests.
+
+The preview is **display-only by default, partial and unverified**, not a full closure list. Missing rows
+from the previous report appear as unknown for the following refresh, rather than retaining
+their old state; they are not kept as an indefinite history. Conflicting states are flagged,
+and the raw source report time is shown
+separately from retrieval time without inventing a timezone. The source may omit closed
+terrain entirely. A failed refresh retains the previous snapshot with its original times
+and an explicit error. With the local routing trial off, the source changes no routes,
+navigation, map layers or saved closures.
+All `PISTE` records are visible to match the operator's list, including non-alpine
+activities such as `SN`, which are explicitly labelled rather than silently dropped or
+treated as skiable terrain. No ref-only/name-only closure logic is applied.
+
+The **Source-to-map matching preview** adds informational candidates from the loaded
+effective graph. Expand an item's **Map** line to see the candidate name/type, approximate
+position, elevation and segment counts. Lift services are split by type and connected
+station chain; numbered stages and piste references remain distinct. Full-name/type
+candidates are not approved closure mappings. Explicit research aliases stay **needs
+review**; reused numbers, fragmented terrain and uncertain connector ownership are flagged.
+This diagnostic list selects nothing and edits no graph, map or closure. The separate
+local routing trial uses an explicit reviewed registry, never the diagnostic suggestions.
+
+Lift hours come from the separate JSON timetable used by the official website, joined
+only by source area and exact full lift name. The cable car and gondola named
+Breuil-Plan Maison remain distinct (`FU` and `TC`). Published hours, seasonal context,
+weather exceptions and operating notes are displayed as supplied, not converted into
+routing rules or used to change an open/closed state. Blank or ambiguous hours stay
+explicitly unknown. If the timetable request fails, fresh operating statuses can still
+be shown, with an explicit warning and no reuse of previously fetched hours. Retrieval
+times for status and timetable are separate; neither is an invented source-update time.
+Each manual refresh makes at most one request to each of the two fixed upstream sources.
+
+#### Optional local routing trial
+
+The **Use reviewed closures for local Now routes** switch is off by default and never
+persisted. It is available only in the Cervinia development preview. The user-approved
+trial assumption is that `DATEINFO` is in **Europe/Rome**, not a verified provider
+guarantee. Both the source report and its retrieval must be from **today at the resort**,
+with a source time at or after 08:30. Reports remain usable until resort-local midnight;
+more than 20 minutes since the source report or retrieval triggers a **refresh
+recommendation, not a routing block**. Source age and retrieval time remain visible, and
+refreshing the same report does not reset its source age. Refresh remains manual.
+Invalid, future, ambiguous/nonexistent DST times, forecasts and previous-day reports
+apply no operator closures. Midnight expiry is exclusive and is checked on a clock/focus
+change and again at each planning/start/replay action, including after tab sleep.
+
+Only explicitly reviewed source identities and current graph geometry/provenance may
+restrict terrain. Changed or ambiguous mappings are declined; names/ref-only guesses,
+custom links and the research aliases are never silently activated. Piste-derived
+connector directions and effective-graph split descendants belong to the same reviewed
+feature. An explicit `F` or `HP` closes an eligible item; missing, conflicting, expected
+opening and unknown states do not.
+Reviewed coverage is **17 lift services and 15 pistes** (17 November 2026), not the whole
+resort or every item in the source totals. Explicit graph-name aliases distinguish the
+four Plan Maison services. Piste mappings require every reviewed source way, including
+the differently named upper pieces of Bontadini 2 and a specifically reviewed
+connector-only way in Ventina Goillet; these are not general name/connector exceptions.
+The physical drift tolerance remains 15 m, and missing/changed parts invalidate the
+whole mapping rather than closing only the surviving pieces.
+
+With the trial enabled, excluded rows show why they remain unused: source consistency,
+unclear identity or extent, non-alpine activity, or changed graph membership. In particular,
+Zermatt-Furi and Furi-Trockener Steg remain on hold after newer Swiss/operator-linked
+reports differed from the older Cervinia snapshot. That dated comparison is not a
+continuous source comparison or proof of a simultaneous error. Other reported items
+receive no automatic restriction until reviewed.
+
+The trial applies to **Now** planning, alternatives, longest searches, exact-chain replay
+and starting/re-routing navigation. **Arrive-by plans never consume current operating
+closures.** The published operator timetable is still informational; existing graph
+opening-hours and all difficulty/off-piste/lift-type/synthetic-link gates remain intact.
+Each result records its assessment rather than being relabelled with a later report.
+Results computed from older same-day reports carry refresh advice; active navigation
+also shows that advice without pausing guidance solely because 20 minutes have elapsed.
+Same-day eligibility is the local trial policy, not a claim that conditions cannot
+change during the day or that the provider guarantees the report is still accurate.
+
+Manual localStorage closures remain separate and take precedence over source-open.
+Operator closures appear read-only in **Closed today** and on the map while eligible;
+clearing manual decisions cannot reopen them. Changed effective restrictions invalidate
+current-time results, not the A/B selections. The snapshot/trial belongs to App, so
+closing a mobile panel or entering navigation cannot discard it.
+
+If a closure affects a remaining navigation leg, guidance and the ETA pause, simulated
+playback pauses, and the skier is offered explicit re-routing from a usable on-resort
+position. The route is not silently replaced or resumed when a report expires. Closures
+already behind a reliable position do not trigger this block. A manual status-refresh
+action remains accessible during navigation; there is still no upstream polling.
+
+Shared closure/replay guards also cover manually closed piste-derived connectors,
+current feasibility at navigation start and stale exact-chain replays. These are safety
+corrections, not per-resort routing rules or new terrain.
+
+The pilot UI is gated by `import.meta.env.DEV`; its lazy module is omitted from production
+bundles, and the endpoint is not registered for builds or `npm run preview`. No cloud
+service or public feed is deployed. Public data-use permission and a supported API
+contract remain unresolved. Run `npm run probe:status-pilot` for the offline fixtures and
+local HTTP boundary checks; that command does not query the operator or render a map.
+
+### Local Madonna status preview
+
+With `npm run dev`, open **More (⋮) → Live lift & piste status**, turn on **Use live
+lift & piste status where available**, and select **Save**. **Preferences → Route** has a shortcut to the
+same form, which lists supported and unsupported resorts. Select **Madonna** and open
+**Closed today**. The preference is off by default and saved in the
+browser, but operator closures never update saved manual closures. Enabling the
+preference on Madonna or selecting Madonna with it already enabled requests a report.
+Use **Refresh status** at the top of **Closed today** for another on-demand check. The report lists the items the
+operator returned for Madonna di Campiglio, Pinzolo and Folgarida-Marilleva.
+
+The approved source-specific policy is a **daily observation based on retrieval**.
+Both pages must have been retrieved today at/after 08:30 in Europe/Rome; the observation
+expires at resort-local midnight. After 20 minutes, refreshing is recommended, not a
+validity block. The 08:30 window is our local policy, not a verified Madonna publication
+or forecast convention. **Source update time remains unknown**: neither retrieval time,
+article metadata nor an opening-period date is relabelled as an operator update.
+
+The list preserves the operator's categories, names, references and opaque row IDs.
+Zip lines, parks, sledging and composite routes remain visible as those categories, not
+silently treated as ordinary lifts or pistes. A shared physical lift can have two source
+rows in different areas; source-entry counts are not physical-service totals. Blank or
+`00:00-00:00` hours are unknown, and hours/opening periods are informational only.
+Missing previous items appear as Unknown for one refresh; unknown or contradictory status
+fields never become confirmed open/closed.
+
+In development, requests are loopback-only, same-origin POSTs, at most once per minute. The
+development middleware fetches only the two fixed official URLs, with bounded HTML and
+timeouts; parse5 parses the pages on the server without executing their scripts. Both
+pages must succeed: a failed refresh reports the failure and keeps the previous snapshot
+with its original times, never a successful-looking empty inventory or mixed partial update.
+App-owned preview state survives panel changes and is reset on resort changes.
+Operator note rows are attached to the matching item within its own area table,
+not counted as lifts or pistes. Recognized partial openings are shown as such.
+
+#### Optional Madonna routing trial
+
+The switch applies only explicit source-to-feature mappings that pass current graph
+geometry/provenance guards. It is **partial reviewed coverage**, not a whole-resort
+guarantee or automatic promotion of the diagnostic name matches. The panel reports
+reviewed lift services, pistes and source rows separately and explains excluded items.
+In the 28 November 2026 reference snapshot, the trial displays all 169 operator entries
+across Madonna, Pinzolo and Folgarida-Marilleva. Reported restrictions cover 54 lift
+services and 82 whole piste entries, plus the mapped layout of both Malghet Aut lifts
+and verified sections of 12 other piste entries. Section-only coverage does not verify
+the connected layout of the rest of the feature. Sixteen activity or itinerary rows and
+the unmatched Carlo Magno lift and Plaza piste are display-only. Coverage is reassessed
+against the currently loaded graph and source.
+Shared duplicate observations of one lift count as one service; conflicting observations
+cannot produce a guessed closure. Source metadata changes and graph drift require review.
+An explicitly partial opening restricts only the closed section if its note and physical
+boundary have been reviewed. The trial conservatively avoids the entire matched feature
+if it cannot establish that boundary. It does not report the whole feature as closed.
+At Spinale Diretta (73), the verified Fortini (77) turn-off is the cutoff. Tulot A and B
+each close only their own black descent from/to the Variante Tulot junction; the separate
+blue approach does not inherit either status.
+
+The same activation and closure composition now serve both local resort trials:
+**Now** planning/all objectives, longest runs, replay, navigation start, map closure marks
+and remaining-route holds. Arrive-by requests never consume today's operator states.
+Manual closures retain precedence over source-open. A remaining-route closure pauses
+guidance for explicit review/rerouting and is not silently cleared by report expiry.
+Unresolved identity, extent, grading or activity cases stay visible without automatic
+restrictions; source statuses never change routing grades or invent terrain. Separate
+DEV-only grade floors use the official 2026/27 grades for the mapped Skiweg Orti (#35,
+black) and Skiweg Malghetto (#39, red). They raise, never lower, the difficulty in the
+local graph and map together when the reviewed geometry matches. They do not change
+the compiled resort data.
+
+Each route records its actual source and assessment. Madonna records retrieval time,
+leaving source-update time unknown; Cervinia retains its separate source-clock assumption.
+Crossing 20 minutes changes refresh advice, not the closure set. Midnight is an exclusive
+expiry and is rechecked at use time, including after a suspended tab wakes.
+
+The `/__dev/madonna-status` endpoint is development-only.
+The status-pilot probe covers parser, clock, HTTP, routing and server-rendered UI
+behavior without rendering a map.
+
+### Optional managed Madonna live status
+
+The existing Azure Static Web App can serve `GET /api/madonna-status`. The function
+fetches the two operator pages on demand, shares concurrent refreshes within the same
+instance, and holds a successful snapshot in memory for up to one minute, never beyond
+resort-local midnight. An outage returns unavailable; it cannot masquerade as an empty
+report. Memory caching does not enforce a global limit across multiple instances.
+No new storage account, database, separate Function App or scheduled job is required.
+
+This mode is off by default. After operator terms for automated access and public reuse
+are confirmed, the manual deployment workflow's `include_madonna_status` input includes
+the panel and the API package. `npm run build:status-api` packages the Node 22 function
+into `dist-api` separately from the frontend. The function refuses requests unless the
+Azure app setting `MADONNA_STATUS_ENABLED` is exactly `true`; remove it to turn off data
+access without a code deployment. No request is made with the preference off or at an
+unsupported resort. Only a usable report suppresses the assumed-open notice and adds
+reviewed closures to **Now** routing. An expired or failed report restores manual-only
+behavior and its warnings; old results are displayed for reference only. A deployment
+with the feature enabled uses the same reviewed Madonna difficulty floors when
+live status is opted in; the operator feed cannot change those floors.
+
+For the first Azure trial, use **Actions → Deploy to Azure Static Web Apps (manual)**
+with `deployment_target=preview` (the default) and `include_madonna_status=true`.
+This targets the named Azure environment `madonna-preview`, not the live site.
+Preview URLs are not private by default. In Azure, select the preview environment
+before setting `MADONNA_STATUS_ENABLED=true`; leave the production setting unchanged.
+Use the preview URL from the deployment to check that `/api/madonna-status` returns
+404 with the setting off and a JSON report when enabled. Then check **Closed today**
+and **Refresh status** with the preference on, and verify that an unavailable report
+returns the app to manual closures. Choose `deployment_target=production` from `main`
+only for a separately approved release.
 
 > **Contributors / AI agents:** see [`AGENTS.md`](./AGENTS.md) for architecture, data model,
 > domain invariants, gotchas, and conventions.

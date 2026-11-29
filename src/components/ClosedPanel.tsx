@@ -13,8 +13,11 @@ import ListSubheader from '@mui/material/ListSubheader';
 import IconButton from '@mui/material/IconButton';
 import Checkbox from '@mui/material/Checkbox';
 import CloseIcon from '@mui/icons-material/Close';
+import RefreshIcon from '@mui/icons-material/Refresh';
 import Autocomplete from '@mui/material/Autocomplete';
 import TextField from '@mui/material/TextField';
+import Chip from '@mui/material/Chip';
+import { bidiName } from '../utils/format';
 
 interface Props {
   closedKeys: string[];
@@ -24,6 +27,11 @@ interface Props {
   onReopen: (key: string) => void;
   onReopenAll: () => void;
   onLocate: (key: string) => void;
+  liveStatusRefresh?: { refresh: () => void; busy: boolean };
+  reportedClosures?: readonly { id: string; name: string; kind: 'lift' | 'piste'; partial?: boolean }[];
+  localStatusTrial?: boolean;
+  liveStatusApplied?: boolean;
+  waitingForLiveStatus?: boolean;
 }
 
 /** Kept in step with MapView's SLOPE_COLOR_EXPR. Local on purpose: this is presentation only. */
@@ -114,7 +122,11 @@ function groupOf(key: string): 'lift' | 'piste' | 'other' {
 }
 
 /** Lists lifts/runs the user marked closed, with reopen + locate, plus pickers to close more. */
-export function ClosedPanel({ closedKeys, closable, onClose, onReopen, onReopenAll, onLocate }: Props) {
+export function ClosedPanel({
+  closedKeys, closable, onClose, onReopen, onReopenAll, onLocate,
+  liveStatusRefresh,
+  reportedClosures = [], localStatusTrial = false, liveStatusApplied = false, waitingForLiveStatus = false,
+}: Props) {
   const { t } = useTranslation();
   const closed = useMemo(() => new Set(closedKeys), [closedKeys]);
   const lifts = useMemo(() => closable.filter((i) => i.kind === 'lift'), [closable]);
@@ -130,12 +142,41 @@ export function ClosedPanel({ closedKeys, closable, onClose, onReopen, onReopenA
 
   return (
     <Box>
+      {liveStatusRefresh && (
+        <Box sx={{ mb: 1.5 }}>
+          <Button variant="outlined" startIcon={<RefreshIcon />} loading={liveStatusRefresh.busy}
+            onClick={liveStatusRefresh.refresh}>
+            {t('statusPilot.refresh')}
+          </Button>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
+            {t('liveStatus.refreshHelp')}
+          </Typography>
+        </Box>
+      )}
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-        {t('closed.intro')}
+        {t(liveStatusApplied ? 'liveStatus.manualIntro' : waitingForLiveStatus ? 'liveStatus.pendingIntro' : 'closed.intro')}
       </Typography>
 
       <ClosePicker items={lifts} closed={closed} label={t('closed.addLift')} onPick={onClose} onUnpick={onReopen} />
       <ClosePicker items={runs} closed={closed} label={t('closed.addRun')} onPick={onClose} onUnpick={onReopen} />
+      {localStatusTrial && !waitingForLiveStatus && (
+        <Box sx={{ mb: 1.5 }}>
+          <Typography variant="subtitle2">{t('statusTrial.operatorClosures')}</Typography>
+          <Typography variant="caption" color="text.secondary">{t('statusTrial.manualPrecedence')}</Typography>
+          <List dense disablePadding>
+            {reportedClosures.map(item => (
+              <ListItem key={item.id} disableGutters sx={{ gap: 1 }}>
+                <ListItemText primary={bidiName(item.name)} slotProps={{ primary: { variant: 'body2' } }} />
+                <Chip size="small" variant="outlined" color={item.partial ? 'warning' : 'error'}
+                  label={t(item.partial ? 'madonnaPilot.partialOpen' : 'statusPilot.state.closed')} />
+              </ListItem>
+            ))}
+          </List>
+          {!reportedClosures.length && (
+            <Typography variant="body2" color="text.secondary">{t('statusTrial.noOperatorClosures')}</Typography>
+          )}
+        </Box>
+      )}
 
       {closedKeys.length === 0 ? (
         <Typography variant="body2" color="text.secondary">
@@ -143,9 +184,10 @@ export function ClosedPanel({ closedKeys, closable, onClose, onReopen, onReopenA
         </Typography>
       ) : (
         <>
+          {localStatusTrial && <Typography variant="subtitle2">{t('statusTrial.manualClosures')}</Typography>}
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.5 }}>
             <Typography variant="body2" color="text.secondary">{t('closed.count', { count: closedKeys.length })}</Typography>
-            <Button size="small" onClick={onReopenAll}>{t('closed.reopenAll')}</Button>
+            <Button size="small" onClick={onReopenAll}>{t(localStatusTrial ? 'statusTrial.clearManual' : 'closed.reopenAll')}</Button>
           </Box>
           <List dense disablePadding>
             {groups.map((g) => [
@@ -183,4 +225,3 @@ export function ClosedPanel({ closedKeys, closable, onClose, onReopen, onReopenA
     </Box>
   );
 }
-

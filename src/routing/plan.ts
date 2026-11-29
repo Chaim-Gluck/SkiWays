@@ -7,6 +7,7 @@ import { buildRoute } from './buildRoute';
 import { resolveClosedEdgeIds } from './closures';
 import { makeRouteComparator, pisteMetres, skiingTolerance } from './ranking';
 import { haversineM } from '../utils/geo';
+import { checkEdgeChain, checkRouteAvailability } from './routeAvailability';
 
 export interface PlanResult {
   routes: Route[];
@@ -27,17 +28,33 @@ export interface LongestRun {
   coords: [number, number][];
   /** The exact ordered edge chain of the run (for rendering it as a route). */
   edges: GraphEdge[];
+  operatingStatus?: Route['stats']['operatingStatus'];
 }
 
 /** Find the longest possible ski run (no lift) across the whole resort, within the user's level. */
-export function findLongestRun(graph: ResortGraph, prefs: Preferences): LongestRun | null {
-  return findLongestRuns(graph, prefs, 1)[0] ?? null;
+export function findLongestRun(graph: ResortGraph, prefs: Preferences, closedKeys: readonly string[] = []): LongestRun | null {
+  return findLongestRuns(graph, prefs, 1, closedKeys)[0] ?? null;
 }
 
 /** Build a Route object from an explicit edge chain (e.g. to display a longest run as a route). */
-export function routeForEdges(graph: ResortGraph, prefs: Preferences, edges: GraphEdge[], id = 'longest-run'): Route {
+export function routeForEdges(
+  graph: ResortGraph, prefs: Preferences, edges: GraphEdge[], id = 'longest-run',
+  closedKeys: readonly string[] = [], start = new Date(),
+): Route | null {
+  const checked = checkEdgeChain(graph, prefs, edges, closedKeys, start);
+  if (!checked.allowed) return null;
   const index = new GraphIndex(graph);
-  return buildRoute(index, edges, prefs, new Date(), 'fastest', id);
+  return buildRoute(index, checked.edges, prefs, start, 'fastest', id);
+}
+
+/** Starting navigation is a new, current-time feasibility check, even for an old arrive-by card. */
+export function routeForNavigation(
+  graph: ResortGraph, prefs: Preferences, route: Route, closedKeys: readonly string[] = [], start = new Date(),
+): Route | null {
+  const checked = checkRouteAvailability(graph, prefs, route, closedKeys, start);
+  if (!checked.allowed) return null;
+  const rebuilt = buildRoute(new GraphIndex(graph), checked.edges, prefs, start, route.objective, route.id);
+  return { ...rebuilt, labels: route.labels };
 }
 
 /** Find up to `k` diverse longest lift-free runs across the resort, within the user's level. */

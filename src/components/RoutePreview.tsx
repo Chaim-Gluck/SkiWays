@@ -13,6 +13,7 @@ import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import CloseIcon from '@mui/icons-material/Close';
+import { tr } from '../utils/text';
 
 const SLOPE_HEX: Record<string, string> = {
   green: '#2e7d32', blue: '#1565c0', red: '#d32f2f', black: '#222', unknown: '#ff9800', none: '#ff9800',
@@ -107,6 +108,11 @@ export function RoutePreview({ routes, selectedIndex, onSelect, onStart, onDetai
       {usesLiftDownhill && (
         <Typography variant="caption" color="warning.main" sx={{ display: 'block', mt: 0.5 }}>
           🚠⬇ {t('route.liftDownhill')}
+        </Typography>
+      )}
+      {s.operatingStatus && (
+        <Typography variant="caption" color={s.operatingStatus.applied ? 'text.secondary' : 'warning.main'} sx={{ display: 'block', mt: 0.5 }}>
+          {tr(t, s.operatingStatus.notice)}
         </Typography>
       )}
 

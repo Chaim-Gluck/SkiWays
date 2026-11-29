@@ -57,6 +57,7 @@ function isTouched(tab: PrefTab, p: Preferences): boolean {
 interface Props {
   prefs: Preferences;
   onChange: (p: Preferences) => void;
+  onLiveStatusSettings?: () => void;
   /**
    * Measured-speeds block, rendered inside the "Me" tab. It is passed in rather than imported
    * because App owns the sample store and the apply/reset actions; this panel only decides *where*
@@ -66,7 +67,7 @@ interface Props {
   speedsSlot?: ReactNode;
 }
 
-export function PreferencesPanel({ prefs, onChange, speedsSlot }: Props) {
+export function PreferencesPanel({ prefs, onChange, speedsSlot, onLiveStatusSettings }: Props) {
   const { t } = useTranslation();
   const [showSpeedHelp, setShowSpeedHelp] = useState(false);
   const [tab, setTab] = useState<PrefTab>('skier');
@@ -133,7 +134,7 @@ export function PreferencesPanel({ prefs, onChange, speedsSlot }: Props) {
             label={
               <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
                 {t(`prefs.tab.${id}`)}
-                {isTouched(id, prefs) && (
+                {(isTouched(id, prefs) || (id === 'route' && onLiveStatusSettings && prefs.useLiveStatus)) && (
                   <Box component="span" aria-hidden
                     sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: 'primary.main', flexShrink: 0 }} />
                 )}
@@ -199,6 +200,11 @@ export function PreferencesPanel({ prefs, onChange, speedsSlot }: Props) {
 
       <Box role="tabpanel" id="prefs-panel-route" aria-labelledby="prefs-tab-route" hidden={tab !== 'route'}>
       {tab === 'route' && <>
+      {onLiveStatusSettings && (
+        <Button aria-haspopup="dialog" onClick={onLiveStatusSettings} size="small" sx={{ mb: 1 }}>
+          {t(prefs.useLiveStatus ? 'liveStatus.shortcutOn' : 'liveStatus.shortcutOff')}
+        </Button>
+      )}
       <TextField
         select size="small" fullWidth label={t('prefs.routeType')} sx={{ mb: 1.5 }}
         value={prefs.routeType ?? 'balanced'}
@@ -286,4 +292,3 @@ export function PreferencesPanel({ prefs, onChange, speedsSlot }: Props) {
     </Box>
   );
 }
-

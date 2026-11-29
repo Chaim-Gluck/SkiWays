@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLanguage } from './i18n/language-context';
 import { tr } from './utils/text';
@@ -65,10 +65,13 @@ import type {
   Preferences,
   ResortGraph,
   Route,
+  RouteStats,
+  TimingMode,
+  TextRef,
 } from './types/domain';
 import type { GeoFeatureCollection, ResortIndexEntry } from './data/resortData';
 import { loadResortGeo, loadResortGraph, loadResortIndex } from './data/resortData';
-import { getResort } from './config/resorts';
+import { getResort, RESORTS } from './config/resorts';
 import { countryCode, flagDataUrl } from './utils/flags';
 import { loadPreferences, savePreferences } from './state/preferences';
 import { shouldShowStatusNotice } from './state/statusNotice';
@@ -76,12 +79,19 @@ import { loadCustomEdges, saveCustomEdges } from './state/customEdges';
 import { loadCustomNodes, saveCustomNodes, type CustomNode } from './state/customNodes';
 import { buildEffectiveGraph } from './routing/customGraph';
 import { loadClosures, saveClosures } from './state/closures';
-import { closableItems, closedGeometries, geometryForClosure, type ClosableItem } from './routing/closures';
+import { closableItems, closedGeometries, geometryForClosure, resolveClosedEdgeIds, type ClosableItem } from './routing/closures';
 import { mapCenteredSx } from './utils/mapCentered';
 import { nearestNode, nearestResort } from './utils/nearest';
 import { PreviewPrompt, type PreviewReason } from './components/PreviewPrompt';
 import { distance3dM, haversineM, projectOnPolyline } from './utils/geo';
-import { planRoutes, findLongestRuns, routeForEdges, type PlanResult, type LongestRun } from './routing/plan';
+import { planRoutes, findLongestRuns, routeForEdges, routeForNavigation, type PlanResult, type LongestRun } from './routing/plan';
+import { closedRemainingEdges, heldClosureEdges } from './routing/routeAvailability';
+import { mergeCurrentClosures } from './routing/closurePolicy';
+import { useCerviniaRoutingTrial } from './dev/useCerviniaRoutingTrial';
+import { useMadonnaRoutingTrial } from './dev/useMadonnaRoutingTrial';
+import { trialProvenance } from './dev/statusTrial';
+import { MADONNA_STATUS_RESORT } from './dev/madonnaStatus';
+import { reviewedLocalResort } from './dev/reviewedLocalResort';
 import { buildRoutePath, snapToRoute, sliceAt, remainingStats, nextStep, stepTransitions, type RoutePath } from './routing/navigation';
 import { useLiveLocation, type LivePosition } from './hooks/useLiveLocation';
 import { NavOverlay } from './components/NavOverlay';
@@ -104,16 +114,25 @@ import { ClosedPanel } from './components/ClosedPanel';
 import { LongestRunPanel } from './components/LongestRunPanel';
 import { ResortStatsPanel } from './components/ResortStatsPanel';
 
-type ResortTab = 'longest' | 'iconic' | 'stats';
+type ResortTab = 'longest' | 'iconic' | 'stats' | 'statusPilot';
 import { RoutePreview } from './components/RoutePreview';
 import { LongestPreview } from './components/LongestPreview';
 import { Logo } from './components/Logo';
 import { LanguagePicker } from './components/LanguagePicker';
 import { AppBarOverflow } from './components/AppBarOverflow';
 import { AboutDialog } from './components/AboutDialog';
+import { LiveStatusSettingsDialog } from './components/LiveStatusSettingsDialog';
 import './App.css';
 
 const DEFAULT_RESORT_ID = 'madonna-di-campiglio';
+const CerviniaStatusPilot = import.meta.env.DEV
+  ? lazy(() => import('./dev/CerviniaStatusPilot'))
+  : null;
+const MadonnaStatusPilot = import.meta.env.DEV || import.meta.env.VITE_MADONNA_STATUS === 'true'
+  ? lazy(() => import('./dev/MadonnaStatusPilot'))
+  : null;
+const liveStatusResorts = MadonnaStatusPilot ? RESORTS.filter(resort => resort.id === MADONNA_STATUS_RESORT) : [];
+const otherStatusResorts = MadonnaStatusPilot ? RESORTS.filter(resort => resort.id !== MADONNA_STATUS_RESORT) : [];
 
 /** A custom-link endpoint: an existing graph node, or an arbitrary map point. */
 type LinkEnd =
@@ -193,6 +212,7 @@ interface PopupNotice {
   href?: string;
   hrefLabel?: string;
   tip?: string;
+  assumedOpenResortId?: string;
 }
 
 /** Loading/error banner state. See the `status` state for why this isn't a plain string. */
@@ -244,12 +264,20 @@ export default function App() {
   const [arriveTime, setArriveTime] = useState<string>(() => nowLocalDatetime());
   const [showWhen, setShowWhen] = useState(false);
   const [resortTab, setResortTab] = useState<ResortTab>('longest');
+  const showStatusPilot = resortId === 'cervinia-zermatt' && import.meta.env.DEV;
+  const wantsLiveStatus = prefs.useLiveStatus && MadonnaStatusPilot !== null && resortId === MADONNA_STATUS_RESORT;
+  const visibleResortTab = resortTab === 'statusPilot' && !showStatusPilot ? 'longest' : resortTab;
   // Custom links and About are once-a-session actions, so they live in the AppBar overflow menu as
   // dialogs rather than each claiming a panel card and a bottom-nav slot.
   const [linksOpen, setLinksOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [liveStatusSettingsOpen, setLiveStatusSettingsOpen] = useState(false);
+  const openLiveStatusSettings = MadonnaStatusPilot ? () => setLiveStatusSettingsOpen(true) : undefined;
 
   const [plan, setPlan] = useState<PlanResult | null>(null);
+  const [planTimingMode, setPlanTimingMode] = useState<TimingMode>('now');
+  const planStatusSignature = useRef<string | null>(null);
+  const longestStatusSignature = useRef<string | null>(null);
   const [selectedRoute, setSelectedRoute] = useState(0);
   const [selectedRange, setSelectedRange] = useState<[number, number] | null>(null);
   const [popup, setPopup] = useState<string | PopupNotice | null>(null);
@@ -286,6 +314,8 @@ export default function App() {
   const previewAsked = useRef(false);
   const [following, setFollowing] = useState(true);
   const [navRoute, setNavRoute] = useState<Route | null>(null);
+  const [navClosureHold, setNavClosureHold] = useState<{ route: Route; edgeIds: string[] } | null>(null);
+  const navProgress = useRef<{ route: Route; leg: number } | null>(null);
   const [measured, setMeasured] = useState<MeasuredSpeeds>(() => loadMeasured());
   const MIN_SAMPLES = 15;
   const toggleSection = (id: string) => setOpenSection((cur) => (cur === id ? '' : id));
@@ -333,6 +363,12 @@ export default function App() {
     setGraph(null);
     setGeo(null);
     setPlan(null);
+    setNavRoute(null);
+    setNavClosureHold(null);
+    setSimPos(null);
+    setPreviewMode(false);
+    setPreviewPrompt(null);
+    navProgress.current = null;
     setSelectedRange(null);
     setLongestRuns(null);
     setLongestIdx(0);
@@ -357,15 +393,81 @@ export default function App() {
       .catch((e) => setStatus({ kind: 'errorResort', detail: String(e) }));
   }, [resortId]);
 
+  const [routingGraph, routingGeo] = useMemo(() => (
+    MadonnaStatusPilot && graph && geo
+      ? reviewedLocalResort(graph, geo, import.meta.env.DEV || wantsLiveStatus)
+      : [graph, geo] as const
+  ), [graph, geo, wantsLiveStatus]);
   // Graph + geo including any user-added custom nodes/links.
   const effectiveGraph = useMemo<ResortGraph | null>(() => {
-    if (!graph) return null;
-    return buildEffectiveGraph(graph, customNodes, customEdges);
-  }, [graph, customNodes, customEdges]);
+    if (!routingGraph) return null;
+    return buildEffectiveGraph(routingGraph, customNodes, customEdges);
+  }, [routingGraph, customNodes, customEdges]);
+  const cerviniaTrial = useCerviniaRoutingTrial(resortId, effectiveGraph);
+  const madonnaTrial = useMadonnaRoutingTrial(resortId, effectiveGraph, wantsLiveStatus);
+  const statusTrial = wantsLiveStatus ? madonnaTrial : cerviniaTrial;
+  const liveStatusApplied = wantsLiveStatus && madonnaTrial.usableReport;
+  const waitingForLiveStatus = wantsLiveStatus && !madonnaTrial.error
+    && ((!madonnaTrial.snapshot) || (madonnaTrial.preview.assessment.reason === 'ready'
+      && !effectiveGraph && status?.kind === 'loadingResort'));
+  const currentClosedKeys = useMemo(
+    () => mergeCurrentClosures(closedKeys, {
+      enabled: statusTrial.enabled, eligible: statusTrial.usableReport,
+      validUntil: statusTrial.assessment.validUntil, keys: statusTrial.keys,
+    }, 'now', statusTrial.now),
+    [closedKeys, statusTrial.keys, statusTrial.enabled, statusTrial.usableReport, statusTrial.assessment.validUntil, statusTrial.now],
+  );
+  const currentClosedEdgeIds = useMemo(
+    () => effectiveGraph ? resolveClosedEdgeIds(effectiveGraph, currentClosedKeys) : new Set<string>(),
+    [effectiveGraph, currentClosedKeys],
+  );
+  const reportedClosures = statusTrial.enabled && statusTrial.usableReport
+    ? statusTrial.assessment.reviewedItems.filter(item => item.state === 'closed' || item.state === 'partial')
+      .map(item => {
+        const name = 'mappedSectionsOnly' in item && item.mappedSectionsOnly
+          ? t('madonnaPilot.mappedClosureName', { name: item.name }) : item.name;
+        return { id: item.sourceId, name: item.state === 'partial'
+          ? t('madonnaPilot.partialClosureName', { name }) : name, kind: item.kind, partial: item.state === 'partial' };
+      })
+    : [];
+  const previousStatusSignature = useRef(statusTrial.signature);
+  useEffect(() => {
+    if (previousStatusSignature.current === statusTrial.signature) return;
+    previousStatusSignature.current = statusTrial.signature;
+    const invalidatePlan = planTimingMode === 'now' && planStatusSignature.current !== statusTrial.signature;
+    const invalidateLongest = longestStatusSignature.current !== statusTrial.signature;
+    const hadResults = (invalidatePlan && !!plan) || (invalidateLongest && !!longestRuns);
+    if (invalidatePlan) {
+      setPlan(null);
+      setSelectedRange(null);
+    }
+    if (invalidateLongest) {
+      setLongestRuns(null);
+      setFocusGeometry(null);
+    }
+    if (hadResults) notify(t('statusTrial.resultsChanged'), 'warning');
+  }, [statusTrial.signature, plan, planTimingMode, longestRuns, notify, t]);
+
+  const planningContext = (mode: TimingMode) => {
+    const at = Date.now();
+    const current = statusTrial.current(mode, at);
+    const assessment = current.assessment;
+    const operatingStatus = trialProvenance(current, at);
+    return {
+      at, operatingStatus, signature: current.signature, hasOperatorClosures: current.keys.length > 0,
+      closedKeys: mergeCurrentClosures(closedRef.current, {
+        enabled: current.enabled, eligible: current.applied,
+        validUntil: assessment.validUntil, keys: current.keys,
+      }, mode, at),
+    };
+  };
+  const stampRoute = (route: Route, operatingStatus: RouteStats['operatingStatus']): Route => (
+    operatingStatus ? { ...route, stats: { ...route.stats, operatingStatus } } : route
+  );
 
   const effectiveGeo = useMemo<GeoFeatureCollection | null>(() => {
-    if (!geo) return null;
-    if (customEdges.length === 0) return geo;
+    if (!routingGeo) return null;
+    if (customEdges.length === 0) return routingGeo;
     const extra = customEdges.map((e) => ({
       type: 'Feature' as const,
       properties: {
@@ -379,8 +481,8 @@ export default function App() {
       },
       geometry: { type: 'LineString' as const, coordinates: e.geometry.map((p) => [p.lon, p.lat] as [number, number]) },
     }));
-    return { type: 'FeatureCollection', features: [...geo.features, ...extra] };
-  }, [geo, customEdges]);
+    return { type: 'FeatureCollection', features: [...routingGeo.features, ...extra] };
+  }, [routingGeo, customEdges]);
 
   const resortEntry = index?.find((e) => e.id === resortId);
   // Build picker rows grouped by country; a resort whose country lists several (e.g. "Italy /
@@ -448,19 +550,26 @@ export default function App() {
     setResortFrameSeq((n) => n + 1);
   }, []);
   const handleEnterGlobalView = useCallback(() => setGlobalView(true), []);
-  // Show the "statuses assumed open" notice at most once per resort per day, on any resortId change
-  // (initial landing, picker, map dot, or geolocation) — not on every selection.
+  // Only spend the daily notice once we know a usable live report is not being applied.
   useEffect(() => {
-    if (!resortId || !shouldShowStatusNotice(resortId)) return;
+    if (liveStatusApplied || waitingForLiveStatus) {
+      setPopup(existing => typeof existing === 'object' && existing?.assumedOpenResortId ? null : existing);
+      return;
+    }
+    if (!resortId || !shouldShowStatusNotice(resortId)) {
+      setPopup(existing => typeof existing === 'object' && existing?.assumedOpenResortId
+        && existing.assumedOpenResortId !== resortId ? null : existing);
+      return;
+    }
     setPopup({
+      assumedOpenResortId: resortId,
       title: t('app.statusNotice.title'),
       text: t('app.statusNotice.text'),
       href: getResort(resortId)?.infoUrl,
       hrefLabel: t('app.statusNotice.hrefLabel'),
       tip: t('app.statusNotice.tip'),
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resortId]);
+  }, [resortId, liveStatusApplied, waitingForLiveStatus, t]);
   const center: LonLat =
     deepLinkActive && deepLink.lon != null && deepLink.lat != null
       ? { lon: deepLink.lon, lat: deepLink.lat }
@@ -578,8 +687,32 @@ export default function App() {
       offRoute: snap.offM > Math.max(30, (userPos.accuracy || 0) + 20),
       legKind: curLeg?.kind,
       legColor: curLeg?.color,
+      legIndex: snap.leg,
     };
   }, [navRoute, navPath, userPos, simPos, isFarFromResort]);
+  if (navRoute && navData && !navData.offRoute) navProgress.current = { route: navRoute, leg: navData.legIndex };
+  const firstRemainingLeg = navData && !navData.offRoute ? navData.legIndex
+    : navProgress.current?.route === navRoute ? navProgress.current.leg : 0;
+  const newlyBlocked = useMemo(
+    () => navRoute ? closedRemainingEdges(navRoute, currentClosedEdgeIds, firstRemainingLeg) : [],
+    [navRoute, currentClosedEdgeIds, firstRemainingLeg],
+  );
+  useEffect(() => {
+    setNavClosureHold(previous => {
+      if (!navRoute) return null;
+      const held = previous?.route === navRoute ? previous.edgeIds : [];
+      const remaining = heldClosureEdges(navRoute, held, newlyBlocked, firstRemainingLeg);
+      if (!remaining.length) return null;
+      if (previous?.route === navRoute && JSON.stringify(previous.edgeIds) === JSON.stringify(remaining)) return previous;
+      return { route: navRoute, edgeIds: remaining };
+    });
+  }, [navRoute, newlyBlocked, firstRemainingLeg]);
+  const heldRemaining = navRoute && navClosureHold?.route === navRoute
+    ? closedRemainingEdges(navRoute, new Set(navClosureHold.edgeIds), firstRemainingLeg) : [];
+  const navNeedsReview = newlyBlocked.length > 0 || heldRemaining.length > 0;
+  const navRestrictionNotice: TextRef | undefined = navNeedsReview
+    ? { key: newlyBlocked.length ? 'statusTrial.navClosed' : 'statusTrial.navReview' }
+    : undefined;
 
   /**
    * Is there a position the follow camera may legitimately fly to?
@@ -654,11 +787,21 @@ export default function App() {
   };
 
   const startNav = () => {
-    if (!selected) {
+    if (!selected || !effectiveGraph) {
       notify(t('app.notice.navNoRoute'), 'warning');
       return;
     }
-    setNavRoute(selected);
+    const context = planningContext('now');
+    const current = routeForNavigation(effectiveGraph, prefs, selected, context.closedKeys, new Date(context.at));
+    if (!current) {
+      notify(t('statusTrial.routeChanged'), 'warning');
+      setPlan(null);
+      setPanelOpen(true);
+      setOpenSection('plan');
+      return;
+    }
+    setNavClosureHold(null);
+    setNavRoute(stampRoute(current, context.operatingStatus));
     setFollowing(true);
     setPanelOpen(false);
     previewAsked.current = false;
@@ -672,6 +815,8 @@ export default function App() {
    */
   const stopNavigation = () => {
     setNavRoute(null);
+    setNavClosureHold(null);
+    navProgress.current = null;
     setSimPos(null);
     setPreviewMode(false);
     setPreviewPrompt(null);
@@ -737,27 +882,34 @@ export default function App() {
     setFocusGeometry(null);
   }, [closedKeys]);
   const rerouteFromHere = () => {
-    if (!effectiveGraph || !userPos || !toNodeId) return;
+    const destination = navRoute?.legs.at(-1)?.toNodeId ?? toNodeId;
+    if (!effectiveGraph || !userPos || !destination || (!simPos && isFarFromResort(userPos))) {
+      notify(t('statusTrial.rerouteNeedsFix'), 'warning');
+      return;
+    }
     const near = nearestNode(effectiveGraph, userPos.lon, userPos.lat);
-    if (!near) return;
+    if (!near) { notify(t('statusTrial.rerouteNeedsFix'), 'warning'); return; }
+    const context = planningContext('now');
     const result = planRoutes(effectiveGraph, {
       resortId,
       fromNodeId: near.id,
-      toNodeId,
-      timing:
-        timingMode === 'arrive_by'
-          ? { mode: 'arrive_by', time: new Date(arriveTime).toISOString() }
-          : { mode: 'now' },
+      toNodeId: destination,
+      timing: { mode: 'now' },
       prefs,
-      closedKeys: closedRef.current,
+      closedKeys: context.closedKeys,
     });
     if (result.error || !result.routes.length) {
-      setPopup(result.error ? { text: tr(t, result.error), severity: 'warning' } : { text: t('app.notice.navNoRouteHere'), severity: 'warning' });
+      notify(context.hasOperatorClosures ? t('statusTrial.noRoute')
+        : result.error ? tr(t, result.error) : t('app.notice.navNoRouteHere'), 'warning');
       return;
     }
-    setPlan(result);
+    const routes = result.routes.map(route => stampRoute(route, context.operatingStatus));
+    planStatusSignature.current = context.signature;
+    setPlan({ ...result, routes });
+    setPlanTimingMode('now');
     setSelectedRoute(0);
-    setNavRoute(result.routes[0]);
+    setNavClosureHold(null);
+    setNavRoute(routes[0]);
   };
 
   // Keep the screen awake while navigating.
@@ -905,6 +1057,7 @@ export default function App() {
       notify(t('app.notice.pickBoth'), 'warning');
       return;
     }
+    const context = planningContext(timingMode);
     const result = planRoutes(effectiveGraph, {
       resortId,
       fromNodeId: fromId,
@@ -914,9 +1067,15 @@ export default function App() {
           ? { mode: 'arrive_by', time: new Date(arriveTime).toISOString() }
           : { mode: 'now' },
       prefs,
-      closedKeys: closedRef.current,
+      closedKeys: context.closedKeys,
     });
+    result.routes = result.routes.map(route => stampRoute(route, context.operatingStatus));
+    planStatusSignature.current = context.signature;
+    if (context.hasOperatorClosures && result.error?.key === 'plan.error.noneClosures') {
+      result.error = { key: 'statusTrial.noRoute' };
+    }
     setPlan(result);
+    setPlanTimingMode(timingMode);
     setSelectedRoute(0);
     setSelectedRange(null);
     setFocusGeometry(null);
@@ -1179,7 +1338,8 @@ export default function App() {
 
   const computeLongestRun = () => {
     if (!effectiveGraph) return;
-    const res = findLongestRuns(effectiveGraph, prefs, 3, closedKeys);
+    const context = planningContext('now');
+    const res = findLongestRuns(effectiveGraph, prefs, 3, context.closedKeys);
     if (!res.length) {
       setLongestRuns(null);
       notify(t('app.notice.longestNone'), 'warning');
@@ -1190,7 +1350,9 @@ export default function App() {
       startName: nodeLabelFor(r.startNodeId),
       endName: nodeLabelFor(r.endNodeId),
       usesInferred: r.edges.some((e) => e.synthetic && !e.custom),
+      operatingStatus: context.operatingStatus,
     }));
+    longestStatusSignature.current = context.signature;
     setLongestRuns(named);
     setLongestIdx(0);
     // Showing the longest run is a highlight, not a route — clear any route options so only
@@ -1236,6 +1398,14 @@ export default function App() {
 
   const navigateToLongestEnd = () => {
     if (!currentLongest || !effectiveGraph) return;
+    const context = planningContext('now');
+    const replay = routeForEdges(effectiveGraph, prefs, currentLongest.edges, 'longest-run', context.closedKeys, new Date(context.at));
+    if (!replay) {
+      setLongestRuns(null);
+      setFocusGeometry(null);
+      notify(t('statusTrial.routeChanged'), 'warning');
+      return;
+    }
     // You're at the top and want to ski THIS run — show the exact longest run as the route
     // (not a fresh A→B search that would find different options).
     setFromNodeId(currentLongest.startNodeId);
@@ -1243,8 +1413,10 @@ export default function App() {
     setToNodeId(currentLongest.endNodeId);
     setToCustom(currentLongest.endName);
     setFocusGeometry(null);
-    const route = routeForEdges(effectiveGraph, prefs, currentLongest.edges, 'longest-run');
+    const route = stampRoute(replay, context.operatingStatus);
+    planStatusSignature.current = context.signature;
     setPlan({ routes: [route] });
+    setPlanTimingMode('now');
     setSelectedRoute(0);
     setSelectedRange(null);
     setPanelOpen(false);
@@ -1287,8 +1459,8 @@ export default function App() {
   // Every closed run/lift as geometry, so the map can draw what the router is refusing. One
   // polyline per affected EDGE — a single closure key routinely covers several disconnected edges.
   const closedGeometry = useMemo(
-    () => (effectiveGraph ? closedGeometries(effectiveGraph, closedKeys) : []),
-    [effectiveGraph, closedKeys],
+    () => (effectiveGraph ? closedGeometries(effectiveGraph, currentClosedKeys) : []),
+    [effectiveGraph, currentClosedKeys],
   );
 
   const locateClosure = (key: string) => {    if (!effectiveGraph) return;
@@ -1312,7 +1484,9 @@ export default function App() {
     () => new Set(customEdges.map((e) => e.id.split('-').slice(0, 2).join('-'))).size,
     [customEdges],
   );
-  const closedSummary = closedKeys.length ? t('app.summary.closed', { count: closedKeys.length }) : t('app.summary.allOpen');
+  const closedSummary = statusTrial.enabled
+    ? t('statusTrial.closedSummary', { manual: closedKeys.length, reported: reportedClosures.length })
+    : closedKeys.length ? t('app.summary.closed', { count: closedKeys.length }) : t('app.summary.allOpen');
   const { mode, toggle: toggleTheme } = useThemeMode();
   const locateActive = live.tracking || !!simPos;
   const locateTip = !locateActive ? t('app.locate.show') : following ? t('app.locate.following') : t('app.locate.recenter');
@@ -1431,6 +1605,7 @@ export default function App() {
           <AppBarOverflow
             compact={isNarrow}
             linkCount={linkGroupCount}
+            liveStatus={openLiveStatusSettings ? { enabled: prefs.useLiveStatus, onOpen: openLiveStatusSettings } : undefined}
             onCustomLinks={() => setLinksOpen(true)}
             onAbout={() => setAboutOpen(true)}
           />
@@ -1642,9 +1817,9 @@ export default function App() {
                 the header keeps its icon - the Plan card gives its icon up only because its tabs
                 carry the mobile FABs' glyphs, which these have no counterpart for. */}
             <Tabs
-              value={resortTab}
+              value={visibleResortTab}
               onChange={(_, v: ResortTab) => setResortTab(v)}
-              variant="fullWidth"
+              variant={showStatusPilot ? 'scrollable' : 'fullWidth'}
               sx={{ minHeight: 40, mb: 1.5, borderBottom: 1, borderColor: 'divider',
                     '& .MuiTab-root': { minHeight: 40, py: 0.5, textTransform: 'none', fontWeight: 600,
                                         gap: 0.5, '& .MuiSvgIcon-root': { fontSize: 18 } } }}
@@ -1658,10 +1833,14 @@ export default function App() {
               <Tab value="stats" id="resort-tab-stats" aria-controls="resort-panel-stats"
                    icon={<BarChartIcon />} iconPosition="start"
                    label={t('app.resort.tabStats')} />
+              {showStatusPilot && (
+                <Tab value="statusPilot" id="resort-tab-status-pilot" aria-controls="resort-panel-status-pilot"
+                     label={t('statusPilot.tab')} />
+              )}
             </Tabs>
 
-          <Box role="tabpanel" id="resort-panel-longest" aria-labelledby="resort-tab-longest" hidden={resortTab !== 'longest'}>
-          {resortTab === 'longest' && (
+          <Box role="tabpanel" id="resort-panel-longest" aria-labelledby="resort-tab-longest" hidden={visibleResortTab !== 'longest'}>
+          {visibleResortTab === 'longest' && (
           <LongestRunPanel
             runs={longestRuns}
             index={longestIdx}
@@ -1695,8 +1874,8 @@ export default function App() {
           )}
           </Box>
 
-          <Box role="tabpanel" id="resort-panel-iconic" aria-labelledby="resort-tab-iconic" hidden={resortTab !== 'iconic'}>
-          {resortTab === 'iconic' && (
+          <Box role="tabpanel" id="resort-panel-iconic" aria-labelledby="resort-tab-iconic" hidden={visibleResortTab !== 'iconic'}>
+          {visibleResortTab === 'iconic' && (
             <Box className="panel">
               <Typography variant="subtitle2">{t('app.resort.iconicHeading')}</Typography>
               <Chip label={t('app.resort.iconicSoon')} size="small" color="primary" variant="outlined" sx={{ my: 1 }} />
@@ -1706,11 +1885,21 @@ export default function App() {
           )}
           </Box>
 
-          <Box role="tabpanel" id="resort-panel-stats" aria-labelledby="resort-tab-stats" hidden={resortTab !== 'stats'}>
-          {resortTab === 'stats' && effectiveGraph && (
+          <Box role="tabpanel" id="resort-panel-stats" aria-labelledby="resort-tab-stats" hidden={visibleResortTab !== 'stats'}>
+          {visibleResortTab === 'stats' && effectiveGraph && (
             <ResortStatsPanel graph={effectiveGraph} pointCount={points.length} />
           )}
           </Box>
+          {showStatusPilot && (
+            <Box role="tabpanel" id="resort-panel-status-pilot" aria-labelledby="resort-tab-status-pilot"
+                 hidden={visibleResortTab !== 'statusPilot'}>
+              <Suspense fallback={<Typography variant="body2">{t('statusPilot.loading')}</Typography>}>
+                {resortId === 'cervinia-zermatt' && CerviniaStatusPilot && (
+                  <CerviniaStatusPilot graph={effectiveGraph} trial={cerviniaTrial} />
+                )}
+              </Suspense>
+            </Box>
+          )}
           </AccordionSection>
           )}
 
@@ -1730,7 +1919,17 @@ export default function App() {
             onReopen={reopenClosure}
             onReopenAll={reopenAllClosures}
             onLocate={locateClosure}
+            liveStatusRefresh={wantsLiveStatus ? { refresh: madonnaTrial.refresh, busy: madonnaTrial.busy } : undefined}
+            localStatusTrial={statusTrial.enabled}
+            reportedClosures={reportedClosures}
+            liveStatusApplied={liveStatusApplied}
+            waitingForLiveStatus={waitingForLiveStatus}
           />
+          {wantsLiveStatus && MadonnaStatusPilot && (
+            <Suspense fallback={<Typography variant="body2">{t('statusPilot.loading')}</Typography>}>
+              <MadonnaStatusPilot preview={madonnaTrial.preview} trial={madonnaTrial} />
+            </Suspense>
+          )}
           </AccordionSection>
           )}
 
@@ -1746,6 +1945,7 @@ export default function App() {
           <PreferencesPanel
             prefs={prefs}
             onChange={setPrefs}
+            onLiveStatusSettings={openLiveStatusSettings}
             speedsSlot={<MeasuredSpeedsPanel measured={measured ?? emptyMeasured()} estimatedByColor={estimatedByColor} minSamples={MIN_SAMPLES} onApply={applyMeasured} onReset={resetMeasured} />}
           />
           </AccordionSection>
@@ -1777,8 +1977,8 @@ export default function App() {
             userPosition={userPos}
             positionSimulated={previewMode && !!simPos}
             following={following && posAtResort}
-            nav={navData?.render ?? null}
-            navLabel={navData && !navData.offRoute ? navRunChip(navData.step?.current) : null}
+            nav={!navNeedsReview ? navData?.render ?? null : null}
+            navLabel={navData && !navData.offRoute && !navNeedsReview ? navRunChip(navData.step?.current) : null}
             navHeadingUp
             resorts={index ?? []}
             selectedResortId={resortId}
@@ -1900,6 +2100,11 @@ export default function App() {
                 waiting={!navData}
                 onExit={exitNav}
                 onReroute={rerouteFromHere}
+                routeWarning={navRestrictionNotice}
+                canReroute={!!userPos && posAtResort}
+                statusNotice={statusTrial.enabled ? statusTrial.navNotice : undefined}
+                onRefreshStatus={statusTrial.enabled ? statusTrial.refresh : undefined}
+                statusBusy={statusTrial.busy}
                 sim={previewMode || import.meta.env.DEV
                   ? { path: navPath, onSim: setSimPos, preview: previewMode, pace: simPace, transitions: navTransitions }
                   : undefined}
@@ -2119,6 +2324,12 @@ export default function App() {
         </DialogContent>
       </Dialog>
 
+      {MadonnaStatusPilot && (
+        <LiveStatusSettingsDialog open={liveStatusSettingsOpen} dir={dir} useLiveStatus={prefs.useLiveStatus}
+          supported={liveStatusResorts} unsupported={otherStatusResorts}
+          onClose={() => setLiveStatusSettingsOpen(false)}
+          onSave={useLiveStatus => setPrefs(p => ({ ...p, useLiveStatus }))} />
+      )}
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} dir={dir} />
     </div>
   );

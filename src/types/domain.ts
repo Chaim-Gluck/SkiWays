@@ -99,6 +99,8 @@ export interface GraphEdge {
   pisteName?: string;
   /** Piste number/reference (e.g. "56"), shown before the name in directions. */
   pisteRef?: string;
+  /** Original label retained when a reviewed section is displayed under its shared continuation. */
+  sourcePisteLabel?: { pisteRef: string; pisteName: string };
   /** True when derived from an OSM area=yes polygon: kept for routing, hidden from the map render. */
   area?: boolean;
   /**
@@ -330,6 +332,8 @@ export interface Preferences {
    * Opting in is the skier's decision to make explicitly.
    */
   allowOffPiste: boolean;
+  /** Apply reviewed operator closures for current routes where live status is supported. */
+  useLiveStatus: boolean;
   /**
    * When true, a named piste counts fully as skiing however shallow it runs — "allow a bit of
    * poling".
@@ -460,6 +464,17 @@ export interface RouteStats {
    * under `arrive_by` the *departure* time is the answer, under `now` it is the arrival.
    */
   timingMode?: TimingMode;
+  /** Captured when this result was assessed; never relabel an old route with a newer report. */
+  operatingStatus?: {
+    sourceId: string;
+    assessedAt: string;
+    sourceTime?: string;
+    /** Retrieval is not a source-update timestamp, especially for official-page observations. */
+    retrievedAt?: string;
+    validUntil?: string;
+    applied: boolean;
+    notice: TextRef;
+  };
 }
 
 /**

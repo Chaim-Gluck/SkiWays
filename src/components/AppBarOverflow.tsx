@@ -16,6 +16,7 @@ import LanguageIcon from '@mui/icons-material/Language';
 import LightModeIcon from '@mui/icons-material/LightMode';
 import LinkIcon from '@mui/icons-material/Link';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
+import SensorsIcon from '@mui/icons-material/Sensors';
 import { LANGUAGES, type Language } from '../i18n/config';
 import { useLanguage } from '../i18n/language-context';
 import { useThemeMode } from '../theme-context';
@@ -26,6 +27,7 @@ interface Props {
   /** Number of custom links the user has drawn, shown so the menu still carries the signal the
    *  panel card's one-line summary used to. */
   linkCount: number;
+  liveStatus?: { enabled: boolean; onOpen: () => void };
   onCustomLinks: () => void;
   onAbout: () => void;
 }
@@ -46,7 +48,7 @@ interface Props {
  * collapsed disclosure rather than a subheader plus a permanent list, so every row in the menu is
  * one line with one icon - the list was the only thing here taking three rows and carrying none.
  */
-export function AppBarOverflow({ compact, linkCount, onCustomLinks, onAbout }: Props) {
+export function AppBarOverflow({ compact, linkCount, liveStatus, onCustomLinks, onAbout }: Props) {
   const { t } = useTranslation();
   const { language, setLanguage } = useLanguage();
   const { mode, toggle } = useThemeMode();
@@ -88,6 +90,12 @@ export function AppBarOverflow({ compact, linkCount, onCustomLinks, onAbout }: P
           </MenuItem>
         )}
         {compact && <Divider />}
+        {liveStatus && (
+          <MenuItem aria-haspopup="dialog" onClick={() => run(liveStatus.onOpen)}>
+            <ListItemIcon><SensorsIcon fontSize="small" /></ListItemIcon>
+            {t(liveStatus.enabled ? 'liveStatus.shortcutOn' : 'liveStatus.shortcutOff')}
+          </MenuItem>
+        )}
         <MenuItem onClick={() => run(onCustomLinks)}>
           <ListItemIcon><LinkIcon fontSize="small" /></ListItemIcon>
           {t('app.links.title')}

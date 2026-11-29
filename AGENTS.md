@@ -33,7 +33,8 @@ hiding it or increasing the header height.
   (Overpass API) + a public elevation API, compiled **offline** into static per-resort
   routing graphs. The web app never calls Overpass at runtime — it only reads static JSON.
 - **Lint:** oxlint. **Build:** `tsc -b && vite build` (project-reference build).
-- No backend, no database — the app is a static site over static data files.
+- The routing app uses static data files and no database. An optional managed HTTP
+  function serves Madonna status on demand; it is disabled by default.
 
 ## Repo layout
 ```
@@ -70,7 +71,8 @@ public/resorts/<id>/     compiled datasets: graph.json, geo.json, meta.json (+ i
    Raw OSM/elevation responses are cached on disk (`pipeline/.cache/`, git-ignored, 30-day TTL).
 2. **Run time (app):** loads `graph.json` (routing graph) + `geo.json` (render geometry) +
    `meta.json` (named points, lift info) for the chosen resort and does all routing in the
-   browser. No network calls except loading these static files and map tiles.
+   browser. Optional resort status is fetched through a same-origin API, never from
+   Overpass at run time.
 
 ## Data model (see `src/types/domain.ts`)
 - **GraphNode:** `id`, 3D `point` (lon, lat, **ele**), `kind` (lift_station | piste_endpoint |
@@ -2788,6 +2790,131 @@ Safety note: a wrongly-suggested "skiable" connector can be dangerous, so commun
 stay suggestions, be filtered by the user's ability, and never auto-apply.
 
 ### Live lift/piste status (assumed-open today → best-effort feed later)
+**Local Cervinia pilot:** `src/dev/CerviniaStatusPilot.tsx` is lazy-loaded only in DEV and
+appears under This resort → Status (DEV) for `cervinia-zermatt`. It is manual-refresh,
+display-only by default. The separate local-routing opt-in below is never persisted.
+`dev/cerviniaStatusPlugin.ts` serves only a loopback, same-origin, explicit POST endpoint
+during Vite development (not build/preview), with fixed upstream URLs, timeout, response
+size limit and one-minute attempt limit. `src/dev/cerviniaStatus.ts` shows every reported
+lift and slope/activity row, grouped by source area. The first fixed sample mixed Italian
+and Swiss entries and could not be compared to the website's Breuil-Cervinia tab: never
+restore that hidden subset. Include non-alpine `PISTE` activities with an explicit label;
+they are information, not a grant of skiability. Missing entries from the previous report
+are shown as unknown for the next refresh; conflicting/new codes stay unknown.
+The source's unzoned `DATEINFO` must never be replaced with retrieval time or interpreted
+as per-item freshness. Public reuse permission remains unresolved; do not extend this
+into automatic/public ingestion by removing the DEV gate. `npm run probe:status-pilot`
+uses synthetic fixtures and local HTTP only, not the live operator.
+Lift hours/notes come from the site's separate `impianti.orari` JSON, never from guessing
+at the operating-state feed. Match exact area/full name only: stripping `FU`/`TC` joins
+two different Breuil-Plan Maison services. Reused names or conflicting timetable entries
+make hours ambiguous. Keep blank times unknown, preserve closing-time caveats verbatim,
+and show season/context and timetable retrieval separately. A failed timetable fetch
+must show unavailable hours alongside any successful status response, not retain old
+hours or change the source's open/closed state. None of these hours feed routing.
+`src/dev/cerviniaMatching.ts` derives read-only candidates from the current effective graph.
+Same-name lifts are separated by type and connected station chain; piste connectors are
+included as candidate representations, with ownership/fragmentation warnings. Explicit
+aliases are suggestions requiring review, not a live mapping registry. Reused refs and
+non-alpine activities must never become automatic matches. `PilotMatchDetails` displays
+these candidates only: no selection, map highlighting, closure application or persistence.
+**Local routing opt-in:** `useCerviniaRoutingTrial` is owned by App, never by the collapsible
+pilot panel. The explicit local assumption is DATEINFO in Europe/Rome; source and fetch
+must be from today at the resort, source time at/after 08:30. **On 17 November the user
+replaced the 20-minute routing cutoff with same-day validity**: 20 minutes is now only
+refresh advice (`CURRENT_STATUS_REFRESH_AFTER_MS`), not grounds to discard closures or
+pause navigation. Refresh remains manual, and re-fetching an unchanged report never
+resets its source age. `validUntil` is the next resort-local midnight, exclusive in
+`mergeCurrentClosures` as well as the request-time assessment. Keep the date/forecast,
+invalid/future/DST-ambiguity gates; current reports never feed arrive-by plans. The
+same-day policy is not a provider accuracy guarantee. Source age and refresh advice are
+visible in the panel, result notices and live navigation notice as appropriate.
+`cerviniaRestrictions` uses reviewed identities plus physical/provenance tripwires, not
+the diagnostic candidate/alias list. `F`/`HP` alone may restrict; unknowns never imply open.
+As of 17 November 2026, `cerviniaReviewedMappings` plus `cerviniaReviewedExpansion` cover
+**17 lift services and 15 pistes**, resolving to 109 distinct edges in the shipped graph.
+These are reviewed identities, not a promise the partial feed reports every resort item.
+An explicit lift `liftName` alias still requires the reviewed type and physical chain.
+Per-way `pisteName` records Bontadini 2's differently labelled upper pieces; `connectorOnly`
+records Ventina Goillet way 102661030 and requires it to remain connector-only. Neither
+relaxes the whole-feature, provenance or 15 m drift guards. Every missing/changed reviewed
+piece declines the entire mapping. Unreviewed rows get a visible hold reason while the
+trial is enabled. Two lower Swiss cable cars (Zermatt-Furi and Furi-Trockener Steg) remain
+on source-consistency hold: newer Swiss/operator-linked information differed from the
+older Cervinia snapshot, then outside the former 20-minute window. Do not describe that as
+a simultaneous proven error or pretend the app continuously compares sources.
+Request-time expiry checks supplement the UI clock so sleeping tabs cannot retain keys.
+Manual closures stay in their own store; effective operator keys are computed in memory,
+never saved. Every Now planning surface, longest replay and navigation start uses the same
+composition. `routeAvailability` revalidates chains and gates; named manual piste closures
+also cover source-derived connector twins. A remaining-route closure pauses guidance/ETA,
+with an explicit safe re-route action rather than an automatic replacement; expiry cannot
+silently resume a previously blocked stretch. This is still not authorized for production
+publication, cloud scheduling or public data reuse.
+
+**Madonna status is in Closed today**, behind an off-by-default persisted preference
+that confirms supported and unsupported resorts before enabling. Its policy is
+**retrieval-based daily observation**,
+not the Cervinia DATEINFO interpretation: both official ski.it pages retrieved today
+at/after 08:30 Europe/Rome, expiry at local midnight, refresh advice after 20 minutes.
+The 08:30 window is our local policy, not a Madonna forecast/update guarantee. Its
+`sourceUpdatedAt` remains **null**; article metadata, HTTP dates and `data-availability`
+(the opening period's start date) must never be promoted to an operating-status clock.
+`MadonnaStatusPilot` receives App-owned `useMadonnaStatusPreview` state through the
+`useMadonnaRoutingTrial`. The shared `useStatusPreview` handles loading, abort,
+retention and age; enabling status or entering Madonna issues one on-demand request.
+Pass a null source when disabled or unavailable. Both resorts use
+`useReviewedStatusTrial` / `statusTrial` for activation,
+request-time reassessment, signatures and provenance, and feed the same closure
+composition and navigation holds. Madonna's route provenance records **retrieval**, not
+a fabricated source-update time; the source ID must never remain hard-coded to Cervinia.
+Source-specific eligibility and reviewed membership remain separate. The trial is partial:
+unclear source identity, whole-run extent, grading and activity cases remain held.
+The expanded Madonna registry covers **56 lifts / 94 pistes, 151 source rows / 487 graph
+edges** against the 169-row reference snapshot. Two lift entries and twelve piste entries
+are explicitly mapped-layout/section-only, not complete. Of the other 18 entries, 16 are
+activities or composite itineraries; Carlo Magno and Plaza lack routable matches. Colarin's
+two IDs resolve to one service. The parallel Malghet Aut platters share both graph nodes;
+both original alignments must match independently within 1 m without swapping them.
+This does not model the operator's announced extension.
+`reviewedFeatures.ts` owns the shared 15 m geometry/provenance checks; the Madonna
+registry additionally pins download provision and guards newly added same-ref/unnumbered
+pieces where reviewed, without changing Cervinia's existing membership.
+
+Madonna's pages are parsed server-side with **parse5**, without executing scripts.
+Preserve all source categories and opaque `data-index` row IDs; do not identify a service
+by bare ref or name. The same ref 72 Colarin-Patascoss stage has two source IDs in two area
+tables, whereas ref 63 names two different Pinzolo carpets, and Doss della Pesa names a
+chair and a surface lift. A source row count is therefore not a physical lift count.
+The preview displays parks/zip-line/sledging/route entries as their supplied categories.
+`00:00-00:00` hours are unknown, and a future opening period cannot override explicit
+Closed. Both pages must load and validate before replacing the snapshot; source failure
+does not renew old timestamps. Missing items become Unknown for one refresh, not closed
+or open: Skiweg Brenzi disappeared between two 18 November captures, so this is a real
+source behavior. The full source list never silently becomes a closure registry: only
+explicitly reviewed identities can restrict, only with the separate switch enabled.
+Operator note rows attach by source ID within their own table and are not status items.
+For partial openings, only a reviewed note plus a guarded graph boundary qualifies for
+a section-specific restriction; otherwise the local trial avoids the matched feature.
+For Tulot A/B, the adjacent ways are checked as context without sharing closure ownership.
+For Pradalago Facile (50), the explicitly reviewed unnumbered link confirms connectivity
+but does not inherit the numbered piste's closure. Reviewed corrections to Skiweg Orti (35)
+and Skiweg Malghetto (39) apply a difficulty floor to both the graph and map in DEV or
+when Madonna live status is in use. The status feed itself cannot change difficulty.
+Duplicate Colarin-Patascoss observations must describe one physical service and consistent
+states, not two closures or last-row-wins state. Neither local trial activates a
+production endpoint or cloud resource. The optional SWA `/api/madonna-status` shares
+the fixed upstream loader and parser under `server`. It returns data on
+demand, with a one-minute per-instance memory cache and no scheduled job or storage.
+The manual workflow excludes the function and panel unless `include_madonna_status`
+is selected, and the function refuses requests until `MADONNA_STATUS_ENABLED=true`
+is set after access/reuse review. With the preference off, on unsupported resorts, or
+after a failed or expired report, keep the manual closure behavior. Suppress the
+assumed-open warning only while a usable Madonna report is applied (or defer it while
+the initial report loads). Never suppress coverage, hours or terrain warnings.
+If the frontend loads but a newly added preview endpoint returns 404, restart this
+worktree's own dev server: frontend HMR is not proof that new Vite middleware registered.
+
 The app assumes every lift/run is **OPEN** and shows a once-per-resort-per-day notice
 (`src/state/statusNotice.ts`) with the resort's official `infoUrl` (in `RESORTS`) + a tip to mark
 things closed. Making status *real* is a research-heavy follow-up; findings so far (Aug 2026):

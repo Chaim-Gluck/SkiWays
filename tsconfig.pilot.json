@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.pilot.tsbuildinfo",
+    "types": ["node", "vite/client"]
+  },
+  "include": ["dev/**/*.test.ts", "dev/**/*.test.tsx", "src/components/ClosedPanel.tsx", "src/components/NavOverlay.tsx", "src/components/LiveStatusSettingsDialog.tsx", "src/dev/**/*.tsx"]
+}

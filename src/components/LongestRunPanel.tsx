@@ -14,6 +14,8 @@ import MapIcon from '@mui/icons-material/Map';
 import MyLocationIcon from '@mui/icons-material/MyLocation';
 import DownhillSkiingIcon from '@mui/icons-material/DownhillSkiing';
 import ClearIcon from '@mui/icons-material/Clear';
+import type { RouteStats } from '../types/domain';
+import { tr } from '../utils/text';
 
 export interface LongestRunView {
   distanceM: number;
@@ -22,6 +24,7 @@ export interface LongestRunView {
   endName: string;
   /** True when the run crosses a pipeline-inferred gap-fill, which may not be truly skiable. */
   usesInferred?: boolean;
+  operatingStatus?: RouteStats['operatingStatus'];
 }
 
 interface Props {
@@ -106,6 +109,11 @@ export function LongestRunPanel({
               {t('longest.inferredWarning')}
             </Alert>
           )}
+          {run.operatingStatus && (
+            <Alert severity={run.operatingStatus.applied ? 'info' : 'warning'} sx={{ py: 0, my: 0.5 }}>
+              {tr(t, run.operatingStatus.notice)}
+            </Alert>
+          )}
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
             <Button size="small" variant="outlined" startIcon={<MapIcon />} onClick={onShowOnMap}>{t('common.showOnMap')}</Button>
             <Button size="small" variant="outlined" startIcon={<MyLocationIcon />} onClick={onNavigateStart}>{t('longest.toStart')}</Button>
@@ -119,4 +127,3 @@ export function LongestRunPanel({
     </Box>
   );
 }
-

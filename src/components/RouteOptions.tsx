@@ -98,6 +98,11 @@ function RouteCard({
       {usesLiftDownhill && <Alert severity="warning" icon={false} sx={{ py: 0, my: 0.5 }}>🚠⬇ {t('route.liftDownhill')}</Alert>}
       {usesInferred && <Alert severity="warning" sx={{ py: 0, my: 0.5 }}>{t('route.inferredWarning')}</Alert>}
       {usesCustom && <Alert severity="info" icon={false} sx={{ py: 0, my: 0.5 }}>★ {t('route.usesCustom')}</Alert>}
+      {s.operatingStatus && (
+        <Alert severity={s.operatingStatus.applied ? 'info' : 'warning'} sx={{ py: 0, my: 0.5 }}>
+          {tr(t, s.operatingStatus.notice)}
+        </Alert>
+      )}
 
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, mt: 0.75 }}>
         <Typography variant="body2">⬇ {t('route.descent', { distance: fmtDistance(s.descentM) })}</Typography>
@@ -187,4 +192,3 @@ function RouteCard({
     </Paper>
   );
 }
-
