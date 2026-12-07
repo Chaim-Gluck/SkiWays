@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLanguage } from './i18n/language-context';
 import { tr } from './utils/text';
@@ -74,6 +74,7 @@ import { loadResortGeo, loadResortGraph, loadResortIndex } from './data/resortDa
 import { getResort, RESORTS } from './config/resorts';
 import { countryCode, flagDataUrl } from './utils/flags';
 import { loadPreferences, savePreferences } from './state/preferences';
+import { loadVoiceGuidance, saveVoiceGuidance } from './state/voiceGuidance';
 import { shouldShowStatusNotice } from './state/statusNotice';
 import { loadCustomEdges, saveCustomEdges } from './state/customEdges';
 import { loadCustomNodes, saveCustomNodes, type CustomNode } from './state/customNodes';
@@ -94,7 +95,9 @@ import { MADONNA_STATUS_RESORT } from './dev/madonnaStatus';
 import { reviewedLocalResort } from './dev/reviewedLocalResort';
 import { buildRoutePath, snapToRoute, sliceAt, remainingStats, nextStep, stepTransitions, type RoutePath } from './routing/navigation';
 import { useLiveLocation, type LivePosition } from './hooks/useLiveLocation';
-import { NavOverlay } from './components/NavOverlay';
+import { useNavigationVoice } from './hooks/useNavigationVoice';
+import type { VoiceSample } from './routing/navigationVoice';
+import { NavOverlay, type SimulatedPosition } from './components/NavOverlay';
 import { navRunChip } from './components/navChip';
 import type { NavRender } from './components/MapView';
 import { MeasuredSpeedsPanel } from './components/MeasuredSpeedsPanel';
@@ -225,7 +228,7 @@ export default function App() {
   const { t } = useTranslation();
   // The map shell is pinned LTR (see the <main> comment), so prose drawn over it has to be handed
   // the document direction back explicitly.
-  const { rtl } = useLanguage();
+  const { rtl, language } = useLanguage();
   const dir = rtl ? 'rtl' : 'ltr';
   const [deepLink] = useState(parseDeepLink);
   const [index, setIndex] = useState<ResortIndexEntry[] | null>(null);
@@ -238,6 +241,7 @@ export default function App() {
   const [graph, setGraph] = useState<ResortGraph | null>(null);
   const [geo, setGeo] = useState<GeoFeatureCollection | null>(null);
   const [prefs, setPrefs] = useState<Preferences>(() => loadPreferences());
+  const [voiceGuidance, setVoiceGuidance] = useState(() => loadVoiceGuidance());
   const [customEdges, setCustomEdges] = useState<GraphEdge[]>([]);
   const [customNodes, setCustomNodes] = useState<CustomNode[]>([]);
   const [linkFrom, setLinkFrom] = useState<LinkEnd | null>(null);
@@ -273,6 +277,8 @@ export default function App() {
   const [aboutOpen, setAboutOpen] = useState(false);
   const [liveStatusSettingsOpen, setLiveStatusSettingsOpen] = useState(false);
   const openLiveStatusSettings = MadonnaStatusPilot ? () => setLiveStatusSettingsOpen(true) : undefined;
+  const overflowMenuId = useId();
+  const [overflowMenu, setOverflowMenu] = useState<{ anchor: HTMLElement; source: 'appBar' | 'speaker' } | null>(null);
 
   const [plan, setPlan] = useState<PlanResult | null>(null);
   const [planTimingMode, setPlanTimingMode] = useState<TimingMode>('now');
@@ -301,7 +307,7 @@ export default function App() {
 
   // Live location + turn-by-turn navigation (Phase 1 + 2).
   const live = useLiveLocation();
-  const [simPos, setSimPos] = useState<LivePosition | null>(null);
+  const [simPos, setSimPos] = useState<SimulatedPosition | null>(null);
   const userPos = simPos ?? live.position;
   /**
    * Preview mode: navigation played from a simulated position, offered only when the real thing
@@ -671,12 +677,15 @@ export default function App() {
     // while the Preview offer decides what happens next. A simulated position is at the resort by
     // construction, so Preview is unaffected.
     if (!simPos && isFarFromResort(userPos)) return null;
-    const snap = snapToRoute(navPath, userPos.lon, userPos.lat);
+    const snap = previewMode
+      ? (simPos?.path === navPath ? simPos.snap : null)
+      : snapToRoute(navPath, userPos.lon, userPos.lat);
     if (!snap) return null;
     const { traveled, remaining } = sliceAt(navPath, snap.s);
     const render: NavRender = { lon: snap.lon, lat: snap.lat, bearing: snap.bearing, traveled, remaining };
     const curLeg = navRoute.legs[snap.leg];
     return {
+      snap,
       render,
       rem: remainingStats(navRoute, navPath, snap),
       step: nextStep(navRoute, navPath, snap),
@@ -689,7 +698,7 @@ export default function App() {
       legColor: curLeg?.color,
       legIndex: snap.leg,
     };
-  }, [navRoute, navPath, userPos, simPos, isFarFromResort]);
+  }, [navRoute, navPath, userPos, simPos, previewMode, isFarFromResort]);
   if (navRoute && navData && !navData.offRoute) navProgress.current = { route: navRoute, leg: navData.legIndex };
   const firstRemainingLeg = navData && !navData.offRoute ? navData.legIndex
     : navProgress.current?.route === navRoute ? navProgress.current.leg : 0;
@@ -713,6 +722,35 @@ export default function App() {
   const navRestrictionNotice: TextRef | undefined = navNeedsReview
     ? { key: newlyBlocked.length ? 'statusTrial.navClosed' : 'statusTrial.navReview' }
     : undefined;
+  const previewHasRealFix = previewMode && !!live.position && !isFarFromResort(live.position);
+  const voicePath = navPath?.totalM && (previewMode ? !previewHasRealFix : !simPos) ? navPath : null;
+  const voiceShortcutAvailable = !!navPath?.totalM;
+  const voiceMenuOpen = voiceShortcutAvailable && overflowMenu?.source === 'speaker';
+  const voiceSample = useMemo<VoiceSample | null>(() => {
+    const position = previewMode
+      ? (simPos ? { ...simPos, speed: simPos.advanceMps } : null)
+      : live.tracking ? live.position : null;
+    // Use the map's review gate, including closures held for review after the feed expires.
+    if (!voicePath || navNeedsReview || !navRoute || !navData || navData.offRoute || !position) return null;
+    const { snap, step, rem } = navData;
+    const uncertain = (leg: number) => {
+      const edge = edgeMap.get(navRoute.legs[leg]?.edgeId);
+      return !edge || !!(edge.synthetic || edge.custom || edge.offPiste);
+    };
+    return {
+      position, snap, step, remainingM: rem.distM,
+      uncertainApproach: uncertain(snap.leg) || (step.next != null && uncertain(step.current?.toLeg ?? snap.leg)),
+      uncertainNext: step.next != null && uncertain(step.next.fromLeg),
+      previewJump: previewMode && simPos?.previewJump,
+    };
+  }, [navData, navRoute, voicePath, navNeedsReview, previewMode, simPos, live.tracking, live.position, edgeMap]);
+  const navVoice = useNavigationVoice(voicePath, voiceSample, previewMode ? 'preview' : 'live', voiceGuidance, language, t, notify);
+  const onVoiceChange = (enabled: boolean) => {
+    setVoiceGuidance(enabled);
+    if (!saveVoiceGuidance(enabled)) notify(t('nav.voice.notSaved'), 'warning');
+    if (!enabled) navVoice.disable();
+    else if (voicePath) navVoice.activate();
+  };
 
   /**
    * Is there a position the follow camera may legitimately fly to?
@@ -751,11 +789,11 @@ export default function App() {
   // Self-cancelling: the instant a real fix places the user at the resort, Preview must stand down.
   // A simulated position while someone is actually skiing is the one genuinely dangerous state.
   useEffect(() => {
-    if (!previewMode || !live.position || isFarFromResort(live.position)) return;
+    if (!previewHasRealFix) return;
     setPreviewMode(false);
     setSimPos(null);
     notify(t('preview.endedRealFix'), 'info');
-  }, [previewMode, live.position, isFarFromResort, notify, t]);
+  }, [previewHasRealFix, notify, t]);
 
   const onLocateToggle = () => {
     // In Preview there is no real location to fall back to, so the FAB only
@@ -806,6 +844,7 @@ export default function App() {
     setPanelOpen(false);
     previewAsked.current = false;
     if (!live.tracking && !simPos) live.start();
+    if (voiceGuidance && current.legs.length) navVoice.activate('live');
   };
   /**
    * Tear down navigation itself - the route being followed, the simulation, and the follow camera -
@@ -814,6 +853,8 @@ export default function App() {
    * so leaving it running underneath a different answer gives the user two of them at once.
    */
   const stopNavigation = () => {
+    navVoice.disable();
+    if (overflowMenu?.source === 'speaker') setOverflowMenu(null);
     setNavRoute(null);
     setNavClosureHold(null);
     navProgress.current = null;
@@ -912,26 +953,36 @@ export default function App() {
     setNavRoute(routes[0]);
   };
 
-  // Keep the screen awake while navigating.
+  // Keep the screen awake while navigating, including after returning to a visible tab.
+  const navigating = !!navRoute;
   useEffect(() => {
-    if (!navRoute) return;
-    let lock: { release?: () => Promise<void> } | null = null;
+    if (!navigating || !navigator.wakeLock) return;
+    let lock: WakeLockSentinel | null = null;
+    let disposed = false;
+    let pending = false;
     const req = async () => {
+      if (disposed || pending || (lock && !lock.released) || document.visibilityState !== 'visible') return;
+      pending = true;
       try {
-        lock = await (navigator as unknown as { wakeLock?: { request: (t: string) => Promise<typeof lock> } }).wakeLock?.request('screen') ?? null;
-      } catch { /* wake lock is best-effort */ }
+        const granted = await navigator.wakeLock.request('screen');
+        if (disposed) void granted.release();
+        else lock = granted;
+      } catch (error) {
+        // The OS can deny a lock (e.g. low battery). Navigation still works while visible.
+        console.debug('Navigation could not keep the screen awake.', error);
+      } finally {
+        pending = false;
+      }
     };
     void req();
-    const onVis = () => {
-      if (document.visibilityState === 'visible' && !lock) void req();
-    };
+    const onVis = () => { void req(); };
     document.addEventListener('visibilitychange', onVis);
     return () => {
+      disposed = true;
       document.removeEventListener('visibilitychange', onVis);
-      void lock?.release?.();
-      lock = null;
+      if (lock && !lock.released) void lock.release();
     };
-  }, [navRoute]);
+  }, [navigating]);
 
   // Record real skiing speed per piste colour while navigating (feeds "my measured speeds").
   //
@@ -1606,6 +1657,14 @@ export default function App() {
             compact={isNarrow}
             linkCount={linkGroupCount}
             liveStatus={openLiveStatusSettings ? { enabled: prefs.useLiveStatus, onOpen: openLiveStatusSettings } : undefined}
+            menuId={overflowMenuId}
+            anchor={overflowMenu?.source === 'appBar' || voiceMenuOpen ? overflowMenu.anchor : null}
+            appBarMenuOpen={overflowMenu?.source === 'appBar'}
+            onOpen={(anchor) => setOverflowMenu({ anchor, source: 'appBar' })}
+            onClose={() => setOverflowMenu(null)}
+            voiceGuidance={voiceGuidance}
+            onVoiceChange={onVoiceChange}
+            onRetryVoice={voicePath && voiceGuidance && !navVoice.enabled ? () => navVoice.activate() : undefined}
             onCustomLinks={() => setLinksOpen(true)}
             onAbout={() => setAboutOpen(true)}
           />
@@ -2098,6 +2157,11 @@ export default function App() {
                 speedMps={userPos?.speed ?? null}
                 offRoute={navData?.offRoute ?? false}
                 waiting={!navData}
+                voice={voiceShortcutAvailable ? {
+                  enabled: navVoice.enabled, menuId: overflowMenuId, menuOpen: voiceMenuOpen,
+                  openMenu: (anchor) => setOverflowMenu({ anchor, source: 'speaker' }),
+                  restartPreview: navVoice.restartPreview,
+                } : undefined}
                 onExit={exitNav}
                 onReroute={rerouteFromHere}
                 routeWarning={navRestrictionNotice}
@@ -2274,10 +2338,13 @@ export default function App() {
         reason={previewPrompt}
         resortName={resortEntry?.shortName ?? resortEntry?.name ?? ''}
         isMobile={isMobile}
-        onAccept={() => { setPreviewPrompt(null); setPreviewMode(true); }}
+        onAccept={() => {
+          setPreviewPrompt(null);
+          setPreviewMode(true);
+          if (voiceGuidance && navPath?.totalM) navVoice.activate('preview');
+        }}
         onDecline={declinePreview}
       />
-
       {/* Custom links: a dialog rather than a panel card. The feature is spatial and occasional -
           you draw on the map, then occasionally prune the list - so it earns more room when it is
           open and none at all when it is not. Full screen on mobile, where the 68vh sheet was the

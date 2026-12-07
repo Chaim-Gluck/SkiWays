@@ -31,6 +31,13 @@ keys stay unchanged.
 - Use **live GPS turn-by-turn guidance** with a following map, current-run label,
   next-turn instructions, remaining distance/time, ETA and available GPS speed.
   Off-route warnings offer a **Re-route** action.
+- Enable **Voice guidance** directly in the **three-dot menu** for spoken turns, lift transitions
+  and arrival. The preference is saved in this browser. The navigation **speaker** opens the same
+  menu without changing the preference. In Preview, **Skip to next turn** speaks the
+  upcoming instruction even when playback is paused. Preview announces that its directions
+  are simulated.
+  Voice guidance follows the app’s English or Hebrew setting and needs a matching on-device
+  voice exposed by your browser. SkiWays must stay visible with the screen awake.
 - When location is unavailable or you are away from the mountain, an optional, clearly
   labelled **Preview** can play through the route. Preview is simulated, not live guidance.
 - Switch between **Map** (OpenFreeMap Liberty), **Topo**, and **Satellite** bases, with

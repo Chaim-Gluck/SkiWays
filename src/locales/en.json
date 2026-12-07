@@ -267,7 +267,32 @@
     "pause": "Pause",
     "resetSim": "Reset simulator",
     "liftBadge": "lift",
-    "runBadge": "run"
+    "runBadge": "run",
+    "voice": {
+      "label": "Voice guidance",
+      "settings": "Voice guidance settings",
+      "retry": "Try voice again",
+      "notSaved": "The voice setting changed for this visit but could not be saved.",
+      "confirm": "Voice guidance is on.",
+      "confirmPreview": "Preview mode. These directions are simulated.",
+      "unavailable": "This browser does not support voice guidance.",
+      "noLocalVoice": "No on-device English voice is available. Check your device’s speech settings and try again.",
+      "failed": "Voice guidance could not play. Open the menu to try again.",
+      "left": "Bear left in about {{meters}} meters. {{action}}",
+      "right": "Bear right in about {{meters}} meters. {{action}}",
+      "ahead": "In about {{meters}} meters. {{action}}",
+      "afterLift": "After getting off the lift. {{action}}",
+      "piste": "Follow piste {{piste}}.",
+      "unnamedPiste": "Follow the next piste.",
+      "lift": "Take the {{name}} lift.",
+      "liftDown": "Take the {{name}} lift down.",
+      "unnamedLift": "Take the next lift.",
+      "unnamedLiftDown": "Take the next lift down.",
+      "connector": "Follow the connecting trail.",
+      "checkMap": "Check the map when stopped.",
+      "destinationAhead": "The destination is just ahead.",
+      "arrived": "You have reached your destination."
+    }
   },
   "link": {
     "intro": "Draw a skiable link the map is missing. Pick both ends from the list, or pin them anywhere on the map (even mid-slope) - pinned points become custom junctions.",

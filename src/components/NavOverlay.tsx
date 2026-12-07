@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { DisplayStep, TextRef } from '../types/domain';
 import type { LivePosition } from '../hooks/useLiveLocation';
-import { posAtS, type RoutePath, type TurnDir } from '../routing/navigation';
+import { posAtS, type RoutePath, type Snap, type TurnDir } from '../routing/navigation';
 import { tr, SHIELD_SLOT } from '../utils/text';
 import { fmtClock } from '../utils/format';
 import { COLOR_HEX as NAV_COLOR_HEX } from './navChip';
@@ -27,6 +27,8 @@ import StraightIcon from '@mui/icons-material/Straight';
 import AltRouteIcon from '@mui/icons-material/AltRoute';
 import CloseIcon from '@mui/icons-material/Close';
 import RefreshIcon from '@mui/icons-material/Refresh';
+import VolumeOffIcon from '@mui/icons-material/VolumeOff';
+import VolumeUpIcon from '@mui/icons-material/VolumeUp';
 
 interface StepInfo {
   current?: DisplayStep;
@@ -35,12 +37,31 @@ interface StepInfo {
   turn?: TurnDir;
 }
 
+export interface SimulatedPosition extends LivePosition {
+  path: RoutePath;
+  snap: Snap;
+  advanceMps: number;
+  previewJump?: boolean;
+}
+
+function simulatedPosition(path: RoutePath, s: number, speed: number, advanceMps: number): SimulatedPosition | null {
+  const snap = posAtS(path, s);
+  return snap && { path, snap, advanceMps, lon: snap.lon, lat: snap.lat, accuracy: 5, heading: snap.bearing, speed, ts: Date.now() };
+}
+
 interface Props {
   step?: StepInfo;
   remaining?: { distM: number; timeS: number };
   speedMps?: number | null;
   offRoute: boolean;
   waiting: boolean;
+  voice?: {
+    enabled: boolean;
+    menuId: string;
+    menuOpen: boolean;
+    openMenu: (anchor: HTMLElement) => void;
+    restartPreview: () => void;
+  };
   onExit: () => void;
   onReroute: () => void;
   routeWarning?: TextRef;
@@ -55,7 +76,7 @@ interface Props {
    */
   sim?: {
     path: RoutePath | null;
-    onSim: (p: LivePosition | null) => void;
+    onSim: (p: SimulatedPosition | null) => void;
     preview?: boolean;
     /** Modelled pace for the leg being played: see App's `simPace`. */
     pace?: { advanceMps: number; displayMps: number };
@@ -173,7 +194,7 @@ function StepBadge({ step, big, inline }: { step?: DisplayStep; big?: boolean; i
 }
 
 export function NavOverlay({
-  step, remaining, speedMps, offRoute, waiting, onExit, onReroute, sim,
+  step, remaining, speedMps, offRoute, waiting, voice, onExit, onReroute, sim,
   routeWarning, canReroute = true, statusNotice, onRefreshStatus, statusBusy = false,
 }: Props) {
   const { t, i18n } = useTranslation();
@@ -188,12 +209,9 @@ export function NavOverlay({
   // pace, so "Normal" plays the route back at the speed the planner costed it at and the speed
   // circle shows the number a real run would show. A fixed 12 m/s dial is what made a red run
   // read 43 km/h for a skier whose model says 33.
-  const [simS, setSimS] = useState(0);  const [playing, setPlaying] = useState(false);
+  const [simS, setSimS] = useState(0);
+  const [playing, setPlaying] = useState(false);
   const reviewRequired = !!routeWarning;
-  useEffect(() => {
-    setPlaying(false);
-    setSimS(0);
-  }, [sim?.path]);
   useEffect(() => { if (reviewRequired) setPlaying(false); }, [reviewRequired]);
   const [speed, setSpeed] = useState(12); // m/s (DEV)
   const [factor, setFactor] = useState(1); // x modelled pace (Preview)
@@ -201,16 +219,16 @@ export function NavOverlay({
   const advanceMps = preview && pace ? pace.advanceMps * factor : speed;
   const displayMps = preview && pace ? pace.displayMps * factor : speed;
 
-  // Where "skip to next turn" would land: `SKIP_LEAD_M` before the first step boundary still ahead
-  // of us, clamped to that step's own start when the step is shorter than the lead. Null once every
-  // remaining boundary is behind, which is what disables the button at the last step.
+  // For short Preview steps land inside the approach, not on its opening boundary, where
+  // posAtS would resolve to the previous leg and give the voice the wrong turn.
   const nextSkipS = useMemo(() => {
     for (const tr of sim?.transitions ?? []) {
-      const target = tr.s - Math.min(SKIP_LEAD_M, tr.lenM);
+      if (preview && tr.lenM <= 0) continue;
+      const target = tr.s - Math.min(SKIP_LEAD_M, preview ? tr.lenM / 2 : tr.lenM);
       if (target > simS + 1) return target;
     }
     return null;
-  }, [sim?.transitions, simS]);
+  }, [sim?.transitions, simS, preview]);
 
   // Publish where the manoeuvre card ENDS, so the map's own controls (Layers, Legend) can sit level
   // with the simulation chip beside it rather than below the whole overlay.
@@ -244,28 +262,28 @@ export function NavOverlay({
   }, []);
 
 
-  // on "waiting for location" until the user pressed play — the very state Preview exists to escape.
+  // Seed Preview at the route start so guidance doesn't wait for playback.
   useEffect(() => {
+    setPlaying(false);
+    setSimS(0);
     if (!preview || !sim?.path) return;
-    const p = posAtS(sim.path, 0);
-    if (p) sim.onSim({ lon: p.lon, lat: p.lat, accuracy: 5, heading: p.heading, speed: 0, ts: Date.now() });
+    sim.onSim(simulatedPosition(sim.path, 0, 0, 0));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preview, sim?.path]);
 
   useEffect(() => {
-    if (!playing || !sim?.path || reviewRequired) return;
+    const path = sim?.path;
+    if (!playing || !path || reviewRequired) return;
     const dt = 0.5;
     const id = window.setInterval(() => {
-      setSimS((s) => {
-        const ns = s + advanceMps * dt;
-        const p = posAtS(sim.path!, ns);
-        if (p) sim.onSim({ lon: p.lon, lat: p.lat, accuracy: 5, heading: p.heading, speed: displayMps, ts: Date.now() });
-        if (ns >= (sim.path?.totalM ?? 0)) setPlaying(false);
-        return ns;
-      });
+      const ns = Math.min(path.totalM, simS + advanceMps * dt);
+      setSimS(ns);
+      const p = simulatedPosition(path, ns, displayMps, advanceMps);
+      if (p) sim.onSim(p);
+      if (ns >= path.totalM) setPlaying(false);
     }, dt * 1000);
     return () => window.clearInterval(id);
-  }, [playing, advanceMps, displayMps, sim, reviewRequired]);
+  }, [playing, advanceMps, displayMps, sim, simS, reviewRequired]);
 
   return (
     <>
@@ -305,7 +323,8 @@ export function NavOverlay({
             color: '#fff',
           }}
         >
-          <Box sx={{ px: 1.75, py: 0.6 }}>
+          <Box sx={{ px: 1.75, py: 0.6, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+          <Box sx={{ flex: 1, minWidth: 0 }}>
           {routeWarning ? (
             <Typography role="alert" sx={{ fontWeight: 700, fontSize: 16 }}>{tr(t, routeWarning)}</Typography>
           ) : waiting ? (
@@ -357,6 +376,21 @@ export function NavOverlay({
                 {step?.next ? stepNodes(t, step.next, true) : t('nav.arriveAtDestination')}
               </Typography>
             </Box>
+          )}
+          </Box>
+          {voice && (
+            <Tooltip title={t('nav.voice.settings')}>
+              <IconButton
+                aria-label={t('nav.voice.settings')}
+                aria-haspopup="menu"
+                aria-expanded={voice.menuOpen}
+                aria-controls={voice.menuOpen ? voice.menuId : undefined}
+                onClick={(e) => voice.openMenu(e.currentTarget)}
+                sx={{ width: 44, height: 44, flexShrink: 0, color: voice.enabled || offRoute ? '#fff' : NAV_BAR_MUTED }}
+              >
+                {voice.enabled ? <VolumeUpIcon /> : <VolumeOffIcon />}
+              </IconButton>
+            </Tooltip>
           )}
           </Box>
           {statusNotice && (
@@ -426,16 +460,13 @@ export function NavOverlay({
                 // In Preview, resetting must re-seed at the route start rather than clear the
                 // position — clearing would drop the overlay back to "waiting for location", which
                 // is exactly the dead end Preview exists to avoid.
-                const p = preview && sim.path ? posAtS(sim.path, 0) : null;
-                sim.onSim(p ? { lon: p.lon, lat: p.lat, accuracy: 5, heading: p.heading, speed: 0, ts: Date.now() } : null);
+                if (preview) voice?.restartPreview();
+                sim.onSim(preview && sim.path ? simulatedPosition(sim.path, 0, 0, 0) : null);
               }}
             >
               <ReplayIcon fontSize="small" />
             </IconButton>
-            {/* Skip to the next manoeuvre. Lands `SKIP_LEAD_M` short of it rather than on it, so the
-                thing you skipped forward to watch is still ahead of you when playback resumes; on a
-                step shorter than that lead it lands at the step's own start instead, which is the
-                closest it can get without going backwards. */}
+            {/* Land before the manoeuvre so it's still ahead when playback resumes. */}
             {sim.transitions && sim.transitions.length > 0 && (
               <Tooltip title={t('preview.skipTurn')}>
                 <span>
@@ -446,8 +477,8 @@ export function NavOverlay({
                     onClick={() => {
                       if (nextSkipS == null || !sim.path) return;
                       setSimS(nextSkipS);
-                      const p = posAtS(sim.path, nextSkipS);
-                      if (p) sim.onSim({ lon: p.lon, lat: p.lat, accuracy: 5, heading: p.heading, speed: playing ? displayMps : 0, ts: Date.now() });
+                      const p = simulatedPosition(sim.path, nextSkipS, playing ? displayMps : 0, playing ? advanceMps : 0);
+                      if (p) sim.onSim({ ...p, previewJump: preview });
                     }}
                   >
                     <SkipNextIcon fontSize="small" />

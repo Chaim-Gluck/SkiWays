@@ -193,8 +193,8 @@ export function stepTransitions(route: Route, path: RoutePath): { s: number; len
   }));
 }
 
-/** Interpolated position + travel bearing at distance `s` along the route (for the dev simulator). */
-export function posAtS(path: RoutePath, s: number): { lon: number; lat: number; heading: number } | null {
+/** Exact route progress at distance `s`, without snapping back to an overlapping leg. */
+export function posAtS(path: RoutePath, s: number): Snap | null {
   if (path.pts.length < 2) return null;
   const clamped = Math.max(0, Math.min(path.totalM, s));
   for (let i = 1; i < path.pts.length; i++) {
@@ -205,9 +205,12 @@ export function posAtS(path: RoutePath, s: number): { lon: number; lat: number; 
       const latRef = (((A.lat + B.lat) / 2) * Math.PI) / 180;
       const brg =
         (Math.atan2((B.lon - A.lon) * 111320 * Math.cos(latRef), (B.lat - A.lat) * 110540) * 180) / Math.PI;
-      return { lon: A.lon + (B.lon - A.lon) * t, lat: A.lat + (B.lat - A.lat) * t, heading: (brg + 360) % 360 };
+      return {
+        lon: A.lon + (B.lon - A.lon) * t, lat: A.lat + (B.lat - A.lat) * t,
+        bearing: (brg + 360) % 360, s: clamped, leg: B.leg, offM: 0,
+      };
     }
   }
   const last = path.pts[path.pts.length - 1];
-  return { lon: last.lon, lat: last.lat, heading: 0 };
+  return { lon: last.lon, lat: last.lat, bearing: 0, s: clamped, leg: last.leg, offM: 0 };
 }

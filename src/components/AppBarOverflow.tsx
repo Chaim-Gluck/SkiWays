@@ -17,6 +17,10 @@ import LightModeIcon from '@mui/icons-material/LightMode';
 import LinkIcon from '@mui/icons-material/Link';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import SensorsIcon from '@mui/icons-material/Sensors';
+import ReplayIcon from '@mui/icons-material/Replay';
+import ToggleOffOutlinedIcon from '@mui/icons-material/ToggleOffOutlined';
+import ToggleOnIcon from '@mui/icons-material/ToggleOn';
+import VolumeUpOutlinedIcon from '@mui/icons-material/VolumeUpOutlined';
 import { LANGUAGES, type Language } from '../i18n/config';
 import { useLanguage } from '../i18n/language-context';
 import { useThemeMode } from '../theme-context';
@@ -28,6 +32,14 @@ interface Props {
    *  panel card's one-line summary used to. */
   linkCount: number;
   liveStatus?: { enabled: boolean; onOpen: () => void };
+  menuId: string;
+  anchor: HTMLElement | null;
+  appBarMenuOpen: boolean;
+  onOpen: (anchor: HTMLElement) => void;
+  onClose: () => void;
+  voiceGuidance: boolean;
+  onVoiceChange: (enabled: boolean) => void;
+  onRetryVoice?: () => void;
   onCustomLinks: () => void;
   onAbout: () => void;
 }
@@ -48,23 +60,48 @@ interface Props {
  * collapsed disclosure rather than a subheader plus a permanent list, so every row in the menu is
  * one line with one icon - the list was the only thing here taking three rows and carrying none.
  */
-export function AppBarOverflow({ compact, linkCount, liveStatus, onCustomLinks, onAbout }: Props) {
+export function AppBarOverflow({
+  compact, linkCount, menuId, anchor, appBarMenuOpen, onOpen, onClose,
+  voiceGuidance, onVoiceChange, onRetryVoice, liveStatus, onCustomLinks, onAbout,
+}: Props) {
   const { t } = useTranslation();
   const { language, setLanguage } = useLanguage();
   const { mode, toggle } = useThemeMode();
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [langOpen, setLangOpen] = useState(false);
 
-  const close = () => { setAnchor(null); setLangOpen(false); };
+  const close = () => { onClose(); setLangOpen(false); };
   const pick = (lng: Language) => { setLanguage(lng); close(); };
   const run = (fn: () => void) => { close(); fn(); };
 
   return (
     <>
-      <IconButton onClick={(e) => setAnchor(e.currentTarget)} aria-label={t('app.more')}>
+      <IconButton
+        onClick={(e) => onOpen(e.currentTarget)}
+        aria-label={t('app.more')}
+        aria-haspopup="menu"
+        aria-expanded={appBarMenuOpen}
+        aria-controls={appBarMenuOpen ? menuId : undefined}
+      >
         <MoreVertIcon />
       </IconButton>
-      <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={close}>
+      <Menu
+        anchorEl={anchor} open={Boolean(anchor)} onClose={close} variant="menu"
+        slotProps={{ list: { id: menuId, 'aria-label': t('app.more') } }}
+      >
+        <MenuItem role="menuitemcheckbox" aria-checked={voiceGuidance} onClick={() => onVoiceChange(!voiceGuidance)}>
+          <ListItemIcon><VolumeUpOutlinedIcon fontSize="small" /></ListItemIcon>
+          {t('nav.voice.label')}
+          <Box sx={{ marginInlineStart: 'auto', paddingInlineStart: 2, display: 'flex' }}>
+            {voiceGuidance ? <ToggleOnIcon color="primary" /> : <ToggleOffOutlinedIcon color="action" />}
+          </Box>
+        </MenuItem>
+        {onRetryVoice && (
+          <MenuItem onClick={() => run(onRetryVoice)}>
+            <ListItemIcon><ReplayIcon fontSize="small" /></ListItemIcon>
+            {t('nav.voice.retry')}
+          </MenuItem>
+        )}
+        <Divider />
         {compact && (
           <MenuItem onClick={() => setLangOpen((v) => !v)}>
             <ListItemIcon><LanguageIcon fontSize="small" /></ListItemIcon>
