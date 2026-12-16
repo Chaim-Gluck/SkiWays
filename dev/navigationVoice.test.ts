@@ -10,18 +10,28 @@ import { SHIELD_SLOT, tr } from '../src/utils/text';
 
 const NOW = 10_000;
 
-test('voice guidance defaults off and remembers both switch positions across loads', () => {
+test('voice guidance defaults on only when unset and remembers both switch positions across loads', () => {
   const entries = new Map<string, string>();
   const storage = {
     getItem: (key: string) => entries.get(key) ?? null,
     setItem: (key: string, value: string) => { entries.set(key, value); },
   };
-  assert.equal(loadVoiceGuidance(storage), false);
+  assert.equal(loadVoiceGuidance(storage), true);
+  assert.equal(entries.size, 0);
   assert(saveVoiceGuidance(true, storage));
   assert.equal(loadVoiceGuidance(storage), true);
   assert(saveVoiceGuidance(false, storage));
   assert.equal(loadVoiceGuidance(storage), false);
 });
+
+test('unreadable voice preferences are not mistaken for a saved Off choice', (context) => {
+  const warn = context.mock.method(console, 'warn', () => {});
+  const blocked = () => { throw new Error('Storage unavailable'); };
+  assert.equal(loadVoiceGuidance({ getItem: blocked }), null);
+  assert.equal(saveVoiceGuidance(true, { setItem: blocked }), false);
+  assert.equal(warn.mock.callCount(), 2);
+});
+
 function step(fromLeg: number, options?: Partial<DisplayStep>): DisplayStep {
   return {
     fromLeg, toLeg: fromLeg, kind: 'piste', distanceM: 200, durationS: 30,

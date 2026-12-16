@@ -10,6 +10,8 @@ function speechEngine() {
   return typeof window.SpeechSynthesisUtterance === 'function' ? window.speechSynthesis : undefined;
 }
 
+export type NavigationVoiceStatus = 'off' | 'starting' | 'ready' | 'retry';
+
 export function useNavigationVoice(
   path: RoutePath | null,
   sample: VoiceSample | null,
@@ -23,6 +25,7 @@ export function useNavigationVoice(
   const active = !!path;
   const voice = active && preferred && armed?.mode === mode && armed.language === language ? armed.voice : null;
   const [ready, setReady] = useState(false);
+  const [pageVisible, setPageVisible] = useState(() => document.visibilityState === 'visible');
   const [finishedJumps, setFinishedJumps] = useState(0);
   const speech = useRef<{ utterance: SpeechSynthesisUtterance; atLeg?: number; timer: number; previewJump: boolean } | null>(null);
   const lastCue = useRef(-1);
@@ -61,15 +64,22 @@ export function useNavigationVoice(
       disable();
       notify(t('nav.voice.failed'), 'warning');
     };
+    const markSpoken = () => {
+      if (atLeg !== undefined) lastCue.current = Math.max(lastCue.current, atLeg);
+    };
     utterance.onstart = () => {
       const pending = speech.current;
-      if (pending?.utterance === utterance && atLeg !== undefined) window.clearTimeout(pending.timer);
+      if (pending?.utterance !== utterance) return;
+      markSpoken();
+      window.clearTimeout(pending.timer);
+      pending.timer = window.setTimeout(fail, 15_000);
     };
     utterance.onend = () => {
       const pending = speech.current;
       if (pending?.utterance !== utterance) return;
       window.clearTimeout(pending.timer);
       speech.current = null;
+      markSpoken();
       if (atLeg === undefined) setReady(true);
       // Playback may have reached the endpoint and stopped while the requested cue was speaking.
       else if (previewJump) setFinishedJumps((count) => count + 1);
@@ -83,6 +93,10 @@ export function useNavigationVoice(
     }
   }, [cancel, disable, notify, t]);
 
+  const confirm = useCallback((targetMode: typeof mode, selected: SpeechSynthesisVoice) => {
+    speak(t(targetMode === 'preview' ? 'nav.voice.confirmPreview' : 'nav.voice.confirm'), selected);
+  }, [speak, t]);
+
   const activate = (targetMode = mode) => {
     disable();
     const engine = speechEngine();
@@ -93,7 +107,7 @@ export function useNavigationVoice(
     }
     setArmed({ mode: targetMode, language, voice: selected });
     // Start synthesis in the user gesture, before the next navigation render.
-    speak(t(targetMode === 'preview' ? 'nav.voice.confirmPreview' : 'nav.voice.confirm'), selected);
+    confirm(targetMode, selected);
   };
 
   const restartPreview = () => {
@@ -104,26 +118,32 @@ export function useNavigationVoice(
   };
 
   useEffect(() => {
-    if (!active) return;
     speechEngine()?.getVoices(); // Some browsers populate the list asynchronously after first access.
     const onPageHide = () => {
       visibleSince.current = Date.now();
       pendingJump.current = null;
-      if (speech.current && speech.current.atLeg === undefined) disable();
-      else cancel();
+      cancel();
+      setPageVisible(false);
+    };
+    const onPageShow = () => {
+      if (document.visibilityState !== 'visible') return;
+      visibleSince.current = Date.now();
+      setPageVisible(true);
     };
     const onVisibility = () => {
-      if (document.visibilityState !== 'visible') onPageHide();
-      else visibleSince.current = Date.now();
+      if (document.visibilityState === 'visible') onPageShow();
+      else onPageHide();
     };
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pageshow', onPageShow);
       cancel();
     };
-  }, [active, cancel, disable]);
+  }, [cancel]);
 
   useEffect(() => {
     if (armed && !voice) disable();
@@ -138,7 +158,10 @@ export function useNavigationVoice(
   useEffect(() => {
     if (!voice) return;
     const now = Date.now();
-    if (!sample || document.visibilityState !== 'visible') {
+    if (!pageVisible || document.visibilityState !== 'visible') return;
+    // A hidden page cancels playback, not the saved choice or the attempt to start it.
+    if (!ready && !speech.current) confirm(mode, voice);
+    if (!sample) {
       pendingJump.current = null;
       if (ready) cancel();
       return;
@@ -157,7 +180,6 @@ export function useNavigationVoice(
     if (jump && isUsableVoiceSample(jump, now, visibleSince.current)) {
       const cue = voiceCueAt(jump, lastCue.current, 'preview-jump');
       if (cue) {
-        lastCue.current = Math.max(lastCue.current, cue.atLeg);
         speak(tr(t, cue.message), voice, cue.atLeg, true);
         return;
       }
@@ -167,15 +189,16 @@ export function useNavigationVoice(
     const playing = speech.current?.atLeg;
     if (playing !== undefined && playing !== Infinity
       && (sample.snap.leg > playing || (playing > 0 && sample.snap.leg === playing))) cancel();
-    const cue = voiceCueAt(sample, lastCue.current);
+    // Reserve a queued cue until the browser actually starts it; a canceled queue must not count.
+    const cue = voiceCueAt(sample, Math.max(lastCue.current, speech.current?.atLeg ?? -1));
     if (cue) {
-      lastCue.current = cue.atLeg;
       speak(tr(t, cue.message), voice, cue.atLeg);
     }
     const untilStale = sample.position.ts + MAX_VOICE_FIX_AGE_MS - now;
     const timer = window.setTimeout(cancel, untilStale);
     return () => window.clearTimeout(timer);
-  }, [path, sample, mode, voice, ready, finishedJumps, cancel, speak, t]);
+  }, [path, sample, mode, voice, ready, pageVisible, finishedJumps, cancel, confirm, speak, t]);
 
-  return { enabled: !!voice, activate, disable, restartPreview };
+  const status: NavigationVoiceStatus = !preferred ? 'off' : !voice ? 'retry' : ready ? 'ready' : 'starting';
+  return { status, activate, disable, restartPreview };
 }

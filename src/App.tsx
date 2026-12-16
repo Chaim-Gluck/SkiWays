@@ -241,7 +241,8 @@ export default function App() {
   const [graph, setGraph] = useState<ResortGraph | null>(null);
   const [geo, setGeo] = useState<GeoFeatureCollection | null>(null);
   const [prefs, setPrefs] = useState<Preferences>(() => loadPreferences());
-  const [voiceGuidance, setVoiceGuidance] = useState(() => loadVoiceGuidance());
+  const [storedVoiceGuidance, setVoiceGuidance] = useState(() => loadVoiceGuidance());
+  const voiceGuidance = storedVoiceGuidance === true;
   const [customEdges, setCustomEdges] = useState<GraphEdge[]>([]);
   const [customNodes, setCustomNodes] = useState<CustomNode[]>([]);
   const [linkFrom, setLinkFrom] = useState<LinkEnd | null>(null);
@@ -745,6 +746,9 @@ export default function App() {
     };
   }, [navData, navRoute, voicePath, navNeedsReview, previewMode, simPos, live.tracking, live.position, edgeMap]);
   const navVoice = useNavigationVoice(voicePath, voiceSample, previewMode ? 'preview' : 'live', voiceGuidance, language, t, notify);
+  useEffect(() => {
+    if (storedVoiceGuidance === null) notify(t('nav.voice.notLoaded'), 'warning');
+  }, [storedVoiceGuidance, notify, t]);
   const onVoiceChange = (enabled: boolean) => {
     setVoiceGuidance(enabled);
     if (!saveVoiceGuidance(enabled)) notify(t('nav.voice.notSaved'), 'warning');
@@ -1664,7 +1668,7 @@ export default function App() {
             onClose={() => setOverflowMenu(null)}
             voiceGuidance={voiceGuidance}
             onVoiceChange={onVoiceChange}
-            onRetryVoice={voicePath && voiceGuidance && !navVoice.enabled ? () => navVoice.activate() : undefined}
+            onRetryVoice={voicePath && navVoice.status === 'retry' ? () => navVoice.activate() : undefined}
             onCustomLinks={() => setLinksOpen(true)}
             onAbout={() => setAboutOpen(true)}
           />
@@ -2158,7 +2162,7 @@ export default function App() {
                 offRoute={navData?.offRoute ?? false}
                 waiting={!navData}
                 voice={voiceShortcutAvailable ? {
-                  enabled: navVoice.enabled, menuId: overflowMenuId, menuOpen: voiceMenuOpen,
+                  status: navVoice.status, menuId: overflowMenuId, menuOpen: voiceMenuOpen,
                   openMenu: (anchor) => setOverflowMenu({ anchor, source: 'speaker' }),
                   restartPreview: navVoice.restartPreview,
                 } : undefined}

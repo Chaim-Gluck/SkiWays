@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { DisplayStep, TextRef } from '../types/domain';
 import type { LivePosition } from '../hooks/useLiveLocation';
+import type { NavigationVoiceStatus } from '../hooks/useNavigationVoice';
 import { posAtS, type RoutePath, type Snap, type TurnDir } from '../routing/navigation';
 import { tr, SHIELD_SLOT } from '../utils/text';
 import { fmtClock } from '../utils/format';
@@ -29,6 +30,8 @@ import CloseIcon from '@mui/icons-material/Close';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import VolumeOffIcon from '@mui/icons-material/VolumeOff';
 import VolumeUpIcon from '@mui/icons-material/VolumeUp';
+import WarningAmberIcon from '@mui/icons-material/WarningAmber';
+import HourglassEmptyIcon from '@mui/icons-material/HourglassEmpty';
 
 interface StepInfo {
   current?: DisplayStep;
@@ -56,7 +59,7 @@ interface Props {
   offRoute: boolean;
   waiting: boolean;
   voice?: {
-    enabled: boolean;
+    status: NavigationVoiceStatus;
     menuId: string;
     menuOpen: boolean;
     openMenu: (anchor: HTMLElement) => void;
@@ -204,6 +207,8 @@ export function NavOverlay({
   // to `rtl` and produces the exact opposite of what it says.
   const rtl = i18n.dir() === 'rtl';
   const preview = !!sim?.preview;
+  const voiceNotice = voice?.status === 'retry' ? t('nav.voice.needsRetry')
+    : voice?.status === 'starting' ? t('nav.voice.starting') : undefined;
   // Simulator state. DEV picks an absolute speed in metres per second from a slider, because that
   // is what the tool was built for. Preview instead picks a MULTIPLE of the skier's own modelled
   // pace, so "Normal" plays the route back at the speed the planner costed it at and the speed
@@ -379,16 +384,19 @@ export function NavOverlay({
           )}
           </Box>
           {voice && (
-            <Tooltip title={t('nav.voice.settings')}>
+            <Tooltip title={voiceNotice ?? t('nav.voice.settings')}>
               <IconButton
                 aria-label={t('nav.voice.settings')}
+                aria-description={voiceNotice}
                 aria-haspopup="menu"
                 aria-expanded={voice.menuOpen}
                 aria-controls={voice.menuOpen ? voice.menuId : undefined}
                 onClick={(e) => voice.openMenu(e.currentTarget)}
-                sx={{ width: 44, height: 44, flexShrink: 0, color: voice.enabled || offRoute ? '#fff' : NAV_BAR_MUTED }}
+                sx={{ width: 44, height: 44, flexShrink: 0, color: voice.status !== 'off' || offRoute ? '#fff' : NAV_BAR_MUTED }}
               >
-                {voice.enabled ? <VolumeUpIcon /> : <VolumeOffIcon />}
+                {voice.status === 'retry' ? <WarningAmberIcon />
+                  : voice.status === 'starting' ? <HourglassEmptyIcon />
+                  : voice.status === 'ready' ? <VolumeUpIcon /> : <VolumeOffIcon />}
               </IconButton>
             </Tooltip>
           )}
