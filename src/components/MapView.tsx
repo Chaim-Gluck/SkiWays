@@ -137,6 +137,23 @@ const EMPTY_FC: GeoFeatureCollection = { type: 'FeatureCollection', features: []
  */
 const MARKER_ALWAYS_VISIBLE = { opacityWhenCovered: 1 } as const;
 
+function updateEndpointPin(map: maplibregl.Map, marker: maplibregl.Marker | null, point: LonLat | null | undefined,
+  kind: 'start' | 'finish', scale = 1): maplibregl.Marker | null {
+  if (!point) {
+    marker?.remove();
+    return null;
+  }
+  if (!marker) {
+    return new maplibregl.Marker({
+      element: pinEl(kind, scale), offset: pinOffset(scale), subpixelPositioning: true, ...MARKER_ALWAYS_VISIBLE,
+    }).setLngLat([point.lon, point.lat]).addTo(map);
+  }
+  // addTo() removes and reinserts an existing marker. Leave it attached through camera gestures and playback ticks.
+  const { lng, lat } = marker.getLngLat();
+  if (lng !== point.lon || lat !== point.lat) marker.setLngLat([point.lon, point.lat]);
+  return marker;
+}
+
 /** Camera tilt with 3D terrain on. One constant, so the terrain toggle and the follow camera
  *  cannot disagree about it. 60 is MapLibre's own default `maxPitch`, so anything above it was
  *  silently clamped and only ever read as a larger number than the camera actually used. */
@@ -474,6 +491,7 @@ interface MapViewProps {
    * and colour-blindness and cannot be confused with the orange nav arrow.
    */
   positionSimulated?: boolean;
+  previewSkipBoundary?: number;
   /**
    * One-shot "frame this geometry" request. Unlike `focusGeometry` this only moves the camera —
    * it draws nothing and hides no markers — so a planned route can be framed while its own line
@@ -510,7 +528,7 @@ interface MapViewProps {
 }
 
 export function MapView({
-  center, zoom, geo, routeFC, selectedRange, from, to, waypoints, linkFrom, linkTo, focusGeometry, closedGeometry, fitRequest, onMapClick,
+  center, zoom, geo, routeFC, selectedRange, from, to, waypoints, linkFrom, linkTo, focusGeometry, closedGeometry, fitRequest, onMapClick, previewSkipBoundary,
   userPosition, following, nav, navLabel, navHeadingUp, resorts, selectedResortId, onSelectResort, positionSimulated = false,
   globalView = false, onEnterGlobalView, resortFrameSeq = 0, allowOffPiste = false,
 }: MapViewProps) {
@@ -526,6 +544,7 @@ export function MapView({
   const toMarker = useRef<maplibregl.Marker | null>(null);
   const linkFromMarker = useRef<maplibregl.Marker | null>(null);
   const linkToMarker = useRef<maplibregl.Marker | null>(null);
+  const lastPreviewSkip = useRef<number | undefined>(undefined);
 
   const [base, setBase] = useState<BaseMap>('standard');
   const [is3D, setIs3D] = useState(false);
@@ -1166,21 +1185,11 @@ export function MapView({
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    if (from && markersVisible) {
-      if (!fromMarker.current) fromMarker.current = new maplibregl.Marker({ element: pinEl('start'), offset: pinOffset(), ...MARKER_ALWAYS_VISIBLE });
-      fromMarker.current.setLngLat([from.lon, from.lat]).addTo(map);
-    } else {
-      fromMarker.current?.remove();
-      fromMarker.current = null;
-    }
-    if (to && markersVisible) {
-      if (!toMarker.current) toMarker.current = new maplibregl.Marker({ element: pinEl('finish'), offset: pinOffset(), ...MARKER_ALWAYS_VISIBLE });
-      toMarker.current.setLngLat([to.lon, to.lat]).addTo(map);
-    } else {
-      toMarker.current?.remove();
-      toMarker.current = null;
-    }
-  }, [from, to, markersVisible]);
+    fromMarker.current = updateEndpointPin(map, fromMarker.current, markersVisible ? from : null, 'start');
+    toMarker.current = updateEndpointPin(map, toMarker.current, markersVisible ? to : null, 'finish');
+    linkFromMarker.current = updateEndpointPin(map, linkFromMarker.current, markersVisible ? linkFrom : null, 'start', LINK_PIN_SCALE);
+    linkToMarker.current = updateEndpointPin(map, linkToMarker.current, markersVisible ? linkTo : null, 'finish', LINK_PIN_SCALE);
+  }, [from, to, linkFrom, linkTo, markersVisible]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -1194,26 +1203,6 @@ export function MapView({
     });
     return () => { for (const marker of markers) marker.remove(); };
   }, [waypoints, markersVisible, t]);
-
-  // Custom-link endpoint markers: the same pins as the route's A and B, drawn smaller.
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    if (linkFrom && markersVisible) {
-      if (!linkFromMarker.current) linkFromMarker.current = new maplibregl.Marker({ element: pinEl('start', LINK_PIN_SCALE), offset: pinOffset(LINK_PIN_SCALE), ...MARKER_ALWAYS_VISIBLE });
-      linkFromMarker.current.setLngLat([linkFrom.lon, linkFrom.lat]).addTo(map);
-    } else {
-      linkFromMarker.current?.remove();
-      linkFromMarker.current = null;
-    }
-    if (linkTo && markersVisible) {
-      if (!linkToMarker.current) linkToMarker.current = new maplibregl.Marker({ element: pinEl('finish', LINK_PIN_SCALE), offset: pinOffset(LINK_PIN_SCALE), ...MARKER_ALWAYS_VISIBLE });
-      linkToMarker.current.setLngLat([linkTo.lon, linkTo.lat]).addTo(map);
-    } else {
-      linkToMarker.current?.remove();
-      linkToMarker.current = null;
-    }
-  }, [linkFrom, linkTo, markersVisible]);
 
   // Base-map switch: toggle visibility of the base layers. Topo and satellite are rasters baked into
   // BASE_STYLE; the standard base is Liberty, a vector style spliced in on first use, so this effect
@@ -1413,15 +1402,22 @@ export function MapView({
     wasFollowing.current = following;
     const endingNav = !nav && wasNav.current;
     wasNav.current = !!nav;
-    if (!map || !loaded || !following) return;
-    if (followSuspended.current) return; // user is interacting; recentre happens after they stop
+    if (previewSkipBoundary === undefined) lastPreviewSkip.current = undefined;
+    if (!map || !loaded) return;
+    const jumped = !!nav && previewSkipBoundary !== lastPreviewSkip.current && previewSkipBoundary !== undefined;
+    if (jumped) {
+      lastPreviewSkip.current = previewSkipBoundary;
+      if (idleTimer.current) clearTimeout(idleTimer.current);
+      followSuspended.current = false;
+    }
+    if (!jumped && (!following || followSuspended.current)) return;
     const center: [number, number] | null = nav
       ? [nav.lon, nav.lat]
       : userPosition
         ? [userPosition.lon, userPosition.lat]
         : null;
     if (!center) return;
-    const opts: maplibregl.EaseToOptions = { center, duration: 600 };
+    const opts: maplibregl.EaseToOptions = { center, duration: jumped ? 0 : 600 };
     // With terrain on, an easeTo re-queries the centre's ground height on EVERY frame, so the
     // camera's altitude moves under it while DEM tiles are still arriving. This effect fires once
     // per position tick, so each new ease interrupts the last mid-flight and the view bucks and
@@ -1447,7 +1443,7 @@ export function MapView({
       opts.zoom = FOLLOW_ZOOM;
     }
     map.easeTo(opts);
-  }, [userPosition, nav, following, navHeadingUp, loaded, is3D, terrainSeq]);
+  }, [userPosition, nav, following, navHeadingUp, loaded, is3D, terrainSeq, previewSkipBoundary]);
 
   return (
     <div className="map-shell">

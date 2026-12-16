@@ -119,7 +119,7 @@ export function sliceAt(path: RoutePath, s: number): { traveled: [number, number
 }
 
 /** Remaining distance (m) and estimated time (s) from the snapped position to the end. */
-export function remainingStats(route: Route, path: RoutePath, snap: Snap): { distM: number; timeS: number } {
+export function remainingStats(route: { legs: readonly { durationS: number }[] }, path: RoutePath, snap: Snap): { distM: number; timeS: number } {
   const dist = Math.max(0, path.totalM - snap.s);
   let timeS = 0;
   const leg = snap.leg;
@@ -132,7 +132,7 @@ export function remainingStats(route: Route, path: RoutePath, snap: Snap): { dis
 
 /** Current display step, the next one, and the distance (m) to that transition. */
 export function nextStep(
-  route: Route,
+  route: Pick<Route, 'steps'>,
   path: RoutePath,
   snap: Snap,
 ): { current?: DisplayStep; next?: DisplayStep; distToNextM: number; turn: TurnDir } {
@@ -188,7 +188,7 @@ export function turnAt(path: RoutePath, s: number, winM = 25): TurnDir {
  * a transition, and on a step shorter than that distance it must land at the step's own start
  * instead of behind where it already is.
  */
-export function stepTransitions(route: Route, path: RoutePath): { s: number; lenM: number }[] {
+export function stepTransitions(route: Pick<Route, 'steps'>, path: RoutePath): { s: number; lenM: number }[] {
   return route.steps.map((st) => ({
     s: path.legEndS[st.toLeg],
     lenM: Math.max(0, path.legEndS[st.toLeg] - path.legStartS[st.fromLeg]),

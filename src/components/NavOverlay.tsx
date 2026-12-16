@@ -5,6 +5,8 @@ import type { DisplayStep, TextRef } from '../types/domain';
 import type { LivePosition } from '../hooks/useLiveLocation';
 import type { NavigationVoiceStatus } from '../hooks/useNavigationVoice';
 import { posAtS, type RoutePath, type Snap, type TurnDir } from '../routing/navigation';
+import { nextPreviewSkip } from '../routing/previewPlayback';
+import type { PreviewCommand } from '../routing/lockedPreview';
 import { tr, SHIELD_SLOT } from '../utils/text';
 import { fmtClock } from '../utils/format';
 import { COLOR_HEX as NAV_COLOR_HEX } from './navChip';
@@ -74,6 +76,7 @@ interface Props {
   statusNotice?: TextRef;
   onRefreshStatus?: () => void;
   statusBusy?: boolean;
+  nativePreview?: { s: number; skipBoundary?: number; playing: boolean; busy: boolean; control: (command: PreviewCommand, factor?: number) => void };
   /**
    * GPS simulator. Shown to end users only in Preview mode (`preview: true`), which App offers when
    * navigation cannot work for real — no fix, or a fix far from the resort. In DEV it is always
@@ -160,9 +163,6 @@ const NAV_BAR_BG = 'var(--nav-bar)';
 /** Secondary text on the same background. Replaces `text.secondary`, which inverts with the theme. */
 const NAV_BAR_MUTED = 'rgba(255,255,255,0.72)';
 
-/** How far before a manoeuvre "skip to next turn" drops you. */
-const SKIP_LEAD_M = 50;
-
 /**
  * Which way the route swings at the upcoming transition, drawn as a Waze-style manoeuvre arrow.
  *
@@ -199,7 +199,7 @@ function StepBadge({ step, big, inline }: { step?: DisplayStep; big?: boolean; i
 }
 
 export function NavOverlay({
-  step, remaining, speedMps, offRoute, waiting, voice, onExit, onReroute, sim,
+  step, remaining, speedMps, offRoute, waiting, voice, onExit, onReroute, sim, nativePreview,
   routeWarning, waypointLabel, canReroute = true, rerouteUnavailable, statusNotice, onRefreshStatus, statusBusy = false,
 }: Props) {
   const { t, i18n } = useTranslation();
@@ -216,9 +216,13 @@ export function NavOverlay({
   // pace, so "Normal" plays the route back at the speed the planner costed it at and the speed
   // circle shows the number a real run would show. A fixed 12 m/s dial is what made a red run
   // read 43 km/h for a skier whose model says 33.
-  const [simS, setSimS] = useState(0);
-  const [playing, setPlaying] = useState(false);
+  const [webS, setSimS] = useState(0);
+  const [webSkipBoundary, setWebSkipBoundary] = useState<number>();
+  const [webPlaying, setPlaying] = useState(false);
+  const simS = nativePreview?.s ?? webS;
+  const playing = nativePreview?.playing ?? webPlaying;
   const reviewRequired = !!routeWarning;
+  const nativePlayback = !!nativePreview;
   useEffect(() => { if (reviewRequired) setPlaying(false); }, [reviewRequired]);
   const [speed, setSpeed] = useState(12); // m/s (DEV)
   const [factor, setFactor] = useState(1); // x modelled pace (Preview)
@@ -228,14 +232,17 @@ export function NavOverlay({
 
   // For short Preview steps land inside the approach, not on its opening boundary, where
   // posAtS would resolve to the previous leg and give the voice the wrong turn.
-  const nextSkipS = useMemo(() => {
-    for (const tr of sim?.transitions ?? []) {
-      if (preview && tr.lenM <= 0) continue;
-      const target = tr.s - Math.min(SKIP_LEAD_M, preview ? tr.lenM / 2 : tr.lenM);
-      if (target > simS + 1) return target;
-    }
-    return null;
-  }, [sim?.transitions, simS, preview]);
+  const lastSkipBoundary = nativePreview ? nativePreview.skipBoundary : webSkipBoundary;
+  const nextSkip = useMemo(() => nextPreviewSkip(sim?.transitions ?? [], simS, preview, lastSkipBoundary),
+    [sim?.transitions, simS, preview, lastSkipBoundary]);
+  const skipTurn = () => {
+    if (!nextSkip || !sim?.path || reviewRequired || nativePreview?.busy) return;
+    if (nativePreview) { nativePreview.control('skip', factor); return; }
+    setSimS(nextSkip.target);
+    setWebSkipBoundary(nextSkip.boundary);
+    const p = simulatedPosition(sim.path, nextSkip.target, playing ? displayMps : 0, playing ? advanceMps : 0);
+    if (p) sim.onSim({ ...p, previewJump: preview });
+  };
 
   // Publish where the manoeuvre card ENDS, so the map's own controls (Layers, Legend) can sit level
   // with the simulation chip beside it rather than below the whole overlay.
@@ -273,6 +280,7 @@ export function NavOverlay({
   useEffect(() => {
     setPlaying(false);
     setSimS(0);
+    setWebSkipBoundary(undefined);
     if (!preview || !sim?.path) return;
     sim.onSim(simulatedPosition(sim.path, 0, 0, 0));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -280,7 +288,7 @@ export function NavOverlay({
 
   useEffect(() => {
     const path = sim?.path;
-    if (!playing || !path || reviewRequired) return;
+    if (!playing || !path || reviewRequired || nativePlayback) return;
     const dt = 0.5;
     const id = window.setInterval(() => {
       const ns = Math.min(path.totalM, simS + advanceMps * dt);
@@ -290,7 +298,7 @@ export function NavOverlay({
       if (ns >= path.totalM) setPlaying(false);
     }, dt * 1000);
     return () => window.clearInterval(id);
-  }, [playing, advanceMps, displayMps, sim, simS, reviewRequired]);
+  }, [playing, advanceMps, displayMps, sim, simS, reviewRequired, nativePlayback]);
 
   return (
     <>
@@ -461,15 +469,22 @@ export function NavOverlay({
             {!preview && (
               <Typography variant="caption" sx={{ fontWeight: 700 }}>{t('nav.devSim')}</Typography>
             )}
-            <IconButton size="small" disabled={reviewRequired} onClick={() => setPlaying((p) => !p)} aria-label={playing ? t('nav.pause') : t('nav.play')}>
+            <IconButton size="small" disabled={reviewRequired || nativePreview?.busy
+              || (nativePlayback && (!sim.path || simS >= sim.path.totalM))} onClick={() => {
+              if (nativePreview) nativePreview.control(playing ? 'pause' : 'play', factor);
+              else setPlaying(!playing);
+            }} aria-label={playing ? t('nav.pause') : t('nav.play')}>
               {playing ? <PauseIcon fontSize="small" /> : <PlayArrowIcon fontSize="small" />}
             </IconButton>
             <IconButton
               size="small"
               aria-label={t('nav.resetSim')}
+              disabled={nativePreview?.busy}
               onClick={() => {
+                if (nativePreview) { nativePreview.control('reset'); return; }
                 setPlaying(false);
                 setSimS(0);
+                setWebSkipBoundary(undefined);
                 // In Preview, resetting must re-seed at the route start rather than clear the
                 // position — clearing would drop the overlay back to "waiting for location", which
                 // is exactly the dead end Preview exists to avoid.
@@ -480,19 +495,26 @@ export function NavOverlay({
               <ReplayIcon fontSize="small" />
             </IconButton>
             {/* Land before the manoeuvre so it's still ahead when playback resumes. */}
-            {sim.transitions && sim.transitions.length > 0 && (
+            {nativePreview && (
+              <Button
+                size="small"
+                aria-label={t('preview.skipTurn')}
+                disabled={!nextSkip || reviewRequired || nativePreview.busy}
+                onClick={skipTurn}
+                startIcon={<SkipNextIcon />}
+                sx={{ minHeight: 44, minWidth: 64, flexShrink: 0, touchAction: 'manipulation', textTransform: 'none' }}
+              >
+                {t('preview.skipShort')}
+              </Button>
+            )}
+            {!nativePreview && sim.transitions && sim.transitions.length > 0 && (
               <Tooltip title={t('preview.skipTurn')}>
                 <span>
                   <IconButton
                     size="small"
                     aria-label={t('preview.skipTurn')}
-                    disabled={!nextSkipS || reviewRequired}
-                    onClick={() => {
-                      if (nextSkipS == null || !sim.path) return;
-                      setSimS(nextSkipS);
-                      const p = simulatedPosition(sim.path, nextSkipS, playing ? displayMps : 0, playing ? advanceMps : 0);
-                      if (p) sim.onSim({ ...p, previewJump: preview });
-                    }}
+                    disabled={nextSkip == null || reviewRequired}
+                    onClick={skipTurn}
                   >
                     <SkipNextIcon fontSize="small" />
                   </IconButton>
@@ -506,7 +528,12 @@ export function NavOverlay({
                 size="small"
                 exclusive
                 value={factor}
-                onChange={(_, v) => { if (v != null) setFactor(v as number); }}
+                disabled={nativePreview?.busy}
+                onChange={(_, v: number | null) => {
+                  if (v == null) return;
+                  setFactor(v);
+                  nativePreview?.control('pace', v);
+                }}
                 sx={{ '& .MuiToggleButton-root': { textTransform: 'none', fontWeight: 700, py: 0.1, px: 0.9, fontSize: 12 } }}
               >
                 <ToggleButton value={0.6}>{t('preview.slow')}</ToggleButton>
@@ -520,7 +547,7 @@ export function NavOverlay({
               </>
             )}
             {preview && sim.path && sim.path.totalM > 0 && (
-              <Typography variant="caption" sx={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', minWidth: 34, textAlign: 'end' }}>
+              <Typography variant="caption" sx={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', width: 34, textAlign: 'end' }}>
                 {Math.min(100, Math.round((simS / sim.path.totalM) * 100))}%
               </Typography>
             )}

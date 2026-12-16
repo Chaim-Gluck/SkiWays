@@ -290,6 +290,27 @@
     "resetSim": "Reset simulator",
     "liftBadge": "lift",
     "runBadge": "run",
+    "android": {
+      "notificationTitle": "SkiWays navigation",
+      "previewTitle": "SkiWays simulated Preview",
+      "previewIntro": "Preview. These directions are simulated.",
+      "previewNotification": "Playing a simulated route, not live navigation.",
+      "stopPreview": "Stop Preview",
+      "previewUnavailable": "Android could not play the route Preview.",
+      "stop": "Stop navigation",
+      "waiting": "Navigation is waiting for an accurate location.",
+      "offRoute": "You're off the route. Open SkiWays when stopped to re-route.",
+      "needsReview": "Guidance paused. Open SkiWays when stopped to review your route.",
+      "waypointReached": "Waypoint reached.",
+      "startFailed": "Android could not start locked-screen navigation. Check precise location permission and try starting again.",
+      "notification": {
+        "waiting": "Waiting for an accurate GPS fix",
+        "guiding": "Following your route with the screen locked or unlocked",
+        "offRoute": "Off route. Open SkiWays when stopped.",
+        "needsReview": "Guidance paused. Open SkiWays to review the route.",
+        "arrived": "Destination reached"
+      }
+    },
     "voice": {
       "label": "Voice guidance",
       "settings": "Voice guidance settings",
@@ -452,6 +473,9 @@
     "fast": "Fast",
     "endedRealFix": "Preview ended - you're at the resort, following your real location.",
     "skipTurn": "Skip to next turn",
+    "skipShort": "Skip",
+    "skipped": "Skipped to the next instruction",
+    "skipUnavailable": "No next instruction to skip to",
     "declined": "Navigation needs your location, so we stopped it. The route and its steps are still here."
   },
   "picker": {

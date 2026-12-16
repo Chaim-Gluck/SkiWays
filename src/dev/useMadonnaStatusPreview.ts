@@ -4,6 +4,7 @@ import {
   retainMissingMadonnaRows, type MadonnaPreview,
 } from './madonnaStatus';
 import { useStatusPreview, type DevStatusSource } from './useStatusPreview';
+import { fetchAndroidMadonnaStatus, isAndroidApp } from '../native/android';
 
 const SOURCE_FIELDS = {
   resortId: MADONNA_STATUS_RESORT,
@@ -11,7 +12,9 @@ const SOURCE_FIELDS = {
   isDataError: (error: unknown) => error instanceof MadonnaDataError,
 };
 const LOCAL_SOURCE: DevStatusSource<MadonnaPreview> = { ...SOURCE_FIELDS, load: requestMadonnaPreview };
-const MANAGED_SOURCE: DevStatusSource<MadonnaPreview> = { ...SOURCE_FIELDS, load: requestManagedMadonnaStatus };
+const MANAGED_SOURCE: DevStatusSource<MadonnaPreview> = {
+  ...SOURCE_FIELDS, load: signal => requestManagedMadonnaStatus(signal, isAndroidApp ? fetchAndroidMadonnaStatus : undefined),
+};
 const EMPTY_ASSESSMENT: ReturnType<typeof assessMadonnaObservation> = {
   reason: 'no-report', validUntil: null, refreshRecommended: false,
 };

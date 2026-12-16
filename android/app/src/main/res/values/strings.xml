@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SkiWays</string>
+    <string name="title_activity_main">SkiWays</string>
+    <string name="package_name">com.skiways.app</string>
+    <string name="custom_url_scheme">com.skiways.app</string>
+</resources>

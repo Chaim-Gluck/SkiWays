@@ -137,7 +137,10 @@ export function pinSvg(kind: 'start' | 'finish', scale = 1, shadow = true): stri
  */
 export function pinEl(kind: 'start' | 'finish', scale = 1): HTMLElement {
   const el = document.createElement('div');
-  el.style.cssText = 'cursor:pointer;line-height:0;';
+  el.style.width = `${(PIN_W + 4) * scale}px`;
+  el.style.height = `${(PIN_H + 4) * scale}px`;
+  el.style.lineHeight = '0';
+  el.style.pointerEvents = 'none';
   el.innerHTML = pinSvg(kind, scale);
   return el;
 }

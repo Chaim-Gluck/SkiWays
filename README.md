@@ -102,6 +102,38 @@ The compiled resort data is already included, so running the web app does **not*
 rebuilding it. App and pipeline APIs need no custom API keys. The committed lockfile uses
 public npm; keep machine-specific npm configuration in a git-ignored `.npmrc`, not the lockfile.
 
+### Android debug build
+
+The Capacitor app in `android\` bundles the web UI and resort graphs. Starting a route
+with precise location enabled starts an Android location service. It follows the active
+route and speaks on-device cues while the screen is locked, without running the WebView
+in the background. Stop it with the Android notification or by exiting navigation.
+If guidance pauses, reopen the app while stopped to review closures or reroute.
+Downloadable offline basemaps are not included.
+
+To try locked-screen speech away from a resort, plan a route, tap **Start**, accept the
+usual **Preview** offer, then tap **Play** and lock the phone. Preview uses the selected
+route and the usual playback controls. It does not use GPS for playback or validate
+live tracking. **Stop Preview** in the notification pauses playback.
+
+With JDK 21, the Android SDK (platform 36), and `ANDROID_HOME` configured, build from
+PowerShell:
+
+```powershell
+$env:VITE_ANDROID_WEB_ORIGIN = 'https://your-public-skiways-site.example'
+$env:VITE_MADONNA_STATUS = 'true'
+npm run android:sync
+Set-Location android
+.\gradlew.bat :app:assembleDebug
+```
+
+After `android:sync`, run `.\gradlew.bat :app:testDebugUnitTest` from `android\` to
+exercise the bundled Preview engine in the same JavaScript runtime as Android.
+
+Set the public web origin to the existing SkiWays site for share links and the optional
+Madonna status API. The debug APK is written to
+`android\app\build\outputs\apk\debug\app-debug.apk`.
+
 ### Local Cervinia status pilot
 
 With `npm run dev`, select **Zermatt - Cervinia**, then **This resort → Status (DEV)**.

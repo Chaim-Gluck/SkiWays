@@ -101,16 +101,21 @@ import { trialOpenEvidence, trialProvenance } from './dev/statusTrial';
 import { MADONNA_STATUS_RESORT } from './dev/madonnaStatus';
 import { reviewedLocalResort } from './dev/reviewedLocalResort';
 import { buildRoutePath, snapToRoute, sliceAt, remainingStats, nextStep, stepTransitions, type RoutePath } from './routing/navigation';
+import { previewPace } from './routing/previewPlayback';
+import type { PreviewCommand } from './routing/lockedPreview';
 import { useLiveLocation, type LivePosition } from './hooks/useLiveLocation';
 import { useMeasuredSkiing } from './hooks/useMeasuredSkiing';
 import { useNavigationVoice } from './hooks/useNavigationVoice';
+import { useAndroidTrip } from './hooks/useAndroidTrip';
+import { AndroidNavigation, androidWebOrigin, isAndroidApp } from './native/android';
+import { createLockedTrip } from './native/lockedTrip';
 import type { VoiceSample } from './routing/navigationVoice';
 import { NavOverlay, type SimulatedPosition } from './components/NavOverlay';
 import { navRunChip } from './components/navChip';
 import type { NavRender } from './components/MapView';
 import { MeasuredSpeedsPanel } from './components/MeasuredSpeedsPanel';
 import {
-  measuredAverages, isSpeedColor, type SpeedColor,
+  measuredAverages, type SpeedColor,
 } from './state/measuredSpeeds';
 import { progressSpeedMps, measuredTrueToProgressMps, SNAKE_FACTOR } from './config/speedModel';
 import { MapView, type LonLat, type RouteFeatureCollection } from './components/MapView';
@@ -340,7 +345,6 @@ export default function App() {
   const live = useLiveLocation();
   const stopLiveLocation = live.stop;
   const [simPos, setSimPos] = useState<SimulatedPosition | null>(null);
-  const userPos = simPos ?? live.position;
   /**
    * Preview mode: navigation played from a simulated position, offered only when the real thing
    * cannot work (no fix, or a fix far from the resort). See `PreviewPrompt` for why it is a prompt
@@ -352,6 +356,16 @@ export default function App() {
   const previewAsked = useRef(false);
   const [following, setFollowing] = useState(true);
   const [navRoute, setNavRoute] = useState<Route | null>(null);
+  const { id: androidTripId, preview: androidTripPreview, state: androidState, start: startAndroidTrip,
+    stop: stopAndroidTrip, update: updateAndroidTrip, acceptSnapshot: acceptAndroidSnapshot } = useAndroidTrip(navRoute);
+  const androidLive = isAndroidApp && !!navRoute && !previewMode && !simPos && !androidTripPreview;
+  const nativePreview = isAndroidApp && previewMode;
+  const previewReading = nativePreview && androidTripPreview ? androidState : null;
+  const previewPlaying = !!previewReading?.playback?.playing;
+  const previewBusy = previewReading?.active === false && !!previewReading.starting;
+  const androidReading = androidLive && androidState?.active ? androidState : null;
+  const navigationPosition = androidReading ? androidReading.position : live.position;
+  const userPos = previewReading?.position ?? simPos ?? navigationPosition;
   const [navClosureHold, setNavClosureHold] = useState<{ route: Route; edgeIds: string[] } | null>(null);
   const navProgress = useRef<{ route: Route; leg: number } | null>(null);
   const waypointProgress = useRef<{ route: Route; passed: number } | null>(null);
@@ -448,7 +462,9 @@ export default function App() {
       : [graph, geo] as const
   ), [graph, geo, wantsLiveStatus]);
   const { measured, reset: resetMeasuredSamples } = useMeasuredSkiing(
-    routingGraph?.resortId === resortId ? routingGraph : null, live, previewMode || !!simPos,
+    routingGraph?.resortId === resortId ? routingGraph : null,
+    androidReading ? { ...live, position: androidReading.position, tracking: true } : live,
+    previewMode || !!simPos,
   );
   // Graph + geo including any user-added custom nodes/links.
   const effectiveGraph = useMemo<ResortGraph | null>(() => {
@@ -636,12 +652,13 @@ export default function App() {
     if (id !== resortId) {
       recovery.current = null;
       clearSavedNavigation();
+      stopAndroidTrip();
     }
     setResortId(id);
     setDeepLinkActive(false);
     setGlobalView(false);
     setResortFrameSeq((n) => n + 1);
-  }, [resortId]);
+  }, [resortId, stopAndroidTrip]);
   const handleEnterGlobalView = useCallback(() => setGlobalView(true), []);
   // Only spend the daily notice once we know a usable live report is not being applied.
   useEffect(() => {
@@ -739,6 +756,22 @@ export default function App() {
     [navRoute, navPath],
   );
 
+  const androidRouteExpiry = (route: Route) => {
+    const expires = Date.parse(route.stats.operatingStatus?.validUntil ?? '');
+    return route.stats.operatingStatus?.applied && Number.isFinite(expires) ? expires : null;
+  };
+  const beginAndroidNavigation = (
+    route: Route, routeEdges = edgeMap, routeNodes = nodeMap, fromPreview = false,
+  ) => {
+    if (!isAndroidApp || (!fromPreview && (previewMode || simPos))) return;
+    const trip = createLockedTrip(route, routeEdges, routeNodes, language, voiceGuidance, androidRouteExpiry(route));
+    if (trip) startAndroidTrip(route, trip);
+    else {
+      stopAndroidTrip();
+      notify(t('nav.android.startFailed'), 'warning');
+    }
+  };
+
   /**
    * "Is this position at the resort?" measured against the nearest graph node, NOT the resort
    * centre. A centre-distance test lies on sprawling multi-valley resorts — at Sella Ronda you can
@@ -766,12 +799,14 @@ export default function App() {
     if (!simPos && isFarFromResort(userPos)) return null;
     const waypoints = navRoute.waypoints ?? [];
     let passed = waypointProgress.current?.route === navRoute ? waypointProgress.current.passed : 0;
-    const snap = previewMode
-      ? (simPos?.path === navPath ? simPos.snap : null)
+    const snap = androidReading ? androidReading.snap : previewMode
+      ? previewReading?.snap ?? (simPos?.path === navPath ? simPos.snap : null)
       : snapToRoute(navPath, userPos.lon, userPos.lat,
         passed ? waypoints[passed - 1].afterLeg + 1 : 0, waypoints[passed]?.afterLeg);
     if (!snap) return null;
-    if (previewMode) {
+    if (androidReading) {
+      passed = androidReading.passed;
+    } else if (previewMode) {
       passed = waypoints.filter(point => snap.s >= navPath.legEndS[point.afterLeg]).length;
     } else {
       const next = waypoints[passed];
@@ -798,9 +833,10 @@ export default function App() {
       legIndex: snap.leg,
       passed,
     };
-  }, [navRoute, navPath, userPos, simPos, previewMode, isFarFromResort, nodeMap]);
+  }, [navRoute, navPath, userPos, simPos, previewMode, androidReading, previewReading, isFarFromResort, nodeMap]);
+  if (navRoute && androidReading) waypointProgress.current = { route: navRoute, passed: androidReading.passed };
   if (navRoute && navData && !previewMode) waypointProgress.current = { route: navRoute, passed: navData.passed };
-  if (navRoute && navData && !navData.offRoute) navProgress.current = { route: navRoute, leg: navData.legIndex };
+  if (navRoute && navData && !previewMode && !navData.offRoute) navProgress.current = { route: navRoute, leg: navData.legIndex };
   const firstRemainingLeg = navData && !navData.offRoute ? navData.legIndex
     : navProgress.current?.route === navRoute ? navProgress.current.leg : 0;
   const newlyBlocked = useMemo(
@@ -839,9 +875,15 @@ export default function App() {
     && !!edgeMap.get(upcomingLeg.edgeId)?.routeStartParentId;
   const navRestrictionNotice: TextRef | undefined = navNeedsReview
     ? { key: newlyBlocked.length ? 'statusTrial.navClosed' : lostOpenings.length ? 'madonnaPilot.openingUnverified' : 'statusTrial.navReview' }
-    : undefined;
+    : androidReading?.reason === 'needsReview' ? { key: 'nav.android.needsReview' } : undefined;
+  const androidExpiresAt = navRoute ? androidRouteExpiry(navRoute) : null;
+  const androidBlocked = navNeedsReview || (androidExpiresAt !== null && !statusTrial.usableReport);
+  useEffect(() => {
+    if (androidLive && androidTripId) updateAndroidTrip(androidTripId, androidBlocked, androidExpiresAt, voiceGuidance);
+    if (nativePreview && androidTripId) updateAndroidTrip(androidTripId, navNeedsReview, null, voiceGuidance);
+  }, [androidLive, androidTripId, androidBlocked, androidExpiresAt, voiceGuidance, updateAndroidTrip, nativePreview, navNeedsReview]);
   const previewHasRealFix = previewMode && !!live.position && !isFarFromResort(live.position);
-  const voicePath = navPath?.totalM && (previewMode ? !previewHasRealFix : !simPos) ? navPath : null;
+  const voicePath = navPath?.totalM && (previewMode ? !previewHasRealFix && !nativePreview : !simPos) ? navPath : null;
   const voiceShortcutAvailable = !!navPath?.totalM;
   const voiceMenuOpen = voiceShortcutAvailable && overflowMenu?.source === 'speaker';
   const voiceSample = useMemo<VoiceSample | null>(() => {
@@ -865,7 +907,16 @@ export default function App() {
     };
   }, [navData, navRoute, voicePath, navNeedsReview, previewMode, simPos, live.tracking, live.position, edgeMap,
     openEvidence.skiOuts, openEvidence.pisteAccess]);
-  const navVoice = useNavigationVoice(voicePath, voiceSample, previewMode ? 'preview' : 'live', voiceGuidance, language, t, notify);
+  const navVoice = useNavigationVoice(voicePath, voiceSample, previewMode ? 'preview' : 'live',
+    voiceGuidance && !androidLive && !nativePreview, language, t, notify);
+  const voiceStatus = nativePreview
+    ? !voiceGuidance ? 'off' : previewReading?.active ? previewReading.voiceStatus : 'ready'
+    : androidLive ? voiceGuidance ? androidReading?.voiceStatus ?? 'starting' : 'off' : navVoice.status;
+  const retryNavigationVoice = () => {
+    if (androidLive && androidTripId) updateAndroidTrip(androidTripId, androidBlocked, androidExpiresAt, voiceGuidance, true);
+    else if (nativePreview && androidTripId) updateAndroidTrip(androidTripId, navNeedsReview, null, voiceGuidance, true);
+    else if (!androidLive && !nativePreview) navVoice.activate();
+  };
   useEffect(() => {
     if (storedVoiceGuidance === null) notify(t('nav.voice.notLoaded'), 'warning');
   }, [storedVoiceGuidance, notify, t]);
@@ -873,8 +924,20 @@ export default function App() {
     setVoiceGuidance(enabled);
     if (!saveVoiceGuidance(enabled)) notify(t('nav.voice.notSaved'), 'warning');
     if (!enabled) navVoice.disable();
-    else if (voicePath) navVoice.activate();
+    else if (voicePath && !androidLive) navVoice.activate();
   };
+
+  const warnAndroidPreview = useEffectEvent(() => notify(t('nav.android.previewUnavailable'), 'warning'));
+  const notifyPreviewSkip = useEffectEvent(() => notify(t('preview.skipped'), 'info'));
+  const lastNotifiedSkip = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (previewReading && !previewReading.active && previewReading.failed) warnAndroidPreview();
+  }, [previewReading]);
+  const previewSkipBoundary = previewReading?.playback?.skipBoundary;
+  useEffect(() => {
+    if (previewSkipBoundary !== undefined && previewSkipBoundary !== lastNotifiedSkip.current) notifyPreviewSkip();
+    lastNotifiedSkip.current = previewSkipBoundary;
+  }, [previewSkipBoundary]);
 
   /**
    * Is there a position the follow camera may legitimately fly to?
@@ -884,46 +947,50 @@ export default function App() {
    * the map eased straight from Madonna to the user's real position in another country. A
    * simulated position is at the resort by construction; a real one has to earn it.
    */
-  const posAtResort = !!simPos || (!!live.position && !isFarFromResort(live.position));
+  const posAtResort = !!simPos || (!!navigationPosition && !isFarFromResort(navigationPosition));
 
   // Offer Preview when navigation cannot work for real. Three ways in: the location was refused or
   // errored; a good fix arrived but it is nowhere near the mountain; or nothing arrived at all
   // within a grace period (permission dialog left unanswered, indoors with no fix).
   useEffect(() => {
     if (!navRoute || previewMode || simPos || previewAsked.current) return;
-    if (live.error) {
+    if (live.error && !androidReading) {
       previewAsked.current = true;
       setPreviewPrompt('noFix');
       return;
     }
-    if (live.position && isFarFromResort(live.position)) {
+    if (navigationPosition && isFarFromResort(navigationPosition)) {
       previewAsked.current = true;
       setPreviewPrompt('far');
       return;
     }
-    if (live.position) return;
+    if (navigationPosition) return;
     const id = window.setTimeout(() => {
       if (previewAsked.current) return;
       previewAsked.current = true;
       setPreviewPrompt('noFix');
     }, 12_000);
     return () => window.clearTimeout(id);
-  }, [navRoute, previewMode, simPos, live.error, live.position, isFarFromResort]);
+  }, [navRoute, previewMode, simPos, live.error, navigationPosition, androidReading, isFarFromResort]);
 
   // Self-cancelling: the instant a real fix places the user at the resort, Preview must stand down.
   // A simulated position while someone is actually skiing is the one genuinely dangerous state.
-  useEffect(() => {
-    if (!previewHasRealFix) return;
+  const leavePreviewForRealFix = useEffectEvent(() => {
+    if (androidTripPreview) stopAndroidTrip();
     setPreviewMode(false);
     setSimPos(null);
     notify(t('preview.endedRealFix'), 'info');
-  }, [previewHasRealFix, notify, t]);
+    if (navRoute) beginAndroidNavigation(navRoute, edgeMap, nodeMap, true);
+  });
+  useEffect(() => {
+    if (previewHasRealFix) leavePreviewForRealFix();
+  }, [previewHasRealFix]);
 
   const onLocateToggle = () => {
     // In Preview there is no real location to fall back to, so the FAB only
     // toggles camera-follow. Clearing simPos here would drop the overlay back
     // to "waiting for location" — the exact dead end Preview exists to escape.
-    if (previewMode) {
+    if (previewMode || androidLive) {
       setFollowing((f) => !f);
       notify(t(following ? 'app.notice.followingOff' : 'app.notice.followingOn'), 'info');
       return;
@@ -971,8 +1038,11 @@ export default function App() {
     setFollowing(true);
     setPanelOpen(false);
     previewAsked.current = false;
-    if (!live.tracking && !simPos) live.start();
-    if (voiceGuidance && current.legs.length) navVoice.activate('live');
+    if (isAndroidApp) beginAndroidNavigation(route);
+    else {
+      if (!live.tracking && !simPos) live.start();
+      if (voiceGuidance && current.legs.length) navVoice.activate('live');
+    }
   };
   /**
    * Tear down navigation itself - the route being followed, the simulation, and the follow camera -
@@ -981,6 +1051,7 @@ export default function App() {
    * so leaving it running underneath a different answer gives the user two of them at once.
    */
   const stopNavigation = () => {
+    stopAndroidTrip();
     recovery.current = null;
     clearSavedNavigation();
     navVoice.disable();
@@ -1026,6 +1097,16 @@ export default function App() {
     setSelectedRange(null);
     setFocusGeometry(null);
   };
+  const finishAndroidNavigation = useEffectEvent((failed: boolean) => {
+    if (failed) notify(t('nav.android.startFailed'), 'warning');
+    else exitNav();
+  });
+  useEffect(() => {
+    if (androidLive && androidState && !androidState.active && !androidState.starting) finishAndroidNavigation(!!androidState.failed);
+  }, [androidLive, androidState]);
+  useEffect(() => {
+    if (simPos && androidTripId && !androidTripPreview) stopAndroidTrip();
+  }, [simPos, androidTripId, androidTripPreview, stopAndroidTrip]);
   /**
    * Start over: drop both the inputs and everything computed from them in one action.
    *
@@ -1099,7 +1180,9 @@ export default function App() {
       const stored = saved.stored && !previewMode && !simPos && saveNavigation(trip);
       recovery.current = { trip, offset, route: routes[0], stored };
     }
+    if (nativePreview) stopAndroidTrip();
     setNavRoute(routes[0]);
+    beginAndroidNavigation(routes[0]);
   };
 
   const rememberNavigation = (route: Route) => {
@@ -1133,7 +1216,7 @@ export default function App() {
   };
 
   const simulatedNavigation = previewMode || !!simPos;
-  const passedLiveStops = navData?.passed;
+  const passedLiveStops = androidReading?.passed ?? navData?.passed;
   useEffect(() => {
     const saved = recovery.current;
     if (!saved || saved.route !== navRoute) return;
@@ -1149,6 +1232,7 @@ export default function App() {
   }, [navRoute, passedLiveStops, simulatedNavigation]);
 
   const discardResume = () => {
+    stopAndroidTrip();
     if (resumeRequestedAt !== null) live.stop();
     setResumeRequestedAt(null);
     setResumeOffer(null);
@@ -1220,9 +1304,12 @@ export default function App() {
     setPanelOpen(false);
     previewAsked.current = false;
     setNavRoute(route);
-    live.start();
+    if (isAndroidApp) {
+      live.stop();
+      beginAndroidNavigation(route, edges, new Map(resumed.graph.nodes.map(node => [node.id, node])));
+    } else live.start();
     if (!stored) notify(t('app.resume.notSaved'), 'warning');
-    if (voiceGuidance) navVoice.activate('live');
+    if (voiceGuidance && !isAndroidApp) navVoice.activate('live');
   });
   useEffect(() => {
     if (resumeRequestedAt === null) return;
@@ -1248,7 +1335,7 @@ export default function App() {
   // Keep the screen awake while navigating, including after returning to a visible tab.
   const navigating = !!navRoute;
   useEffect(() => {
-    if (!navigating || !navigator.wakeLock) return;
+    if (!navigating || isAndroidApp || !navigator.wakeLock) return;
     let lock: WakeLockSentinel | null = null;
     let disposed = false;
     let pending = false;
@@ -1499,7 +1586,7 @@ export default function App() {
   // ---- Share a location ------------------------------------------------------------------
   // Build a deep-link that opens SkiWays at this resort with `coord` as the destination.
   const buildShareUrl = (coord: LonLat, name?: string): string => {
-    const url = new URL(window.location.origin + window.location.pathname);
+    const url = new URL(androidWebOrigin ?? window.location.origin + window.location.pathname);
     url.searchParams.set('resort', resortId);
     url.searchParams.set('to', `${coord.lat.toFixed(5)},${coord.lon.toFixed(5)}`);
     if (name) url.searchParams.set('name', name);
@@ -1872,7 +1959,7 @@ export default function App() {
     const point = stop.nodeId ? nodeMap.get(stop.nodeId)?.point : undefined;
     return point ? [{ lon: point.lon, lat: point.lat, number: i + 1 }] : [];
   }), [viaStops, nodeMap]);
-  const nextWaypoint = navRoute?.waypoints?.[navData?.passed ?? 0];
+  const nextWaypoint = navRoute?.waypoints?.[androidReading?.passed ?? navData?.passed ?? 0];
   type OrderedPoint = Omit<ViaStop, 'id'> & { id?: ViaStop['id'] };
   const orderedPoints: OrderedPoint[] = [
     { nodeId: fromNodeId, label: fromLabel ?? undefined, anchor: activeEdgeStart ?? undefined },
@@ -1928,7 +2015,7 @@ export default function App() {
     ? t('statusTrial.closedSummary', { manual: closedKeys.length, reported: reportedClosures.length })
     : closedKeys.length ? t('app.summary.closed', { count: closedKeys.length }) : t('app.summary.allOpen');
   const { mode, toggle: toggleTheme } = useThemeMode();
-  const locateActive = live.tracking || !!simPos;
+  const locateActive = live.tracking || !!simPos || !!androidReading;
   const locateTip = !locateActive ? t('app.locate.show') : following ? t('app.locate.following') : t('app.locate.recenter');
 
   // Mobile bottom navigation. "Route options" is folded into the Plan tab, giving 5 fixed tabs.
@@ -1968,17 +2055,46 @@ export default function App() {
    * Off a piste there is no colour to model, so the route's own remaining pace is the honest
    * fallback.
    */
-  const simPace = useMemo(() => {
-    const color = navData?.legKind === 'piste' && isSpeedColor(navData.legColor) ? navData.legColor : null;
-    if (color) {
-      const trueMps = estimatedByColor[color];
-      return { advanceMps: trueMps / SNAKE_FACTOR[color], displayMps: trueMps };
+  const simPace = previewPace(navData && navRoute ? navRoute.legs[navData.legIndex] : undefined, navData?.rem, estimatedByColor);
+
+  const controlAndroidPreview = (command: PreviewCommand, factor?: number) => {
+    if (!nativePreview || !navRoute) return;
+    const startPlayback = (action: 'play' | 'skip', progress = previewReading?.playback) => {
+      if (navNeedsReview || previewHasRealFix) return;
+      const trip = createLockedTrip(navRoute, edgeMap, nodeMap, language, voiceGuidance, null);
+      if (!trip) { notify(t('nav.android.previewUnavailable'), 'warning'); return; }
+      startAndroidTrip(navRoute, { ...trip, preview: {
+        legs: navRoute.legs.map(({ kind, color, durationS }) => ({ kind, color, durationS })),
+        trueMps: estimatedByColor, action, factor: factor ?? 1,
+        progress: progress ?? { s: 0, lastCue: -1, playing: false },
+      } });
+    };
+    if (previewReading?.active && androidTripId) {
+      if (command === 'pace' && !previewPlaying) return;
+      void AndroidNavigation.controlPreview({ id: androidTripId, command, factor }).then(({ applied, state }) => {
+        if (state.id !== androidTripId || !acceptAndroidSnapshot(state)) return;
+        if (applied) {
+          if (command === 'skip' && state.active && state.playback?.skipBoundary === previewSkipBoundary) {
+            notify(t('preview.skipUnavailable'), 'info');
+          }
+          return;
+        }
+        if (state.active) throw new Error('Android did not apply Preview control');
+        if (state.failed) return;
+        // A paused or finished service can stop between a tap and the bridge receiving it.
+        if ((command === 'play' || command === 'skip') && (state.playback?.s ?? 0) < (navPath?.totalM ?? 0)) {
+          startPlayback(command, state.playback);
+        } else if (command === 'reset') stopAndroidTrip();
+      }).catch(error => {
+        console.warn('Android Preview control failed', error);
+        notify(t('nav.android.previewUnavailable'), 'warning');
+      });
+      return;
     }
-    const rem = navData?.rem;
-    const pace = rem && rem.timeS > 0 ? rem.distM / rem.timeS : 8;
-    return { advanceMps: pace, displayMps: pace };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [navData?.legKind, navData?.legColor, navData?.rem, prefs.speeds.skiSpeedByColor, prefs.skillLevel]);
+    if (previewReading?.active === false && previewReading.starting) return;
+    if (command === 'reset') { stopAndroidTrip(); return; }
+    if (command === 'play' || command === 'skip') startPlayback(command);
+  };
 
   return (
     <div className="app" data-nav={navRoute ? '1' : undefined}>
@@ -2053,7 +2169,7 @@ export default function App() {
             onClose={() => setOverflowMenu(null)}
             voiceGuidance={voiceGuidance}
             onVoiceChange={onVoiceChange}
-            onRetryVoice={voicePath && navVoice.status === 'retry' ? () => navVoice.activate() : undefined}
+            onRetryVoice={(voicePath || nativePreview) && voiceStatus === 'retry' ? retryNavigationVoice : undefined}
             onCustomLinks={() => setLinksOpen(true)}
             onAbout={() => setAboutOpen(true)}
           />
@@ -2484,7 +2600,8 @@ export default function App() {
             fitRequest={fitRequest}
             onMapClick={handleMapClick}
             userPosition={userPos}
-            positionSimulated={previewMode && !!simPos}
+            positionSimulated={previewMode && !!(simPos || previewReading?.position)}
+            previewSkipBoundary={previewSkipBoundary}
             following={following && posAtResort}
             nav={!navNeedsReview ? navData?.render ?? null : null}
             navLabel={navData && !navData.offRoute && !navNeedsReview ? navRunChip(navData.step?.current) : null}
@@ -2613,10 +2730,10 @@ export default function App() {
                 step={navData?.step}
                 remaining={navData?.rem}
                 speedMps={userPos?.speed ?? null}
-                offRoute={navData?.offRoute ?? false}
+                offRoute={androidReading?.reason === 'offRoute' || (navData?.offRoute ?? false)}
                 waiting={!navData}
                 voice={voiceShortcutAvailable ? {
-                  status: navVoice.status, menuId: overflowMenuId, menuOpen: voiceMenuOpen,
+                  status: voiceStatus, menuId: overflowMenuId, menuOpen: voiceMenuOpen,
                   openMenu: (anchor) => setOverflowMenu({ anchor, source: 'speaker' }),
                   restartPreview: navVoice.restartPreview,
                 } : undefined}
@@ -2633,6 +2750,11 @@ export default function App() {
                 sim={previewMode || import.meta.env.DEV
                   ? { path: navPath, onSim: setSimPos, preview: previewMode, pace: simPace, transitions: navTransitions }
                   : undefined}
+                 nativePreview={nativePreview ? {
+                  s: previewReading?.playback?.s ?? 0, skipBoundary: previewReading?.playback?.skipBoundary,
+                  playing: previewPlaying, busy: previewBusy,
+                  control: controlAndroidPreview,
+                 } : undefined}
               />
             </div>
           )}
@@ -2801,8 +2923,12 @@ export default function App() {
         isMobile={isMobile}
         onAccept={() => {
           setPreviewPrompt(null);
+          if (isAndroidApp) {
+            stopAndroidTrip();
+            if (!live.tracking) live.start();
+          }
           setPreviewMode(true);
-          if (voiceGuidance && navPath?.totalM) navVoice.activate('preview');
+          if (!isAndroidApp && voiceGuidance && navPath?.totalM) navVoice.activate('preview');
         }}
         onDecline={declinePreview}
       />

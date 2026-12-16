@@ -5,6 +5,9 @@ import {
   chooseLocalVoice, isUsableVoiceSample, MAX_VOICE_FIX_AGE_MS, voiceCueAt, type VoiceSample,
 } from '../routing/navigationVoice';
 import { tr } from '../utils/text';
+import { AndroidSpeech, isAndroidApp, type AndroidVoice } from '../native/android';
+
+type VoiceChoice = SpeechSynthesisVoice | AndroidVoice;
 
 function speechEngine() {
   return typeof window.SpeechSynthesisUtterance === 'function' ? window.speechSynthesis : undefined;
@@ -21,62 +24,58 @@ export function useNavigationVoice(
   t: TFunction,
   notify: (text: string, severity: 'warning') => void,
 ) {
-  const [armed, setArmed] = useState<{ mode: typeof mode; language: string; voice: SpeechSynthesisVoice } | null>(null);
+  const [armed, setArmed] = useState<{ mode: typeof mode; language: string; voice: VoiceChoice } | null>(null);
   const active = !!path;
   const voice = active && preferred && armed?.mode === mode && armed.language === language ? armed.voice : null;
   const [ready, setReady] = useState(false);
   const [pageVisible, setPageVisible] = useState(() => document.visibilityState === 'visible');
   const [finishedJumps, setFinishedJumps] = useState(0);
-  const speech = useRef<{ utterance: SpeechSynthesisUtterance; atLeg?: number; timer: number; previewJump: boolean } | null>(null);
+  const speech = useRef<{ token: object; atLeg?: number; timer: number; previewJump: boolean } | null>(null);
+  const activation = useRef(0);
   const lastCue = useRef(-1);
   const lastJump = useRef<VoiceSample['snap'] | null>(null);
   const pendingJump = useRef<VoiceSample | null>(null);
   const visibleSince = useRef(0);
+  const invalidateActivation = useCallback(() => { activation.current++; }, []);
 
   const cancel = useCallback(() => {
     const pending = speech.current;
     if (!pending) return;
     speech.current = null;
     window.clearTimeout(pending.timer);
-    speechEngine()?.cancel();
+    if (isAndroidApp) void AndroidSpeech.stop().catch(error => console.warn('Android speech could not stop', error));
+    else speechEngine()?.cancel();
   }, []);
 
   const disable = useCallback(() => {
+    invalidateActivation();
     pendingJump.current = null;
     cancel();
     setReady(false);
     setArmed(null);
-  }, [cancel]);
+  }, [cancel, invalidateActivation]);
 
-  const speak = useCallback((text: string, selected: SpeechSynthesisVoice, atLeg?: number, previewJump = false) => {
-    const engine = speechEngine();
-    if (!engine) {
+  const speak = useCallback((text: string, selected: VoiceChoice, atLeg?: number, previewJump = false) => {
+    const native = 'id' in selected;
+    const engine = native ? undefined : speechEngine();
+    if (!native && !engine) {
       disable();
       notify(t('nav.voice.unavailable'), 'warning');
       return;
     }
     cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.voice = selected;
-    utterance.lang = selected.lang;
+    const token = {};
     const fail = () => {
-      if (speech.current?.utterance !== utterance) return;
+      if (speech.current?.token !== token) return;
       disable();
       notify(t('nav.voice.failed'), 'warning');
     };
     const markSpoken = () => {
       if (atLeg !== undefined) lastCue.current = Math.max(lastCue.current, atLeg);
     };
-    utterance.onstart = () => {
+    const complete = () => {
       const pending = speech.current;
-      if (pending?.utterance !== utterance) return;
-      markSpoken();
-      window.clearTimeout(pending.timer);
-      pending.timer = window.setTimeout(fail, 15_000);
-    };
-    utterance.onend = () => {
-      const pending = speech.current;
-      if (pending?.utterance !== utterance) return;
+      if (pending?.token !== token) return;
       window.clearTimeout(pending.timer);
       speech.current = null;
       markSpoken();
@@ -84,21 +83,50 @@ export function useNavigationVoice(
       // Playback may have reached the endpoint and stopped while the requested cue was speaking.
       else if (previewJump) setFinishedJumps((count) => count + 1);
     };
+    const timeout = native ? 15_000 : atLeg === undefined ? 6_000 : 3_000;
+    speech.current = { token, atLeg, previewJump, timer: window.setTimeout(fail, timeout) };
+    if ('id' in selected) {
+      void AndroidSpeech.speak({ voice: selected.id, text }).then(complete, fail);
+      return;
+    }
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.voice = selected;
+    utterance.lang = selected.lang;
+    utterance.onstart = () => {
+      const pending = speech.current;
+      if (pending?.token !== token) return;
+      markSpoken();
+      window.clearTimeout(pending.timer);
+      pending.timer = window.setTimeout(fail, 15_000);
+    };
+    utterance.onend = complete;
     utterance.onerror = fail;
-    speech.current = { utterance, atLeg, previewJump, timer: window.setTimeout(fail, atLeg === undefined ? 6_000 : 3_000) };
     try {
-      engine.speak(utterance);
+      engine?.speak(utterance);
     } catch {
       fail();
     }
   }, [cancel, disable, notify, t]);
 
-  const confirm = useCallback((targetMode: typeof mode, selected: SpeechSynthesisVoice) => {
+  const confirm = useCallback((targetMode: typeof mode, selected: VoiceChoice) => {
     speak(t(targetMode === 'preview' ? 'nav.voice.confirmPreview' : 'nav.voice.confirm'), selected);
   }, [speak, t]);
 
   const activate = (targetMode = mode) => {
     disable();
+    if (isAndroidApp) {
+      const request = activation.current;
+      void AndroidSpeech.selectVoice({ language }).then(selected => {
+        if (activation.current !== request || document.visibilityState !== 'visible') return;
+        setArmed({ mode: targetMode, language, voice: selected });
+        confirm(targetMode, selected);
+      }, error => {
+        if (activation.current !== request) return;
+        console.warn('Android voice selection failed', error);
+        notify(t('nav.voice.noLocalVoice'), 'warning');
+      });
+      return;
+    }
     const engine = speechEngine();
     const selected = engine && chooseLocalVoice(engine.getVoices(), language);
     if (!selected) {
@@ -120,6 +148,7 @@ export function useNavigationVoice(
   useEffect(() => {
     speechEngine()?.getVoices(); // Some browsers populate the list asynchronously after first access.
     const onPageHide = () => {
+      invalidateActivation();
       visibleSince.current = Date.now();
       pendingJump.current = null;
       cancel();
@@ -141,9 +170,10 @@ export function useNavigationVoice(
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('pageshow', onPageShow);
+      invalidateActivation();
       cancel();
     };
-  }, [cancel]);
+  }, [cancel, invalidateActivation]);
 
   useEffect(() => {
     if (armed && !voice) disable();
