@@ -37,6 +37,11 @@ and existing browser-storage keys are preserved for compatibility.
 - Use **live GPS turn-by-turn guidance** with a following map, current-run label,
   next-turn instructions, remaining distance/time, ETA and available GPS speed.
   Off-route warnings offer a **Re-route** action.
+- If the tab reloads during navigation, choose **Resume navigation** to replan from a fresh
+  GPS fix through the remaining stops. The trip and stop progress stay in the tab's
+  session storage, not a GPS history. Ending navigation or discarding the trip clears it.
+  When testing with browser DevTools, set accuracy to 5 m and update the Sensors override
+  after clicking **Resume navigation** so the browser sends a new location timestamp.
 - **Voice guidance** is on by default for spoken turns, lift transitions and arrival. Turn it off
   in the **three-dot menu**. Your choice takes effect immediately and is saved in this browser. The navigation
   **speaker** opens the same menu. If voice fails to start or stops working, choose

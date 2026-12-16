@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLanguage } from './i18n/language-context';
 import { tr } from './utils/text';
@@ -76,6 +76,9 @@ import { getResort, RESORTS } from './config/resorts';
 import { countryCode, flagDataUrl } from './utils/flags';
 import { loadPreferences, savePreferences } from './state/preferences';
 import { loadVoiceGuidance, saveVoiceGuidance } from './state/voiceGuidance';
+import {
+  clearSavedNavigation, isNavigationRecent, loadSavedNavigation, saveNavigation, saveNavigationPoint, type SavedNavigation,
+} from './state/navigationRecovery';
 import { shouldShowStatusNotice } from './state/statusNotice';
 import { loadCustomEdges, saveCustomEdges } from './state/customEdges';
 import { loadCustomNodes, saveCustomNodes, type CustomNode } from './state/customNodes';
@@ -89,6 +92,7 @@ import { distance3dM, haversineM, projectOnPolyline } from './utils/geo';
 import { findLongestRuns, routeForEdges, routeForNavigation, type PlanResult, type LongestRun } from './routing/plan';
 import { graphWithPisteStops, planItinerary } from './routing/itinerary';
 import { findRouteStart, graphWithRouteStart, type EdgeStart, type StartCandidate } from './routing/routeStart';
+import { planResumedNavigation, resumeFixIssue } from './routing/resumeNavigation';
 import { closedRemainingEdges, heldClosureEdges } from './routing/routeAvailability';
 import { mergeCurrentClosures } from './routing/closurePolicy';
 import { useCerviniaRoutingTrial } from './dev/useCerviniaRoutingTrial';
@@ -243,8 +247,15 @@ export default function App() {
   const { rtl, language } = useLanguage();
   const dir = rtl ? 'rtl' : 'ltr';
   const [deepLink] = useState(parseDeepLink);
+  const [resumeOffer, setResumeOffer] = useState(() => {
+    const saved = loadSavedNavigation();
+    return deepLink.resortId && deepLink.resortId !== saved?.resortId ? null : saved;
+  });
+  const [resumeRequestedAt, setResumeRequestedAt] = useState<number | null>(null);
+  const [resumeError, setResumeError] = useState<string | null>(null);
+  const recovery = useRef<{ trip: SavedNavigation; route: Route; offset: number; stored: boolean } | null>(null);
   const [index, setIndex] = useState<ResortIndexEntry[] | null>(null);
-  const [resortId, setResortId] = useState<string>(deepLink.resortId ?? DEFAULT_RESORT_ID);
+  const [resortId, setResortId] = useState<string>(deepLink.resortId ?? resumeOffer?.resortId ?? DEFAULT_RESORT_ID);
   const [deepLinkActive, setDeepLinkActive] = useState(deepLink.lat != null && deepLink.lon != null);
   /** Map is showing the whole-of-Europe flags view; only picking a resort leaves it. */
   const [globalView, setGlobalView] = useState(false);
@@ -327,6 +338,7 @@ export default function App() {
 
   // Live location + turn-by-turn navigation (Phase 1 + 2).
   const live = useLiveLocation();
+  const stopLiveLocation = live.stop;
   const [simPos, setSimPos] = useState<SimulatedPosition | null>(null);
   const userPos = simPos ?? live.position;
   /**
@@ -360,11 +372,16 @@ export default function App() {
         setIndex(entries);
         const hasDefault = entries.some((e) => e.id === DEFAULT_RESORT_ID);
         const linked = deepLink.resortId && entries.some((e) => e.id === deepLink.resortId);
+        const savedResort = resumeOffer && entries.some(e => e.id === resumeOffer.resortId) ? resumeOffer.resortId : null;
+        if (resumeOffer && !savedResort) {
+          setResumeOffer(null);
+          clearSavedNavigation();
+        }
         setResortId(
-          linked ? deepLink.resortId! : hasDefault ? DEFAULT_RESORT_ID : entries[0]?.id ?? DEFAULT_RESORT_ID,
+          linked ? deepLink.resortId! : savedResort ?? (hasDefault ? DEFAULT_RESORT_ID : entries[0]?.id ?? DEFAULT_RESORT_ID),
         );
         setStatus(null);
-        if (!linked && !geolocated.current && 'geolocation' in navigator) {
+        if (!linked && !savedResort && !geolocated.current && 'geolocation' in navigator) {
           geolocated.current = true;
           navigator.geolocation.getCurrentPosition(
             (pos) => {
@@ -446,8 +463,12 @@ export default function App() {
     if (!effectiveGraph) return null;
     const anchors = viaStops.flatMap(stop => stop.anchor ? [stop.anchor] : []);
     if (finishAnchor?.nodeId === toNodeId) anchors.push(finishAnchor);
-    if (!anchors.length) return activeEdgeStart ? graphWithRouteStart(effectiveGraph, activeEdgeStart) : effectiveGraph;
-    if (activeEdgeStart?.candidate.edge.kind === 'piste') anchors.push(activeEdgeStart);
+    if (!anchors.length && activeEdgeStart?.nodeId !== 'resume-start') {
+      return activeEdgeStart ? graphWithRouteStart(effectiveGraph, activeEdgeStart) : effectiveGraph;
+    }
+    if (activeEdgeStart?.candidate.edge.kind === 'piste' && !anchors.some(anchor => anchor.nodeId === activeEdgeStart.nodeId)) {
+      anchors.push(activeEdgeStart);
+    }
     const graph = graphWithPisteStops(effectiveGraph, anchors);
     return graph && activeEdgeStart?.candidate.edge.kind === 'lift' ? graphWithRouteStart(graph, activeEdgeStart) : graph;
   }, [effectiveGraph, activeEdgeStart, viaStops, finishAnchor, toNodeId]);
@@ -514,9 +535,11 @@ export default function App() {
       }, mode, at),
     };
   };
-  const routeStatus = (edgeIds: readonly string[], context: ReturnType<typeof planningContext>): RouteStats['operatingStatus'] => {
+  const routeStatus = (
+    edgeIds: readonly string[], context: ReturnType<typeof planningContext>, edges = edgeMap,
+  ): RouteStats['operatingStatus'] => {
     if (!context.operatingStatus) return undefined;
-    const liveOpeningEdgeIds = [...new Set(edgeIds.map(id => edgeMap.get(id)?.routeStartParentId ?? id)
+    const liveOpeningEdgeIds = [...new Set(edgeIds.map(id => edges.get(id)?.routeStartParentId ?? id)
       .filter(id => context.openEvidence.partial.has(id) || context.openEvidence.skiOuts.has(id)
         || context.openEvidence.pisteAccess.has(id)))];
     return liveOpeningEdgeIds.length ? {
@@ -526,8 +549,8 @@ export default function App() {
           ? 'madonnaPilot.inferredSkiOutRoute' : 'madonnaPilot.reportedRunOutRoute' },
     } : context.operatingStatus;
   };
-  const stampRoute = (route: Route, context: ReturnType<typeof planningContext>): Route => {
-    const operatingStatus = routeStatus(route.legs.map(leg => leg.edgeId), context);
+  const stampRoute = (route: Route, context: ReturnType<typeof planningContext>, edges = edgeMap): Route => {
+    const operatingStatus = routeStatus(route.legs.map(leg => leg.edgeId), context, edges);
     return operatingStatus ? { ...route, stats: { ...route.stats, operatingStatus } } : route;
   };
 
@@ -610,15 +633,19 @@ export default function App() {
   // Selecting is also the ONLY way out of the map's global (flags) view — hence the seq bump, so
   // re-picking the resort you are already on still re-frames it instead of doing nothing.
   const selectResort = useCallback((id: string) => {
+    if (id !== resortId) {
+      recovery.current = null;
+      clearSavedNavigation();
+    }
     setResortId(id);
     setDeepLinkActive(false);
     setGlobalView(false);
     setResortFrameSeq((n) => n + 1);
-  }, []);
+  }, [resortId]);
   const handleEnterGlobalView = useCallback(() => setGlobalView(true), []);
   // Only spend the daily notice once we know a usable live report is not being applied.
   useEffect(() => {
-    if (liveStatusApplied || waitingForLiveStatus) {
+    if (resumeOffer || liveStatusApplied || waitingForLiveStatus) {
       setPopup(existing => typeof existing === 'object' && existing?.assumedOpenResortId ? null : existing);
       return;
     }
@@ -635,7 +662,7 @@ export default function App() {
       hrefLabel: t('app.statusNotice.hrefLabel'),
       tip: t('app.statusNotice.tip'),
     });
-  }, [resortId, liveStatusApplied, waitingForLiveStatus, t]);
+  }, [resortId, liveStatusApplied, waitingForLiveStatus, resumeOffer, t]);
   const center: LonLat =
     deepLinkActive && deepLink.lon != null && deepLink.lat != null
       ? { lon: deepLink.lon, lat: deepLink.lat }
@@ -937,8 +964,10 @@ export default function App() {
       setOpenSection('plan');
       return;
     }
+    const route = stampRoute(current, context);
+    rememberNavigation(route);
     setNavClosureHold(null);
-    setNavRoute(stampRoute(current, context));
+    setNavRoute(route);
     setFollowing(true);
     setPanelOpen(false);
     previewAsked.current = false;
@@ -952,6 +981,8 @@ export default function App() {
    * so leaving it running underneath a different answer gives the user two of them at once.
    */
   const stopNavigation = () => {
+    recovery.current = null;
+    clearSavedNavigation();
     navVoice.disable();
     if (overflowMenu?.source === 'speaker') setOverflowMenu(null);
     setNavRoute(null);
@@ -1061,8 +1092,158 @@ export default function App() {
     setPlanTimingMode('now');
     setSelectedRoute(0);
     setNavClosureHold(null);
+    const saved = recovery.current;
+    if (saved && saved.route === navRoute) {
+      const offset = saved.trip.stops.length - (routes[0].waypoints?.length ?? 0);
+      const trip = { ...saved.trip, savedAt: context.at, passed: offset };
+      const stored = saved.stored && !previewMode && !simPos && saveNavigation(trip);
+      recovery.current = { trip, offset, route: routes[0], stored };
+    }
     setNavRoute(routes[0]);
   };
+
+  const rememberNavigation = (route: Route) => {
+    const first = route.legs[0];
+    const last = route.legs.at(-1);
+    if (!first || !last) return;
+    const savedPoint = (id: string, label?: string, anchor?: EdgeStart) => {
+      const point = nodeMap.get(id)?.point;
+      const name = label ?? effectiveGraph?.points.find(item => item.nodeId === id)?.name ?? nodeMap.get(id)?.name;
+      return point ? saveNavigationPoint(id, point, name, anchor?.nodeId === id ? anchor : undefined) : null;
+    };
+    const from = savedPoint(first.fromNodeId, fromCustom ?? undefined, activeEdgeStart ?? undefined);
+    const to = savedPoint(last.toNodeId, toCustom ?? undefined, finishAnchor ?? undefined);
+    const stops = (route.waypoints ?? []).map(waypoint => {
+      const stop = viaStops.find(item => item.nodeId === waypoint.nodeId);
+      return savedPoint(waypoint.nodeId, stop?.label, stop?.anchor);
+    });
+    if (!from || !to || stops.some(stop => !stop)) {
+      recovery.current = null;
+      clearSavedNavigation();
+      notify(t('app.resume.notSaved'), 'warning');
+      return;
+    }
+    const trip: SavedNavigation = {
+      resortId, savedAt: Date.now(), from, to, stops: stops.filter(stop => stop !== null), passed: 0,
+      requiresLiveReport: statusTrial.enabled,
+    };
+    const stored = saveNavigation(trip);
+    recovery.current = { trip, route, offset: 0, stored };
+    if (!stored) notify(t('app.resume.notSaved'), 'warning');
+  };
+
+  const simulatedNavigation = previewMode || !!simPos;
+  const passedLiveStops = navData?.passed;
+  useEffect(() => {
+    const saved = recovery.current;
+    if (!saved || saved.route !== navRoute) return;
+    if (simulatedNavigation) {
+      if (saved.stored) clearSavedNavigation();
+      saved.stored = false;
+      return;
+    }
+    const passed = Math.max(saved.trip.passed, saved.offset + (passedLiveStops ?? 0));
+    if (saved.stored && passed === saved.trip.passed) return;
+    saved.trip = { ...saved.trip, savedAt: Date.now(), passed };
+    saved.stored = saveNavigation(saved.trip);
+  }, [navRoute, passedLiveStops, simulatedNavigation]);
+
+  const discardResume = () => {
+    if (resumeRequestedAt !== null) live.stop();
+    setResumeRequestedAt(null);
+    setResumeOffer(null);
+    setResumeError(null);
+    clearSavedNavigation();
+  };
+
+  const requiresResumeReport = !!resumeOffer && (resumeOffer.requiresLiveReport || statusTrial.enabled);
+  const resumeReportReady = !requiresResumeReport || (statusTrial.enabled && statusTrial.usableReport);
+  const resumeMapReady = !!effectiveGraph && effectiveGraph.resortId === resumeOffer?.resortId;
+  const requestResume = () => {
+    if (!resumeOffer || !resumeMapReady || !resumeReportReady || resumeRequestedAt !== null) return;
+    if (!isNavigationRecent(resumeOffer, Date.now())) {
+      discardResume();
+      notify(t('app.resume.expired'), 'warning');
+      return;
+    }
+    setResumeError(null);
+    setResumeRequestedAt(Date.now());
+    live.start('fresh');
+  };
+  const resumeFromFix = useEffectEvent((position: LivePosition) => {
+    if (!resumeOffer || !effectiveGraph || effectiveGraph.resortId !== resumeOffer.resortId) return;
+    if (!isNavigationRecent(resumeOffer, Date.now())) {
+      discardResume();
+      notify(t('app.resume.expired'), 'warning');
+      return;
+    }
+    const context = planningContext('now');
+    setResumeRequestedAt(null);
+    if (requiresResumeReport && !context.operatingStatus?.applied) {
+      live.stop();
+      setResumeError('liveUnavailable');
+      return;
+    }
+    const resumed = planResumedNavigation(effectiveGraph, resumeOffer, position, prefs, context.closedKeys, new Date(context.at));
+    if (resumed.error) {
+      live.stop();
+      setResumeError(resumed.error);
+      return;
+    }
+    const edges = new Map(resumed.graph.edges.map(edge => [edge.id, edge]));
+    const routes = resumed.result.routes.map(route => stampRoute(route, context, edges));
+    const route = routes[0];
+    const offset = resumeOffer.stops.length - (route.waypoints?.length ?? 0);
+    const trip = { ...resumeOffer, savedAt: context.at, passed: offset };
+    const stored = saveNavigation(trip);
+    recovery.current = { trip, route, offset, stored };
+    setFromNodeId(resumed.from);
+    setFromCustom(t('app.point.myLocation'));
+    setEdgeStart(resumed.start ?? null);
+    setToNodeId(resumed.to.nodeId);
+    setToCustom(resumed.to.label ?? null);
+    setFinishAnchor(resumed.to.anchor ?? null);
+    setViaStops(resumed.remaining.slice(Math.max(0, offset - resumeOffer.passed))
+      .map(point => ({ ...point, id: `via-${++startSequence.current}` })));
+    setResumeOffer(null);
+    setResumeError(null);
+    setSharePrompt(false);
+    sharedApplied.current = true;
+    setPopup(null);
+    setFocusGeometry(null);
+    setPlan({ routes });
+    planStatusSignature.current = context.signature;
+    setPlanTimingMode('now');
+    setSelectedRoute(0);
+    setNavClosureHold(null);
+    setFollowing(true);
+    setPanelOpen(false);
+    previewAsked.current = false;
+    setNavRoute(route);
+    live.start();
+    if (!stored) notify(t('app.resume.notSaved'), 'warning');
+    if (voiceGuidance) navVoice.activate('live');
+  });
+  useEffect(() => {
+    if (resumeRequestedAt === null) return;
+    const position = live.position;
+    if (position && live.tracking && !resumeFixIssue(position, resumeRequestedAt, Date.now())) resumeFromFix(position);
+    else if (!live.tracking && live.error) {
+      setResumeRequestedAt(null);
+      setResumeError(live.errorCode === 1 ? 'locationDenied' : 'locationUnavailable');
+    }
+  }, [resumeRequestedAt, live.position, live.tracking, live.error, live.errorCode]);
+  const resumeTimedOut = useEffectEvent((requestedAt: number) => {
+    const issue = resumeFixIssue(live.position, requestedAt, Date.now());
+    stopLiveLocation();
+    setResumeRequestedAt(null);
+    setResumeError(issue ?? 'locationUnavailable');
+  });
+  useEffect(() => {
+    if (resumeRequestedAt === null) return;
+    const timer = window.setTimeout(() => resumeTimedOut(resumeRequestedAt), 15_000);
+    return () => window.clearTimeout(timer);
+  }, [resumeRequestedAt]);
 
   // Keep the screen awake while navigating, including after returning to a visible tab.
   const navigating = !!navRoute;
@@ -1356,7 +1537,7 @@ export default function App() {
   // their current location + running the route happens when they tap "Navigate" (a user gesture),
   // handled by navigateToShared().
   useEffect(() => {
-    if (sharedApplied.current) return;
+    if (sharedApplied.current || resumeOffer) return;
     if (deepLink.toLat == null || deepLink.toLon == null || !effectiveGraph) return;
     if (deepLink.resortId && resortId !== deepLink.resortId) return;
     sharedApplied.current = true;
@@ -1367,7 +1548,7 @@ export default function App() {
     setOpenSection('plan');
     setSharePrompt(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effectiveGraph, resortId]);
+  }, [effectiveGraph, resortId, resumeOffer]);
 
   // "Navigate" on the shared-location prompt: fetch the recipient's current location, set it as
   // the start, and run the route straight away (passing ids explicitly to avoid a stale-state race).
@@ -2625,6 +2806,48 @@ export default function App() {
         }}
         onDecline={declinePreview}
       />
+      {resumeOffer && (
+        <Dialog open aria-labelledby="resume-navigation-title" aria-describedby="resume-navigation-description"
+          maxWidth="xs" fullWidth sx={mapCenteredSx(isMobile)} slotProps={{ paper: { dir } }}>
+          <DialogTitle id="resume-navigation-title">{t('app.resume.title')}</DialogTitle>
+          <DialogContent>
+            <Typography id="resume-navigation-description" variant="body2" sx={{ mb: 1.5 }}>
+              {t('app.resume.description', { resort: bidiName(resortEntry?.name ?? getResort(resumeOffer.resortId)?.name) })}
+            </Typography>
+            <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+              {t('app.plan.from')}: {bidiName(resumeOffer.from.label ?? t('app.startPoint.pinned'))}
+            </Typography>
+            <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+              {t('app.plan.to')}: {bidiName(resumeOffer.to.label ?? t('app.startPoint.pinned'))}
+            </Typography>
+            {resumeOffer.stops.length > 0 && (
+              <Typography variant="body2" color="text.secondary">
+                {t('app.resume.remaining', { count: resumeOffer.stops.length - resumeOffer.passed })}
+              </Typography>
+            )}
+            {resumeRequestedAt !== null ? (
+              <Typography role="status" variant="body2" sx={{ mt: 1.5 }}>{t('app.resume.locating')}</Typography>
+            ) : resumeError || !resumeMapReady || !resumeReportReady ? (
+              <Alert severity={waitingForLiveStatus || (!resumeMapReady && status?.kind !== 'errorResort') ? 'info' : 'warning'} sx={{ mt: 1.5 }}>
+                {t(resumeError ? `app.resume.${resumeError}` : !resumeMapReady
+                  ? `app.resume.${status?.kind === 'errorResort' ? 'mapUnavailable' : 'mapLoading'}`
+                  : `app.resume.${waitingForLiveStatus ? 'checkingStatus' : 'liveUnavailable'}`)}
+              </Alert>
+            ) : null}
+          </DialogContent>
+          <DialogActions sx={{ flexWrap: 'wrap' }}>
+            <Button onClick={discardResume}>{t('app.resume.discard')}</Button>
+            {requiresResumeReport && !resumeReportReady && resumeMapReady && statusTrial.enabled && !waitingForLiveStatus && (
+              <Button loading={statusTrial.busy} onClick={() => {
+                setResumeError(null);
+                void statusTrial.refresh();
+              }}>{t('statusPilot.refresh')}</Button>
+            )}
+            <Button variant="contained" loading={resumeRequestedAt !== null} disabled={!resumeMapReady || !resumeReportReady}
+              onClick={requestResume}>{t('app.resume.action')}</Button>
+          </DialogActions>
+        </Dialog>
+      )}
       <Dialog
         open={startChoices.length > 0} onClose={() => setStartChoices([])}
         aria-labelledby="route-start-choice" maxWidth="xs" fullWidth sx={mapCenteredSx(isMobile)}

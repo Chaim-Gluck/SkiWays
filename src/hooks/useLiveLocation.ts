@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+
+type WatchMode = 'normal' | 'fresh';
 
 /** A single live-position sample (subset of the Geolocation API, normalized). */
 export interface LivePosition {
@@ -17,7 +19,8 @@ export interface LiveLocation {
   position: LivePosition | null;
   tracking: boolean;
   error: string | null;
-  start: () => void;
+  errorCode: number | null;
+  start: (mode?: WatchMode) => void;
   stop: () => void;
 }
 
@@ -27,20 +30,21 @@ export interface LiveLocation {
  */
 export function useLiveLocation(): LiveLocation {
   const [position, setPosition] = useState<LivePosition | null>(null);
-  const [tracking, setTracking] = useState(false);
+  const [watchMode, setWatchMode] = useState<WatchMode | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const watchId = useRef<number | null>(null);
+  const [errorCode, setErrorCode] = useState<number | null>(null);
 
   useEffect(() => {
-    if (!tracking) return;
+    if (!watchMode) return;
     if (!('geolocation' in navigator)) {
       setError('Geolocation is not available in this browser.');
-      setTracking(false);
+      setWatchMode(null);
       return;
     }
-    setError(null);
+    let active = true;
     const id = navigator.geolocation.watchPosition(
       (p) => {
+        if (!active) return;
         const h = p.coords.heading;
         setPosition({
           lon: p.coords.longitude,
@@ -52,23 +56,31 @@ export function useLiveLocation(): LiveLocation {
         });
       },
       (e) => {
+        // A watch can still deliver a fresh fix after a transient error. The resume dialog
+        // owns the acquisition deadline; a permission denial, however, cannot recover.
+        if (!active || (watchMode === 'fresh' && e.code !== 1)) return;
         setError(e.message || 'Could not get your location.');
-        setTracking(false);
+        setErrorCode(e.code);
+        setWatchMode(null);
       },
-      { enableHighAccuracy: true, maximumAge: 1000, timeout: 12000 },
+      { enableHighAccuracy: true, maximumAge: watchMode === 'fresh' ? 0 : 1000, timeout: 12000 },
     );
-    watchId.current = id;
     return () => {
-      if (watchId.current != null) navigator.geolocation.clearWatch(watchId.current);
-      watchId.current = null;
+      active = false;
+      navigator.geolocation.clearWatch(id);
     };
-  }, [tracking]);
+  }, [watchMode]);
 
-  const start = useCallback(() => setTracking(true), []);
+  const start = useCallback((mode: WatchMode = 'normal') => {
+    setError(null);
+    setErrorCode(null);
+    if (mode === 'fresh') setPosition(null);
+    setWatchMode(mode);
+  }, []);
   const stop = useCallback(() => {
-    setTracking(false);
+    setWatchMode(null);
     setPosition(null);
   }, []);
 
-  return { position, tracking, error, start, stop };
+  return { position, tracking: watchMode !== null, error, errorCode, start, stop };
 }

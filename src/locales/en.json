@@ -666,6 +666,28 @@
       "following": "Following you - tap to stop",
       "recenter": "Recenter on me"
     },
+    "resume": {
+      "title": "Resume interrupted navigation?",
+      "description": "SkiWays saved your trip in this tab. Resume from your current location at {{resort}}, through any remaining stops.",
+      "action": "Resume navigation",
+      "discard": "Discard trip",
+      "remaining_one": "{{count}} stop remaining",
+      "remaining_other": "{{count}} stops remaining",
+      "locating": "Getting a fresh location fix…",
+      "mapLoading": "Loading the resort map…",
+      "mapUnavailable": "The resort map could not be loaded. You can try reloading this tab.",
+      "checkingStatus": "Checking live closures before resuming…",
+      "liveUnavailable": "Live closures could not be verified. Get a current status report before resuming.",
+      "locationUnavailable": "No location fix arrived. Wait for a GPS signal and try again.",
+      "locationDenied": "Location access is blocked. Allow location for this site and try again.",
+      "locationStale": "The browser returned an old location. Wait for an updated GPS fix and try again.",
+      "locationInaccurate": "The location is too imprecise. Resume needs accuracy of 25 m or better.",
+      "positionUnclear": "Your position could not be matched reliably to a mapped piste or station. Try again once you're at a clear location.",
+      "pointsChanged": "A saved stop or destination no longer matches the current resort map.",
+      "noRoute": "No route was found from your current location through the remaining stops with the current closures and settings.",
+      "expired": "The saved trip is too old to resume.",
+      "notSaved": "This browser could not save the trip for recovery after a reload."
+    },
     "waypoints": {
       "add": "Add a stop",
       "prepend": "Add a point before start",
