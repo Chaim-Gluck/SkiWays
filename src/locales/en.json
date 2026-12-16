@@ -507,7 +507,7 @@
   },
   "speeds": {
     "title": "My measured speeds",
-    "intro": "Your real GPS speed vs our estimate of it (both are real move speeds). The extra distance you cover carving side to side is handled separately, so the two are compared on the same basis. Apply to use your measured speeds for ETAs.",
+    "intro": "With live location on and SkiWays visible, we measure your GPS moving speed on pistes we can identify, even without a route. The table shows moving speeds before the adjustment for turns. Use your measured speeds to personalize ETAs.",
     "colour": "Colour",
     "estimated": "Estimated",
     "measured": "Measured",
@@ -524,7 +524,7 @@
       "followingOff": "Stopped following your location.",
       "followingFar": "You're not at this resort, so the map is staying on the mountain.",
       "navNoRoute": "Find and pick a route first, then start navigation.",
-      "speedsNotEnough": "Not enough measured data yet - ski a bit on each colour while navigating.",
+      "speedsNotEnough": "Not enough measured data yet - ski with live location on and SkiWays visible.",
       "speedsOn": "Using your measured speeds. Turn off in preferences to go back to the model.",
       "geoUnavailable": "Geolocation is not available in this browser.",
       "geoFailedPick": "Could not get your location. Pick a point or pin on the map instead.",

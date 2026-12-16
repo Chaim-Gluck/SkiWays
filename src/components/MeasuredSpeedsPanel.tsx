@@ -28,7 +28,7 @@ interface Props {
 }
 
 /**
- * Shows the skier's own measured average speed per color (recorded live while navigating).
+ * Shows the skier's own measured average speed per color.
  *
  * Collapsed by default: this is a diagnostics readout, not a filter, and for a skier who has not
  * navigated yet every row reads "—". Left open it was 375px of the Preferences section's 825px —
@@ -97,4 +97,3 @@ export function MeasuredSpeedsPanel({ measured, estimatedByColor, minSamples, on
     </Box>
   );
 }
-

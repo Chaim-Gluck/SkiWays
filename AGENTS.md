@@ -2259,11 +2259,10 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
     while the raw `.user-loc` puck draws the *unsnapped* fix plus its accuracy halo, so both on
     screen at once reads as two skiers a few metres apart. `MapView`'s puck effect bails on
     `if (!userPosition || nav)`.
-  - **A simulated position must never be sampled into the measured-speed store.** `App` feeds
-    `userPos.speed` into `measuredSpeeds` on piste legs, and `userPos = simPos ?? live.position` —
-    so every Preview tick was writing the *playback dial* into the per-colour averages, and "use my
-    measured speeds" would then calibrate the router to a UI slider. Guarded with `if (simPos)
-    return;`, which deliberately covers the DEV simulator too.
+  - **Measured speeds follow the actual piste, not the route or the simulator.** `useMeasuredSkiing`
+    uses the existing live-location watch while the page is visible and skips both Preview and the
+    DEV simulator. `SkiSpeedMatcher` requires consistent forward progress on a mapped piste;
+    competing colours and lifts can veto a sample. Only per-colour totals and counts are persisted.
   - **Preview plays back at a MULTIPLE of the skier's own modelled pace, not an absolute m/s.** The
     old fixed 12 m/s "Normal" preset showed **43 km/h** on a red run to a skier whose model says 33.
     App derives `simPace` from the current leg: for a piste leg the display speed is

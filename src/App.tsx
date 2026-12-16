@@ -95,6 +95,7 @@ import { MADONNA_STATUS_RESORT } from './dev/madonnaStatus';
 import { reviewedLocalResort } from './dev/reviewedLocalResort';
 import { buildRoutePath, snapToRoute, sliceAt, remainingStats, nextStep, stepTransitions, type RoutePath } from './routing/navigation';
 import { useLiveLocation, type LivePosition } from './hooks/useLiveLocation';
+import { useMeasuredSkiing } from './hooks/useMeasuredSkiing';
 import { useNavigationVoice } from './hooks/useNavigationVoice';
 import type { VoiceSample } from './routing/navigationVoice';
 import { NavOverlay, type SimulatedPosition } from './components/NavOverlay';
@@ -102,8 +103,7 @@ import { navRunChip } from './components/navChip';
 import type { NavRender } from './components/MapView';
 import { MeasuredSpeedsPanel } from './components/MeasuredSpeedsPanel';
 import {
-  loadMeasured, saveMeasured, emptyMeasured, addSample, measuredAverages, isSpeedColor,
-  type MeasuredSpeeds, type SpeedColor,
+  measuredAverages, isSpeedColor, type SpeedColor,
 } from './state/measuredSpeeds';
 import { progressSpeedMps, measuredTrueToProgressMps, SNAKE_FACTOR } from './config/speedModel';
 import { MapView, type LonLat, type RouteFeatureCollection } from './components/MapView';
@@ -324,7 +324,6 @@ export default function App() {
   const [navRoute, setNavRoute] = useState<Route | null>(null);
   const [navClosureHold, setNavClosureHold] = useState<{ route: Route; edgeIds: string[] } | null>(null);
   const navProgress = useRef<{ route: Route; leg: number } | null>(null);
-  const [measured, setMeasured] = useState<MeasuredSpeeds>(() => loadMeasured());
   const MIN_SAMPLES = 15;
   const toggleSection = (id: string) => setOpenSection((cur) => (cur === id ? '' : id));
 
@@ -406,6 +405,9 @@ export default function App() {
       ? reviewedLocalResort(graph, geo, import.meta.env.DEV || wantsLiveStatus)
       : [graph, geo] as const
   ), [graph, geo, wantsLiveStatus]);
+  const { measured, reset: resetMeasuredSamples } = useMeasuredSkiing(
+    routingGraph?.resortId === resortId ? routingGraph : null, live, previewMode || !!simPos,
+  );
   // Graph + geo including any user-added custom nodes/links.
   const effectiveGraph = useMemo<ResortGraph | null>(() => {
     if (!routingGraph) return null;
@@ -989,31 +991,6 @@ export default function App() {
     };
   }, [navigating]);
 
-  // Record real skiing speed per piste colour while navigating (feeds "my measured speeds").
-  //
-  // A SIMULATED position must never be sampled. `userPos` is `simPos ?? live.position`, so without
-  // this guard every Preview playback tick wrote the playback preset (a UI dial, e.g. 12 m/s =
-  // 43 km/h) into the user's per-colour averages — and "use my measured speeds" would then
-  // calibrate the router to a slider instead of to a skier. The DEV simulator is excluded for the
-  // same reason: it feeds the identical stream.
-  const navDataRef = useRef(navData);
-  navDataRef.current = navData;
-  useEffect(() => {
-    if (!navRoute || !userPos || userPos.speed == null) return;
-    if (simPos) return;
-    const sp = userPos.speed;
-    if (sp < 0.8 || sp > 35) return; // filter GPS noise / stationary
-    const nd = navDataRef.current;
-    if (nd?.legKind !== 'piste' || !isSpeedColor(nd.legColor)) return;
-    const color = nd.legColor;
-    setMeasured((m) => {
-      const nm = addSample(m, color, sp);
-      saveMeasured(nm);
-      return nm;
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userPos]);
-
   const applyMeasured = () => {
     const avg = measuredAverages(measured, MIN_SAMPLES);
     const colors = Object.keys(avg) as SpeedColor[];
@@ -1031,9 +1008,7 @@ export default function App() {
     notify(t('app.notice.speedsOn'), 'success');
   };
   const resetMeasured = () => {
-    const m = emptyMeasured();
-    saveMeasured(m);
-    setMeasured(m);
+    resetMeasuredSamples();
     setPrefs((p) => ({ ...p, useMeasuredSpeeds: false, speeds: { ...p.speeds, skiSpeedByColor: {} } }));
   };
   // TRUE move speed per colour for display (progress × snake factor): the override when the user
@@ -2014,7 +1989,7 @@ export default function App() {
             prefs={prefs}
             onChange={setPrefs}
             onLiveStatusSettings={openLiveStatusSettings}
-            speedsSlot={<MeasuredSpeedsPanel measured={measured ?? emptyMeasured()} estimatedByColor={estimatedByColor} minSamples={MIN_SAMPLES} onApply={applyMeasured} onReset={resetMeasured} />}
+            speedsSlot={<MeasuredSpeedsPanel measured={measured} estimatedByColor={estimatedByColor} minSamples={MIN_SAMPLES} onApply={applyMeasured} onReset={resetMeasured} />}
           />
           </AccordionSection>
           )}

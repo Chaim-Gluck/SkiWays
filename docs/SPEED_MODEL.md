@@ -56,7 +56,12 @@ everyone).
 
 ## Measured (GPS) speeds
 
-Live navigation records the user's **true** GPS move speed per colour. When the user opts in
+When live location is active and the app is visible, the user's **true** GPS move speed is
+sampled on consistently matched pistes, independently of navigation. The matcher uses actual
+movement along mapped pistes rather than the planned route's colour. It skips uncertain fixes,
+including overlapping candidates of different colours or lifts, and never uses Preview.
+The browser stores only the running speed total and sample count per colour, not GPS history.
+When the user opts in
 (`useMeasuredSpeeds`), each measured true speed is **divided by the snake factor** to get a
 progress speed override (`measuredTrueToProgressMps`) that feeds the router; the raw true speed is
 what's shown in the "My measured speeds" panel. The measured/estimated columns there are therefore

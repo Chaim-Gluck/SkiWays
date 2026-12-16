@@ -49,7 +49,8 @@ keys stay unchanged.
 - **Share your location or a meeting point by link**, including through WhatsApp.
   A friend can open it in a browser and plan from their own start to the same destination,
   without installing the app. This shares a fixed point, not continuous live friend tracking.
-- Use your **locally measured skiing speeds** from real GPS navigation to personalize estimates.
+- Use your **locally measured skiing speeds** to personalize estimates. Turn on **Show my location**
+  and keep SkiWays visible to collect samples on identifiable pistes, with or without navigation.
 - Light/dark themes and a mobile layout with bottom navigation and a bottom sheet.
 
 ## Safety, status and privacy
@@ -68,8 +69,9 @@ Location needs browser permission and **HTTPS**, or `localhost` during developme
 Keep the app visible while navigating; background GPS and screen-wake behavior depend on
 the browser and device. 3D performance also depends on the device; 2D remains available.
 
-Routing runs on the client. Preferences, closures, custom links and measured-speed samples
-are stored in the browser. **This does not mean there is no server communication:** the app
+Routing runs on the client. Preferences, closures, custom links and per-colour speed totals and
+counts are stored in the browser. Speed measurement does not store a location history.
+**This does not mean there is no server communication:** the app
 downloads static resort data and third-party map resources. Shared links include the meeting
 point in their URL query, so the hosting service and the service used to send the link can
 receive those coordinates.
