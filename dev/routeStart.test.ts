@@ -4,7 +4,8 @@ import { DEFAULT_PREFERENCES } from '../src/config/defaults';
 import { resolveClosedEdgeIds } from '../src/routing/closures';
 import { edgeCost } from '../src/routing/cost';
 import { planRoutes, routeForNavigation } from '../src/routing/plan';
-import { findRouteStart, graphWithRouteStart } from '../src/routing/routeStart';
+import { findRouteStart, graphWithRouteStart, type TapDistancePx } from '../src/routing/routeStart';
+import { haversineM } from '../src/utils/geo';
 import type { GraphEdge, GraphNode, ResortGraph } from '../src/types/domain';
 
 const a: GraphNode = { id: 'a', kind: 'lift_station', point: { lon: 10, lat: 46, ele: 1200 } };
@@ -23,6 +24,48 @@ function edge(id: string, from: GraphNode, to: GraphNode, props: Partial<GraphEd
 function graph(nodes: GraphNode[], edges: GraphEdge[]): ResortGraph {
   return { resortId: 'fixture', generatedAt: '', nodes, edges, points: [], warnings: [] };
 }
+
+function tapScale(tap: GraphNode['point'], pixelsPerM = 1): TapDistancePx {
+  return point => haversineM(tap, { ...point, ele: null }) * pixelsPerM;
+}
+
+test('map taps prefer an endpoint within 14 pixels and 20 m without changing GPS matching', () => {
+  const base = graph([a, b], [edge('run', b, a)]);
+  const tap = { ...a.point, lat: a.point.lat + 0.00012 };
+  const nodeM = haversineM(tap, a.point);
+  const near = tapScale(tap, 13.9 / nodeM);
+  const far = tapScale(tap, 14.1 / nodeM);
+
+  assert.equal(findRouteStart(base, tap, 32, true, near).node?.id, a.id);
+  for (const allowLift of [true, false]) {
+    const precise = findRouteStart(base, tap, 32, allowLift, far);
+    assert.equal(precise.node, null);
+    assert.equal(precise.candidates[0]?.point.lat, tap.lat);
+  }
+  assert.equal(findRouteStart(base, tap, 32).candidates[0]?.edge.id, 'run');
+
+  const beyondCap = { ...a.point, lat: a.point.lat + 0.00019 };
+  const zoomedOut = tapScale(beyondCap, 0.5);
+  const capped = findRouteStart(base, beyondCap, 32, false, zoomedOut);
+  assert.equal(capped.node, null);
+  assert.equal(capped.candidates[0]?.point.lat, beyondCap.lat);
+
+  const closeTap = { ...a.point, lat: a.point.lat + 0.000014 };
+  const zoomedIn = tapScale(closeTap, 12);
+  const closePin = findRouteStart(base, closeTap, 32, false, zoomedIn);
+  assert.equal(closePin.node, null);
+  assert.equal(closePin.candidates[0]?.point.lat, closeTap.lat);
+});
+
+test('a precise tap on a different piste is not captured by a nearby station', () => {
+  const parallelA = { ...a, id: 'parallel-a', point: { ...a.point, lon: 10.00013, lat: 45.9996 } };
+  const parallelB = { ...b, id: 'parallel-b', point: { ...b.point, lon: 10.00013 } };
+  const base = graph([a, b, parallelA, parallelB], [edge('run', b, a), edge('parallel', parallelB, parallelA)]);
+  const tap = { ...parallelA.point, lat: 46.00007 };
+  const result = findRouteStart(base, tap, 32, false, tapScale(tap));
+  assert.equal(result.node, null);
+  assert.deepEqual(result.candidates.map(c => c.edge.id), ['parallel']);
+});
 
 test('a mid-piste origin follows the remaining one-way geometry and inherits closures and difficulty', () => {
   const piste = edge('run', b, a);
@@ -76,6 +119,7 @@ test('an onboard route cannot leave at an internal lift split and inherits each 
   const second = edge('second', middle, b, fields);
   const unsafeExit = edge('exit', middle, a);
   const base = graph([a, middle, b], [first, second, unsafeExit]);
+  assert.equal(findRouteStart(base, middle.point, 32, true, tapScale(middle.point)).node, null);
   const chosen = findRouteStart(base, { ...cut, lat: 46.0005 }, 30).candidates.find(c => c.edge.kind === 'lift');
   assert(chosen);
   const planned = graphWithRouteStart(base, { nodeId: 'pin', candidate: chosen });

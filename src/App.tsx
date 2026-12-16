@@ -91,7 +91,7 @@ import { PreviewPrompt, type PreviewReason } from './components/PreviewPrompt';
 import { distance3dM, haversineM, projectOnPolyline } from './utils/geo';
 import { findLongestRuns, routeForEdges, routeForNavigation, type PlanResult, type LongestRun } from './routing/plan';
 import { graphWithPisteStops, planItinerary } from './routing/itinerary';
-import { findRouteStart, graphWithRouteStart, type EdgeStart, type StartCandidate } from './routing/routeStart';
+import { findRouteStart, graphWithRouteStart, type EdgeStart, type StartCandidate, type TapDistancePx } from './routing/routeStart';
 import { planResumedNavigation, resumeFixIssue } from './routing/resumeNavigation';
 import { closedRemainingEdges, heldClosureEdges } from './routing/routeAvailability';
 import { mergeCurrentClosures } from './routing/closurePolicy';
@@ -1439,11 +1439,12 @@ export default function App() {
     setFromCustom(label);
   }, [activeEdgeStart, invalidateItinerary]);
 
-  const pickPointAt = useCallback((target: PointTarget, point: LonLat, radiusM: number, locationLabel?: string) => {
+  const pickPointAt = useCallback((target: PointTarget, point: LonLat, radiusM: number,
+    options?: { locationLabel?: string; tapDistancePx?: TapDistancePx }) => {
     if (!effectiveGraph) return;
-    const { node, candidates } = findRouteStart(effectiveGraph, { ...point, ele: null }, radiusM, target === 'from');
+    const { node, candidates } = findRouteStart(effectiveGraph, { ...point, ele: null }, radiusM, target === 'from', options?.tapDistancePx);
     if (node) {
-      const label = locationLabel ?? node.name ?? t('app.startPoint.pinned');
+      const label = options?.locationLabel ?? node.name ?? t('app.startPoint.pinned');
       if (target === 'from') chooseStartNode(node.id, label);
       else chooseDestination(target, node.id, label);
     } else if (candidates.length === 1 && candidates[0].edge.kind === 'piste') chooseEdgePoint(candidates[0], target);
@@ -1455,7 +1456,7 @@ export default function App() {
   }, [effectiveGraph, chooseEdgePoint, chooseStartNode, chooseDestination, notify, t]);
 
   const handleMapClick = useCallback(
-    (p: LonLat) => {
+    (p: LonLat, tapDistancePx: TapDistancePx) => {
       if (linkPinMode) {
         const label = `📍 map point`;
         if (linkPinMode === 'from') setLinkFrom({ kind: 'point', lon: p.lon, lat: p.lat, label });
@@ -1467,7 +1468,7 @@ export default function App() {
       }
       if (!pinMode || !effectiveGraph) return;
       startRequest.current++;
-      pickPointAt(pinMode, p, 32);
+      pickPointAt(pinMode, p, 32, { tapDistancePx });
       setPinMode(null);
       if (isMobile) setPanelOpen(true);
     },
@@ -1508,7 +1509,7 @@ export default function App() {
           notify(t('app.startPoint.inaccurate'), 'warning');
           return;
         }
-        pickPointAt(which, { lat, lon }, Math.max(20, accuracy), t('app.point.myLocation'));
+        pickPointAt(which, { lat, lon }, Math.max(20, accuracy), { locationLabel: t('app.point.myLocation') });
       },
       () => notify(t('app.notice.geoFailedPick'), 'warning'),
       { timeout: 5000, enableHighAccuracy: true },

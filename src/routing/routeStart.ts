@@ -12,29 +12,64 @@ export interface EdgeStart {
   candidate: StartCandidate;
 }
 
-export function findRouteStart(graph: ResortGraph, point: GeoPoint, radiusM: number, allowLift = true) {
-  const node = nearestNode(graph, point.lon, point.lat);
-  const nodeDist = node ? haversineM(point, node.point) : Infinity;
+export type TapDistancePx = (point: Pick<GeoPoint, 'lon' | 'lat'>) => number;
+
+const NODE_TAP_RADIUS_PX = 14;
+const NODE_TAP_MAX_M = 20;
+const PISTE_TAP_MARGIN_PX = 4;
+
+export function findRouteStart(graph: ResortGraph, point: GeoPoint, radiusM: number, allowLift = true, tapDistancePx?: TapDistancePx) {
   const nearby: Array<StartCandidate & { distance: number }> = [];
+  const internalLiftNode = (node: GraphNode) => node.kind !== 'lift_station' && graph.edges.some(edge =>
+    edge.kind === 'lift' && (edge.from === node.id || edge.to === node.id));
   for (const edge of graph.edges) {
     if (!supportsStart(edge) || (!allowLift && edge.kind === 'lift')) continue;
     const projection = projectOnPolyline(point, edge.geometry);
     if (projection.dist > radiusM) continue;
-    if (haversineM(projection.point, edge.geometry[edge.geometry.length - 1]) < 3) continue;
-    const atBeginning = haversineM(projection.point, edge.geometry[0]) < 3;
+    // At high zoom a deliberate piste pin can be closer than the GPS endpoint tolerance.
+    const endpointM = tapDistancePx && edge.kind === 'piste' ? 0.11 : 3;
+    if (haversineM(projection.point, edge.geometry[edge.geometry.length - 1]) < endpointM) continue;
+    const atBeginning = haversineM(projection.point, edge.geometry[0]) < endpointM;
     if (atBeginning && (edge.kind !== 'lift' || graph.nodes.find(n => n.id === edge.from)?.kind === 'lift_station')) continue;
     if (edge.kind === 'lift' && !remainingLiftEdges(graph, edge)) continue;
     nearby.push({ edge, point: projection.point, distance: projection.dist });
   }
   nearby.sort((a, b) => a.distance - b.distance || a.edge.id.localeCompare(b.edge.id));
   const best = nearby[0];
-  const internalLiftNode = node && node.kind !== 'lift_station' && graph.edges.some(edge =>
-    edge.kind === 'lift' && (edge.from === node.id || edge.to === node.id));
-  if (!best || (!internalLiftNode && nodeDist <= 8 && nodeDist <= best.distance + 4)) {
-    return { node: !internalLiftNode && nodeDist <= radiusM ? node : null, candidates: [] };
+  if (tapDistancePx) {
+    let node: GraphNode | null = null;
+    let nodePx = Infinity;
+    for (const candidate of graph.nodes) {
+      if (haversineM(point, candidate.point) > Math.min(NODE_TAP_MAX_M, radiusM)) continue;
+      const px = tapDistancePx(candidate.point);
+      if (px <= NODE_TAP_RADIUS_PX && px < nodePx && !internalLiftNode(candidate)) {
+        node = candidate;
+        nodePx = px;
+      }
+    }
+    if (node) {
+      let linkedPx = nodePx;
+      let otherPx = Infinity;
+      for (const hit of nearby) {
+        if (hit.edge.kind !== 'piste') continue;
+        const px = tapDistancePx(hit.point);
+        if (hit.edge.from === node.id || hit.edge.to === node.id) linkedPx = Math.min(linkedPx, px);
+        else otherPx = Math.min(otherPx, px);
+      }
+      if (!(otherPx <= PISTE_TAP_MARGIN_PX && otherPx + PISTE_TAP_MARGIN_PX < linkedPx)) {
+        return { node, candidates: [] };
+      }
+    }
+  } else {
+    const node = nearestNode(graph, point.lon, point.lat);
+    const nodeDist = node ? haversineM(point, node.point) : Infinity;
+    const internal = node !== null && internalLiftNode(node);
+    if (!best || (!internal && nodeDist <= 8 && nodeDist <= best.distance + 4)) {
+      return { node: !internal && nodeDist <= radiusM ? node : null, candidates: [] };
+    }
   }
   // Nearby candidates are choices, not connections between their lines.
-  return { node: null, candidates: nearby.filter(hit => hit.distance <= best.distance + 8) };
+  return { node: null, candidates: best ? nearby.filter(hit => hit.distance <= best.distance + 8) : [] };
 }
 
 function supportsStart(edge: GraphEdge) {

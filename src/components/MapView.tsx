@@ -499,7 +499,7 @@ interface MapViewProps {
    * same route twice (e.g. hitting Find route again) still re-fits after the user has panned away.
    */
   fitRequest: { coords: [number, number][]; seq: number } | null;
-  onMapClick?: (p: LonLat) => void;
+  onMapClick?: (p: LonLat, distancePx: (point: LonLat) => number) => void;
   userPosition: LivePosition | null;
   following: boolean;
   nav: NavRender | null;
@@ -1044,7 +1044,8 @@ export function MapView({
     // at some arbitrary spot in Europe.
     map.on('click', (e) => {
       if (globalViewRef.current) return;
-      clickCb.current?.({ lon: e.lngLat.lng, lat: e.lngLat.lat });
+      clickCb.current?.({ lon: e.lngLat.lng, lat: e.lngLat.lat },
+        point => map.project([point.lon, point.lat]).dist(e.point));
     });
     // Zoom drives BOTH mode transitions. Entering global view is one-way here: only an explicit
     // resort selection leaves it again, which is the whole point of making it a mode.
