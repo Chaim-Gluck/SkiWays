@@ -19,6 +19,10 @@ and existing browser-storage keys are preserved for compatibility.
   default is **Madonna di Campiglio**.
 - Choose **A** and **B** from named points (lift tops/bottoms, named piste ends), your
   current location, or by pinning on the map.
+- Use **Add a stop** between the endpoints, or add a point before the start or after the
+  finish. Move points with the arrows; the first and last points become the start and
+  finish. Stops and the destination can be pinned partway down a mapped piste. When terrain
+  permits, compare up to three complete itineraries that all visit the stops in order.
 - Compare **Balanced**, **Fastest**, **Fewest lifts**, **My preferred runs**, and
   **Longest run** routing. Balanced compares different goals; individual modes offer up to
   three distinct options when the terrain allows, with time, distance, descent and lift stats.

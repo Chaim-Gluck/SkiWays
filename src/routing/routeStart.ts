@@ -12,12 +12,12 @@ export interface EdgeStart {
   candidate: StartCandidate;
 }
 
-export function findRouteStart(graph: ResortGraph, point: GeoPoint, radiusM: number) {
+export function findRouteStart(graph: ResortGraph, point: GeoPoint, radiusM: number, allowLift = true) {
   const node = nearestNode(graph, point.lon, point.lat);
   const nodeDist = node ? haversineM(point, node.point) : Infinity;
   const nearby: Array<StartCandidate & { distance: number }> = [];
   for (const edge of graph.edges) {
-    if (!supportsStart(edge)) continue;
+    if (!supportsStart(edge) || (!allowLift && edge.kind === 'lift')) continue;
     const projection = projectOnPolyline(point, edge.geometry);
     if (projection.dist > radiusM) continue;
     if (haversineM(projection.point, edge.geometry[edge.geometry.length - 1]) < 3) continue;

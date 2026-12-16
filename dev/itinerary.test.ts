@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { DEFAULT_PREFERENCES } from '../src/config/defaults';
+import { graphWithPisteStops, planItinerary } from '../src/routing/itinerary';
+import { buildRoutePath, snapToRoute } from '../src/routing/navigation';
+import { routeForNavigation } from '../src/routing/plan';
+import { findRouteStart } from '../src/routing/routeStart';
+import type { GraphEdge, GraphNode, ResortGraph, RouteRequest } from '../src/types/domain';
+
+const top: GraphNode = { id: 'top', kind: 'lift_station', point: { lon: 10, lat: 46.006, ele: 1500 } };
+const bottom: GraphNode = { id: 'bottom', kind: 'lift_station', point: { lon: 10, lat: 46, ele: 1200 } };
+const bend = { lon: 10.001, lat: 46.003, ele: 1350 };
+const piste: GraphEdge = {
+  id: 'piste', from: top.id, to: bottom.id, kind: 'piste',
+  geometry: [top.point, bend, bottom.point], lengthM: 730, dropM: -300, color: 'blue',
+};
+const lift: GraphEdge = {
+  id: 'lift', from: bottom.id, to: top.id, kind: 'lift',
+  geometry: [bottom.point, top.point], lengthM: 690, dropM: 300, liftType: 'gondola', rideSeconds: 240,
+};
+const graph: ResortGraph = {
+  resortId: 'fixture', generatedAt: '', nodes: [top, bottom], edges: [piste, lift], points: [], warnings: [],
+};
+const now = new Date(2026, 11, 16, 11);
+const request: RouteRequest = {
+  resortId: 'fixture', fromNodeId: top.id, toNodeId: bottom.id, timing: { mode: 'now' },
+  prefs: { ...DEFAULT_PREFERENCES, routeType: 'fastest' },
+};
+
+test('ordered pins on one piste split the mapped direction and preserve parent closures', () => {
+  const stop = { lon: 10.0005, lat: 46.0045, ele: null };
+  const finish = { lon: 10.0005, lat: 46.0015, ele: null };
+  const pinned = graphWithPisteStops(graph, [
+    { nodeId: 'finish', candidate: { edge: piste, point: finish } },
+    { nodeId: 'stop', candidate: { edge: piste, point: stop } },
+  ]);
+  assert(pinned);
+  const segments = pinned.edges.filter(edge => edge.routeStartParentId === piste.id);
+  assert.deepEqual(segments.map(edge => [edge.from, edge.to]), [['top', 'stop'], ['stop', 'finish'], ['finish', 'bottom']]);
+  assert(segments[1].geometry.includes(bend));
+  assert(Math.abs(segments.reduce((n, edge) => n + edge.lengthM, 0) - piste.lengthM) < 0.001);
+  const route = planItinerary(pinned, { ...request, toNodeId: 'finish' }, ['stop'], now).routes[0];
+  assert(route);
+  assert.deepEqual(route.waypoints, [{ nodeId: 'stop', afterLeg: 0 }]);
+  assert.equal(route.legs.at(-1)?.toNodeId, 'finish');
+  assert.equal(planItinerary(pinned, { ...request, toNodeId: 'finish', closedKeys: ['edge:piste'] }, ['stop'], now).routes.length, 0);
+  assert.deepEqual(routeForNavigation(pinned, request.prefs, route, [], now)?.waypoints, route.waypoints);
+  assert.equal(findRouteStart(graph, { ...bottom.point, lat: 46.0015 }, 15, false).candidates.length, 0);
+});
+
+test('an itinerary can return to its start and GPS snapping can stay within the current section', () => {
+  const route = planItinerary(graph, { ...request, toNodeId: top.id }, [bottom.id], now).routes[0];
+  assert(route);
+  assert.deepEqual(route.legs.map(leg => leg.edgeId), ['piste', 'lift']);
+  const path = buildRoutePath(route, id => graph.edges.find(edge => edge.id === id)?.geometry.map(({ lon, lat }) => [lon, lat]));
+  assert.equal(snapToRoute(path, top.point.lon, top.point.lat, 0, 0)?.leg, 0);
+  assert.equal(snapToRoute(path, top.point.lon, top.point.lat, 1)?.leg, 1);
+});
+
+test('the Fortini loop keeps distinct returns via pistes 50 and 54', () => {
+  const madonna: ResortGraph = JSON.parse(readFileSync(
+    new URL('../public/resorts/madonna-di-campiglio/graph.json', import.meta.url), 'utf8',
+  ));
+  const fortini = 'n8669583370';
+  const waypoint = 'n603386130';
+  const options: RouteRequest = {
+    resortId: madonna.resortId, fromNodeId: fortini, toNodeId: fortini, timing: { mode: 'now' },
+    prefs: DEFAULT_PREFERENCES,
+  };
+  const { routes } = planItinerary(madonna, options, [waypoint], now);
+  const returns = routes.map(route => {
+    const stop = route.waypoints?.[0];
+    assert(stop && stop.nodeId === waypoint);
+    assert.equal(route.legs[stop.afterLeg].toNodeId, waypoint);
+    return route.legs.slice(stop.afterLeg + 1);
+  });
+  assert(returns.some(legs => legs.some(leg => leg.edgeId === 'e76')));
+  const piste50 = new Set(madonna.edges.filter(edge => edge.pisteRef === '50').map(edge => edge.id));
+  assert(returns.some(legs => !legs.some(leg => leg.edgeId === 'e76') && legs.some(leg => piste50.has(leg.edgeId))));
+  const closed = planItinerary(madonna, { ...options, closedKeys: ['edge:e76'] }, [waypoint], now).routes;
+  assert(closed.length > 0 && closed.every(route => !route.legs.some(leg => leg.edgeId === 'e76')));
+});
+
+test('a later segment cannot board a lift that closes en route to a waypoint', () => {
+  const timedLift = { ...lift, openingHours: '08:30-11:01' };
+  const start = new Date(2026, 11, 16, 11, 0, 30);
+  const timedGraph = { ...graph, edges: [piste, timedLift] };
+  const result = planItinerary(timedGraph, { ...request, toNodeId: top.id }, [bottom.id], start);
+  assert.equal(result.routes.length, 0);
+  assert.deepEqual(result.error, { key: 'app.waypoints.noSegment', params: { count: 2 } });
+  const target = new Date(2026, 11, 16, 10, 50).toISOString();
+  const back = planItinerary(timedGraph, { ...request, toNodeId: top.id, timing: { mode: 'arrive_by', time: target } },
+    [bottom.id], start).routes[0];
+  assert(back);
+  assert.equal(back.stats.timingMode, 'arrive_by');
+  assert(Math.abs(Date.parse(back.stats.arriveTime!) - Date.parse(target)) <= 2);
+});

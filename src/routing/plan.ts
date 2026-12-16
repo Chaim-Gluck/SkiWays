@@ -19,6 +19,20 @@ export interface PlanResult {
   nearestSkiDestination?: { name: string; nodeId: string };
 }
 
+/** Ordered terrain a skier can distinguish, excluding connector-only variations. */
+export function routeTerrainKey(route: Route, edges: ReadonlyMap<string, GraphEdge>): string {
+  const parts: string[] = [];
+  for (const leg of route.legs) {
+    if (leg.kind === 'connector') continue;
+    const edge = edges.get(leg.edgeId);
+    const name = leg.kind === 'lift' ? edge?.liftName
+      : edge?.pisteRef || edge?.pisteName ? `${edge?.pisteRef ?? ''}~${edge?.pisteName ?? ''}` : undefined;
+    const token = `${leg.kind}:${name ?? edge?.routeStartParentId ?? leg.edgeId}`;
+    if (parts[parts.length - 1] !== token) parts.push(token);
+  }
+  return parts.join('>');
+}
+
 /** The resort's single longest lift-free descent, anywhere in the resort. */
 export interface LongestRun {
   distanceM: number;
@@ -54,7 +68,7 @@ export function routeForNavigation(
   const checked = checkRouteAvailability(graph, prefs, route, closedKeys, start);
   if (!checked.allowed) return null;
   const rebuilt = buildRoute(new GraphIndex(graph), checked.edges, prefs, start, route.objective, route.id);
-  return { ...rebuilt, labels: route.labels };
+  return { ...rebuilt, labels: route.labels, waypoints: route.waypoints };
 }
 
 /** Find up to `k` diverse longest lift-free runs across the resort, within the user's level. */
@@ -224,7 +238,7 @@ function reconcileLabels(routes: Route[]): void {
  * best route per objective (deduped, each labeled); an individual type shows up to 3 distinct
  * routes optimised for that one objective. Every option honors both A and B.
  */
-export function planRoutes(graph: ResortGraph, request: RouteRequest): PlanResult {
+export function planRoutes(graph: ResortGraph, request: RouteRequest, now = new Date()): PlanResult {
   const index = new GraphIndex(graph);
   const { fromNodeId, toNodeId, prefs, timing } = request;
   const closedEdgeIds = resolveClosedEdgeIds(graph, request.closedKeys ?? []);
@@ -232,7 +246,6 @@ export function planRoutes(graph: ResortGraph, request: RouteRequest): PlanResul
   if (!index.node(fromNodeId)) return { routes: [], error: { key: 'plan.error.noStart' } };
   if (!index.node(toNodeId)) return { routes: [], error: { key: 'plan.error.noDest' } };
 
-  const now = new Date();
   const target = timing.mode === 'arrive_by' && timing.time ? new Date(timing.time) : null;
   const provisionalStart = target ?? now;
 
@@ -329,23 +342,7 @@ export function planRoutes(graph: ResortGraph, request: RouteRequest): PlanResul
    * collapse to one option. Consecutive legs of the same named run collapse too, since a run
    * split into several graph edges is still one run.
    */
-  const terrainKey = (r: Route): string => {
-    const parts: string[] = [];
-    for (const leg of r.legs) {
-      if (leg.kind === 'connector') continue;
-      const e = index.edgeById.get(leg.edgeId);
-      const name =
-        leg.kind === 'lift'
-          ? e?.liftName
-          : e?.pisteRef || e?.pisteName
-            ? `${e?.pisteRef ?? ''}~${e?.pisteName ?? ''}`
-            : undefined;
-      // Unnamed terrain has no shareable identity, so fall back to the edge — distinct by design.
-      const token = `${leg.kind}:${name ?? leg.edgeId}`;
-      if (parts[parts.length - 1] !== token) parts.push(token);
-    }
-    return parts.join('>');
-  };
+  const terrainKey = (r: Route) => routeTerrainKey(r, index.edgeById);
   /** Keep only routes a skier would call different: first one wins per terrain signature. */
   const distinctTerrain = (routes: Route[]): Route[] => {
     const seen = new Set<string>();

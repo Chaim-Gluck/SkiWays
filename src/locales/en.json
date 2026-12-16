@@ -666,6 +666,21 @@
       "following": "Following you - tap to stop",
       "recenter": "Recenter on me"
     },
+    "waypoints": {
+      "add": "Add a stop",
+      "prepend": "Add a point before start",
+      "extend": "Add a point after finish",
+      "stop": "Stop {{number}}",
+      "moveEarlier": "Move {{label}} earlier",
+      "moveLater": "Move {{label}} later",
+      "liftStartStaysFirst": "An in-progress lift ride must stay at the start.",
+      "remove": "Remove stop {{number}}",
+      "choose": "Choose a point on the piste",
+      "next": "Next stop: {{name}}",
+      "invalid": "Use different points for consecutive stops and a valid arrival time.",
+      "noSegment": "No route for section {{number}}. Check the points, closures and routing preferences.",
+      "pickEvery": "Choose a point for every stop."
+    },
     "startPoint": {
       "choose": "Choose your starting point",
       "confirmLift": "Choose a lift direction only if you're already riding that lift.",

@@ -62,13 +62,15 @@ export interface Snap {
 }
 
 /** Project a live [lon,lat] onto the nearest point of the route polyline. */
-export function snapToRoute(path: RoutePath, lon: number, lat: number): Snap | null {
+export function snapToRoute(path: RoutePath, lon: number, lat: number, firstLeg = 0, lastLeg = Infinity): Snap | null {
   if (path.pts.length < 2) return null;
   let best: Snap | null = null;
   let bestD = Infinity;
   for (let i = 1; i < path.pts.length; i++) {
     const A = path.pts[i - 1];
     const B = path.pts[i];
+    if (B.leg < firstLeg) continue;
+    if (B.leg > lastLeg) break;
     const latRef = (((A.lat + B.lat) / 2) * Math.PI) / 180;
     const bx = (B.lon - A.lon) * 111320 * Math.cos(latRef);
     const by = (B.lat - A.lat) * 110540;

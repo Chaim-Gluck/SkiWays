@@ -458,6 +458,7 @@ interface MapViewProps {
   selectedRange: [number, number] | null;
   from: LonLat | null;
   to: LonLat | null;
+  waypoints?: (LonLat & { number: number })[];
   linkFrom: LonLat | null;
   linkTo: LonLat | null;
   focusGeometry: [number, number][] | null;
@@ -509,7 +510,7 @@ interface MapViewProps {
 }
 
 export function MapView({
-  center, zoom, geo, routeFC, selectedRange, from, to, linkFrom, linkTo, focusGeometry, closedGeometry, fitRequest, onMapClick,
+  center, zoom, geo, routeFC, selectedRange, from, to, waypoints, linkFrom, linkTo, focusGeometry, closedGeometry, fitRequest, onMapClick,
   userPosition, following, nav, navLabel, navHeadingUp, resorts, selectedResortId, onSelectResort, positionSimulated = false,
   globalView = false, onEnterGlobalView, resortFrameSeq = 0, allowOffPiste = false,
 }: MapViewProps) {
@@ -1180,6 +1181,19 @@ export function MapView({
       toMarker.current = null;
     }
   }, [from, to, markersVisible]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !markersVisible || !waypoints?.length) return;
+    const markers = waypoints.map(({ lon, lat, number }) => {
+      const element = document.createElement('span');
+      element.className = 'waypoint-marker';
+      element.textContent = String(number);
+      element.setAttribute('aria-label', t('app.waypoints.stop', { number }));
+      return new maplibregl.Marker({ element, ...MARKER_ALWAYS_VISIBLE }).setLngLat([lon, lat]).addTo(map);
+    });
+    return () => { for (const marker of markers) marker.remove(); };
+  }, [waypoints, markersVisible, t]);
 
   // Custom-link endpoint markers: the same pins as the route's A and B, drawn smaller.
   useEffect(() => {

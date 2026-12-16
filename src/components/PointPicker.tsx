@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { bidiName } from '../utils/format';
 import type { MeaningfulPoint } from '../types/domain';
@@ -13,7 +14,7 @@ import { pinSvg } from './pinGlyphs';
 interface Props {
   label: string;
   /** Which end this picker is, so its label carries the matching map marker. */
-  end: 'start' | 'finish';
+  end: 'start' | 'finish' | number;
   points: MeaningfulPoint[];
   valueNodeId: string | null;
   customLabel?: string | null;
@@ -21,6 +22,8 @@ interface Props {
   onUseLocation: () => void;
   onPinMode: () => void;
   pinActive: boolean;
+  actions?: ReactNode;
+  disabled?: boolean;
 }
 
 export function PointPicker({
@@ -33,6 +36,8 @@ export function PointPicker({
   onUseLocation,
   onPinMode,
   pinActive,
+  actions,
+  disabled,
 }: Props) {
   const { t } = useTranslation();
   const selected = points.find((p) => p.nodeId === valueNodeId) ?? null;
@@ -50,17 +55,19 @@ export function PointPicker({
           user is about to look for on the map, the same reason the Plan tab strip carries the FAB
           glyphs. The old green/red accent collided with the slope palette and said nothing. */}
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 0.5 }}>
-        <Box
+        {typeof end === 'number' ? <Box aria-hidden className="waypoint-marker">{end}</Box> : <Box
           aria-hidden
           sx={{ lineHeight: 0, flex: '0 0 auto' }}
           dangerouslySetInnerHTML={{ __html: pinSvg(end, 0.62, false) }}
-        />
+        />}
         <Typography variant="body2" sx={{ fontWeight: 700 }}>
           {label}
         </Typography>
+        {actions}
       </Box>
       <Autocomplete
         size="small"
+        disabled={disabled}
         options={options}
         value={value}
         getOptionLabel={(o) => bidiName(o.name)}
@@ -71,7 +78,7 @@ export function PointPicker({
         renderInput={(params) => <TextField {...params} placeholder={t('picker.placeholder')} />}
       />
       <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
-        <Button size="small" variant="outlined" fullWidth startIcon={<MyLocationIcon />} onClick={onUseLocation}>
+        <Button size="small" variant="outlined" fullWidth startIcon={<MyLocationIcon />} onClick={onUseLocation} disabled={disabled}>
           {t('picker.myLocation')}
         </Button>
         <Button
@@ -80,6 +87,7 @@ export function PointPicker({
           variant={pinActive ? 'contained' : 'outlined'}
           startIcon={<PlaceIcon />}
           onClick={onPinMode}
+          disabled={disabled}
         >
           {pinActive ? t('picker.clickMap') : t('picker.pinOnMap')}
         </Button>
@@ -87,4 +95,3 @@ export function PointPicker({
     </Box>
   );
 }
-

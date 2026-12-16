@@ -86,7 +86,8 @@ import { mapCenteredSx } from './utils/mapCentered';
 import { nearestNode, nearestResort } from './utils/nearest';
 import { PreviewPrompt, type PreviewReason } from './components/PreviewPrompt';
 import { distance3dM, haversineM, projectOnPolyline } from './utils/geo';
-import { planRoutes, findLongestRuns, routeForEdges, routeForNavigation, type PlanResult, type LongestRun } from './routing/plan';
+import { findLongestRuns, routeForEdges, routeForNavigation, type PlanResult, type LongestRun } from './routing/plan';
+import { graphWithPisteStops, planItinerary } from './routing/itinerary';
 import { findRouteStart, graphWithRouteStart, type EdgeStart, type StartCandidate } from './routing/routeStart';
 import { closedRemainingEdges, heldClosureEdges } from './routing/routeAvailability';
 import { mergeCurrentClosures } from './routing/closurePolicy';
@@ -141,6 +142,14 @@ const liveStatusResorts = MADONNA_STATUS_AVAILABLE ? RESORTS.filter(resort => re
 const otherStatusResorts = MADONNA_STATUS_AVAILABLE ? RESORTS.filter(resort => resort.id !== MADONNA_STATUS_RESORT) : [];
 
 /** A custom-link endpoint: an existing graph node, or an arbitrary map point. */
+type PointTarget = 'from' | 'to' | `via-${number}`;
+interface ViaStop {
+  id: `via-${number}`;
+  nodeId: string | null;
+  label?: string;
+  anchor?: EdgeStart;
+}
+
 type LinkEnd =
   | { kind: 'node'; nodeId: string; label: string }
   | { kind: 'point'; lon: number; lat: number; label: string };
@@ -258,9 +267,12 @@ export default function App() {
   const [toNodeId, setToNodeId] = useState<string | null>(null);
   const [fromCustom, setFromCustom] = useState<string | null>(null);
   const [toCustom, setToCustom] = useState<string | null>(null);
-  const [pinMode, setPinMode] = useState<'from' | 'to' | null>(null);
+  const [finishAnchor, setFinishAnchor] = useState<EdgeStart | null>(null);
+  const [viaStops, setViaStops] = useState<ViaStop[]>([]);
+  const [pinMode, setPinMode] = useState<PointTarget | null>(null);
   const [edgeStart, setEdgeStart] = useState<EdgeStart | null>(null);
   const [startChoices, setStartChoices] = useState<StartCandidate[]>([]);
+  const [choiceTarget, setChoiceTarget] = useState<PointTarget>('from');
   const startSequence = useRef(0);
   const startRequest = useRef(0);
   const [previewDismissed, setPreviewDismissed] = useState(false);
@@ -330,6 +342,7 @@ export default function App() {
   const [navRoute, setNavRoute] = useState<Route | null>(null);
   const [navClosureHold, setNavClosureHold] = useState<{ route: Route; edgeIds: string[] } | null>(null);
   const navProgress = useRef<{ route: Route; leg: number } | null>(null);
+  const waypointProgress = useRef<{ route: Route; passed: number } | null>(null);
   const MIN_SAMPLES = 15;
   const toggleSection = (id: string) => setOpenSection((cur) => (cur === id ? '' : id));
 
@@ -391,6 +404,9 @@ export default function App() {
     setStartChoices([]);
     startRequest.current++;
     setToNodeId(null);
+    setFinishAnchor(null);
+    setViaStops([]);
+    setPinMode(null);
     setCustomEdges(loadCustomEdges(resortId));
     setCustomNodes(loadCustomNodes(resortId));
     setLinkFrom(null);
@@ -426,9 +442,15 @@ export default function App() {
   graphForStart.current = effectiveGraph;
   const activeEdgeStart = edgeStart?.nodeId === fromNodeId ? edgeStart : null;
   const startingOnLift = activeEdgeStart?.candidate.edge.kind === 'lift';
-  const plannerGraph = useMemo(() => effectiveGraph && activeEdgeStart
-    ? graphWithRouteStart(effectiveGraph, activeEdgeStart)
-    : effectiveGraph, [effectiveGraph, activeEdgeStart]);
+  const plannerGraph = useMemo(() => {
+    if (!effectiveGraph) return null;
+    const anchors = viaStops.flatMap(stop => stop.anchor ? [stop.anchor] : []);
+    if (finishAnchor?.nodeId === toNodeId) anchors.push(finishAnchor);
+    if (!anchors.length) return activeEdgeStart ? graphWithRouteStart(effectiveGraph, activeEdgeStart) : effectiveGraph;
+    if (activeEdgeStart?.candidate.edge.kind === 'piste') anchors.push(activeEdgeStart);
+    const graph = graphWithPisteStops(effectiveGraph, anchors);
+    return graph && activeEdgeStart?.candidate.edge.kind === 'lift' ? graphWithRouteStart(graph, activeEdgeStart) : graph;
+  }, [effectiveGraph, activeEdgeStart, viaStops, finishAnchor, toNodeId]);
   const cerviniaTrial = useCerviniaRoutingTrial(resortId, effectiveGraph);
   const madonnaTrial = useMadonnaRoutingTrial(resortId, effectiveGraph, wantsLiveStatus);
   const statusTrial = wantsLiveStatus ? madonnaTrial : cerviniaTrial;
@@ -715,10 +737,22 @@ export default function App() {
     // while the Preview offer decides what happens next. A simulated position is at the resort by
     // construction, so Preview is unaffected.
     if (!simPos && isFarFromResort(userPos)) return null;
+    const waypoints = navRoute.waypoints ?? [];
+    let passed = waypointProgress.current?.route === navRoute ? waypointProgress.current.passed : 0;
     const snap = previewMode
       ? (simPos?.path === navPath ? simPos.snap : null)
-      : snapToRoute(navPath, userPos.lon, userPos.lat);
+      : snapToRoute(navPath, userPos.lon, userPos.lat,
+        passed ? waypoints[passed - 1].afterLeg + 1 : 0, waypoints[passed]?.afterLeg);
     if (!snap) return null;
+    if (previewMode) {
+      passed = waypoints.filter(point => snap.s >= navPath.legEndS[point.afterLeg]).length;
+    } else {
+      const next = waypoints[passed];
+      const point = next && nodeMap.get(next.nodeId)?.point;
+      if (next && point && userPos.accuracy > 0 && userPos.accuracy <= 25
+        && Date.now() - userPos.ts <= 10_000 && snap.leg === next.afterLeg
+        && haversineM({ ...userPos, ele: null }, point) <= Math.max(12, userPos.accuracy)) passed++;
+    }
     const { traveled, remaining } = sliceAt(navPath, snap.s);
     const render: NavRender = { lon: snap.lon, lat: snap.lat, bearing: snap.bearing, traveled, remaining };
     const curLeg = navRoute.legs[snap.leg];
@@ -735,8 +769,10 @@ export default function App() {
       legKind: curLeg?.kind,
       legColor: curLeg?.color,
       legIndex: snap.leg,
+      passed,
     };
-  }, [navRoute, navPath, userPos, simPos, previewMode, isFarFromResort]);
+  }, [navRoute, navPath, userPos, simPos, previewMode, isFarFromResort, nodeMap]);
+  if (navRoute && navData && !previewMode) waypointProgress.current = { route: navRoute, passed: navData.passed };
   if (navRoute && navData && !navData.offRoute) navProgress.current = { route: navRoute, leg: navData.legIndex };
   const firstRemainingLeg = navData && !navData.offRoute ? navData.legIndex
     : navProgress.current?.route === navRoute ? navProgress.current.leg : 0;
@@ -921,6 +957,7 @@ export default function App() {
     setNavRoute(null);
     setNavClosureHold(null);
     navProgress.current = null;
+    waypointProgress.current = null;
     setSimPos(null);
     setPreviewMode(false);
     setPreviewPrompt(null);
@@ -972,6 +1009,8 @@ export default function App() {
     setStartChoices([]);
     startRequest.current++;
     setToNodeId(null);
+    setFinishAnchor(null);
+    setViaStops([]);
     setFromCustom(null);
     setToCustom(null);
     setPinMode(null);
@@ -994,21 +1033,23 @@ export default function App() {
       return;
     }
     const destination = navRoute?.legs.at(-1)?.toNodeId ?? toNodeId;
-    if (!effectiveGraph || !userPos || !destination || (!simPos && isFarFromResort(userPos))) {
+    if (!effectiveGraph || !plannerGraph || !userPos || !destination || (!simPos && isFarFromResort(userPos))) {
       notify(t('statusTrial.rerouteNeedsFix'), 'warning');
       return;
     }
     const near = nearestNode(effectiveGraph, userPos.lon, userPos.lat);
     if (!near) { notify(t('statusTrial.rerouteNeedsFix'), 'warning'); return; }
     const context = planningContext('now');
-    const result = planRoutes(effectiveGraph, {
+    const passed = previewMode ? navData?.passed ?? 0
+      : waypointProgress.current?.route === navRoute ? waypointProgress.current.passed : 0;
+    const result = planItinerary(plannerGraph, {
       resortId,
       fromNodeId: near.id,
       toNodeId: destination,
       timing: { mode: 'now' },
       prefs,
       closedKeys: [...context.closedKeys, ...unsupportedOpenings(context.openEvidence.open).map(id => `edge:${id}`)],
-    });
+    }, navRoute?.waypoints?.slice(passed).map(stop => stop.nodeId) ?? []);
     if (result.error || !result.routes.length) {
       notify(context.hasOperatorClosures ? t('statusTrial.noRoute')
         : result.error ? tr(t, result.error) : t('app.notice.navNoRouteHere'), 'warning');
@@ -1083,8 +1124,32 @@ export default function App() {
     black: (prefs.speeds.skiSpeedByColor.black ?? progressSpeedMps('black', prefs.skillLevel)) * SNAKE_FACTOR.black,
   };
 
-  const chooseEdgeStart = useCallback((candidate: StartCandidate) => {
+  const invalidateItinerary = useCallback(() => {
+    setPlan(null);
+    setSelectedRange(null);
+    setFocusGeometry(null);
+  }, []);
+
+  const chooseDestination = useCallback((target: Exclude<PointTarget, 'from'>, nodeId: string, label?: string, anchor?: EdgeStart) => {
+    startRequest.current++;
+    setStartChoices([]);
+    if (target === 'to') {
+      setToNodeId(nodeId);
+      setToCustom(label ?? null);
+      setFinishAnchor(anchor ?? null);
+    } else {
+      setViaStops(stops => stops.map(stop => stop.id === target ? { id: target, nodeId, label, anchor } : stop));
+    }
+    invalidateItinerary();
+  }, [invalidateItinerary]);
+
+  const chooseEdgePoint = useCallback((candidate: StartCandidate, target: PointTarget) => {
     const nodeId = `route-start-${++startSequence.current}`;
+    if (target !== 'from') {
+      chooseDestination(target, nodeId, [candidate.edge.pisteRef, candidate.edge.pisteName].filter(Boolean).join(' · ')
+        || t('app.startPoint.pinned'), { candidate, nodeId });
+      return;
+    }
     setEdgeStart({ candidate, nodeId });
     setFromNodeId(nodeId);
     setFromCustom(null);
@@ -1093,29 +1158,33 @@ export default function App() {
     setSelectedRange(null);
     setFocusGeometry(null);
     if (candidate.edge.kind === 'lift') setTimingMode('now');
-  }, []);
+  }, [chooseDestination, t]);
 
   const chooseStartNode = useCallback((id: string | null, label: string | null) => {
     startRequest.current++;
     setStartChoices([]);
     if (activeEdgeStart) {
       setEdgeStart(null);
-      setPlan(null);
-      setSelectedRange(null);
-      setFocusGeometry(null);
     }
+    invalidateItinerary();
     setFromNodeId(id);
     setFromCustom(label);
-  }, [activeEdgeStart]);
+  }, [activeEdgeStart, invalidateItinerary]);
 
-  const pickStartAt = useCallback((point: LonLat, radiusM: number, locationLabel?: string) => {
+  const pickPointAt = useCallback((target: PointTarget, point: LonLat, radiusM: number, locationLabel?: string) => {
     if (!effectiveGraph) return;
-    const { node, candidates } = findRouteStart(effectiveGraph, { ...point, ele: null }, radiusM);
-    if (node) chooseStartNode(node.id, locationLabel ?? node.name ?? t('app.startPoint.pinned'));
-    else if (candidates.length === 1 && candidates[0].edge.kind === 'piste') chooseEdgeStart(candidates[0]);
-    else if (candidates.length) setStartChoices(candidates);
+    const { node, candidates } = findRouteStart(effectiveGraph, { ...point, ele: null }, radiusM, target === 'from');
+    if (node) {
+      const label = locationLabel ?? node.name ?? t('app.startPoint.pinned');
+      if (target === 'from') chooseStartNode(node.id, label);
+      else chooseDestination(target, node.id, label);
+    } else if (candidates.length === 1 && candidates[0].edge.kind === 'piste') chooseEdgePoint(candidates[0], target);
+    else if (candidates.length) {
+      setChoiceTarget(target);
+      setStartChoices(candidates);
+    }
     else notify(t('app.startPoint.noMatch'), 'warning');
-  }, [effectiveGraph, chooseEdgeStart, chooseStartNode, notify, t]);
+  }, [effectiveGraph, chooseEdgePoint, chooseStartNode, chooseDestination, notify, t]);
 
   const handleMapClick = useCallback(
     (p: LonLat) => {
@@ -1130,23 +1199,16 @@ export default function App() {
       }
       if (!pinMode || !effectiveGraph) return;
       startRequest.current++;
-      if (pinMode === 'from') {
-        pickStartAt(p, 32);
-      } else {
-        const n = nearestNode(effectiveGraph, p.lon, p.lat);
-        if (!n) return;
-        setToNodeId(n.id);
-        setToCustom(n.name ?? 'Pinned location');
-      }
+      pickPointAt(pinMode, p, 32);
       setPinMode(null);
       if (isMobile) setPanelOpen(true);
     },
-    [pinMode, linkPinMode, effectiveGraph, isMobile, pickStartAt],
+    [pinMode, linkPinMode, effectiveGraph, isMobile, pickPointAt],
   );
 
   // Enter map-pin mode; on mobile also minimise the sheet so the map is tappable.
-  const enterPinMode = (which: 'from' | 'to') => {
-    if (which === 'from') startRequest.current++;
+  const enterPinMode = (which: PointTarget) => {
+    startRequest.current++;
     setPinMode((cur) => {
       const next = cur === which ? null : which;
       if (next && isMobile) setPanelOpen(false);
@@ -1164,36 +1226,28 @@ export default function App() {
     });
   };
 
-  const pickLocationFor = (which: 'from' | 'to') => {
+  const pickLocationFor = (which: PointTarget) => {
     if (!effectiveGraph || !('geolocation' in navigator)) {
       notify(t('app.notice.geoUnavailable'), 'warning');
       return;
     }
-    const request = which === 'from' ? ++startRequest.current : 0;
+    const request = ++startRequest.current;
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        if (graphForStart.current !== effectiveGraph) return;
-        if (which === 'from') {
-          if (startRequest.current !== request) return;
-          const { latitude: lat, longitude: lon, accuracy } = pos.coords;
-          if (!(accuracy > 0 && accuracy <= 40)) {
-            notify(t('app.startPoint.inaccurate'), 'warning');
-            return;
-          }
-          pickStartAt({ lat, lon }, Math.max(20, accuracy), t('app.point.myLocation'));
+        if (graphForStart.current !== effectiveGraph || startRequest.current !== request) return;
+        const { latitude: lat, longitude: lon, accuracy } = pos.coords;
+        if (!(accuracy > 0 && accuracy <= 40)) {
+          notify(t('app.startPoint.inaccurate'), 'warning');
           return;
         }
-        const n = nearestNode(effectiveGraph, pos.coords.longitude, pos.coords.latitude);
-        if (!n) return;
-        setToNodeId(n.id);
-        setToCustom(t('app.point.myLocation'));
+        pickPointAt(which, { lat, lon }, Math.max(20, accuracy), t('app.point.myLocation'));
       },
       () => notify(t('app.notice.geoFailedPick'), 'warning'),
-      { timeout: 5000, enableHighAccuracy: which === 'from' },
+      { timeout: 5000, enableHighAccuracy: true },
     );
   };
 
-  const doPlan = (fromId: string | null = fromNodeId, toId: string | null = toNodeId) => {
+  const doPlan = (fromId: string | null = fromNodeId, toId: string | null = toNodeId, stops = viaStops) => {
     if (!fromId || !toId) {
       notify(t('app.notice.pickBoth'), 'warning');
       return;
@@ -1204,7 +1258,12 @@ export default function App() {
     }
     const mode = startingOnLift ? 'now' : timingMode;
     const context = planningContext(mode);
-    const result = planRoutes(plannerGraph, {
+    const via = stops.flatMap(stop => stop.nodeId ? [stop.nodeId] : []);
+    if (via.length !== stops.length) {
+      notify(t('app.waypoints.pickEvery'), 'warning');
+      return;
+    }
+    const result = planItinerary(plannerGraph, {
       resortId,
       fromNodeId: fromId,
       toNodeId: toId,
@@ -1214,7 +1273,7 @@ export default function App() {
           : { mode: 'now' },
       prefs,
       closedKeys: context.closedKeys,
-    });
+    }, via, new Date(context.at));
     result.routes = result.routes.map(route => stampRoute(route, context));
     planStatusSignature.current = context.signature;
     if (context.hasOperatorClosures && result.error?.key === 'plan.error.noneClosures') {
@@ -1628,6 +1687,49 @@ export default function App() {
   const fromLabel = activeEdgeStart ? startCandidateLabel(activeEdgeStart.candidate)
     : fromCustom ?? (fromNodeId ? nodeLabelFor(fromNodeId) : null);
   const toLabel = toCustom ?? (toNodeId ? nodeLabelFor(toNodeId) : null);
+  const viaMarkers = useMemo(() => viaStops.flatMap((stop, i) => {
+    const point = stop.nodeId ? nodeMap.get(stop.nodeId)?.point : undefined;
+    return point ? [{ lon: point.lon, lat: point.lat, number: i + 1 }] : [];
+  }), [viaStops, nodeMap]);
+  const nextWaypoint = navRoute?.waypoints?.[navData?.passed ?? 0];
+  type OrderedPoint = Omit<ViaStop, 'id'> & { id?: ViaStop['id'] };
+  const orderedPoints: OrderedPoint[] = [
+    { nodeId: fromNodeId, label: fromLabel ?? undefined, anchor: activeEdgeStart ?? undefined },
+    ...viaStops,
+    { nodeId: toNodeId, label: toCustom ?? undefined, anchor: finishAnchor?.nodeId === toNodeId ? finishAnchor : undefined },
+  ];
+  const applyPointOrder = (arranged: OrderedPoint[]) => {
+    const first = arranged[0], last = arranged.at(-1)!;
+    startRequest.current++;
+    setPinMode(null);
+    setStartChoices([]);
+    setFromNodeId(first.nodeId);
+    setFromCustom(first.label ?? null);
+    setEdgeStart(first.anchor ?? null);
+    setToNodeId(last.nodeId);
+    setToCustom(last.label ?? null);
+    setFinishAnchor(last.anchor ?? null);
+    setViaStops(arranged.slice(1, -1).map(point => ({ ...point, id: point.id ?? `via-${++startSequence.current}` })));
+    invalidateItinerary();
+  };
+  const canMovePoint = (index: number, offset: number) => (
+    !navRoute && !!orderedPoints[index]?.nodeId && !!orderedPoints[index + offset]?.nodeId
+    && !(startingOnLift && Math.min(index, index + offset) === 0)
+  );
+  const movePoint = (index: number, offset: number) => {
+    if (!canMovePoint(index, offset)) return;
+    const arranged = [...orderedPoints];
+    [arranged[index], arranged[index + offset]] = [arranged[index + offset], arranged[index]];
+    applyPointOrder(arranged);
+  };
+  const pointArrows = (index: number, label: string) => (
+    <>
+      <IconButton size="small" disabled={!canMovePoint(index, -1)} onClick={() => movePoint(index, -1)}
+        aria-label={t('app.waypoints.moveEarlier', { label })}><ExpandLessIcon /></IconButton>
+      <IconButton size="small" disabled={!canMovePoint(index, 1)} onClick={() => movePoint(index, 1)}
+        aria-label={t('app.waypoints.moveLater', { label })}><ExpandMoreIcon /></IconButton>
+    </>
+  );
   const planSummary =
     fromLabel || toLabel
       ? `${fromLabel ?? t('app.plan.from')} → ${toLabel ?? t('app.plan.to')}`
@@ -1832,6 +1934,12 @@ export default function App() {
           <Box role="tabpanel" id="plan-panel-plan" aria-labelledby="plan-tab-plan" hidden={planTab !== 'plan'}>
           {planTab === 'plan' && (
           <div className="panel">
+            {fromNodeId && (
+              <Button size="small" disabled={!!navRoute || startingOnLift}
+                onClick={() => applyPointOrder([{ nodeId: null }, ...orderedPoints])} sx={{ mb: 0.5 }}>
+                {t('app.waypoints.prepend')}
+              </Button>
+            )}
             <PointPicker
               label={t('app.plan.from')}
               end="start"
@@ -1842,18 +1950,67 @@ export default function App() {
               onUseLocation={() => pickLocationFor('from')}
               onPinMode={() => enterPinMode('from')}
               pinActive={pinMode === 'from'}
+              disabled={!!navRoute}
+              actions={<Box sx={{ marginInlineStart: 'auto', display: 'flex' }}>{pointArrows(0, t('app.plan.from'))}</Box>}
             />
+            {startingOnLift && <Typography variant="caption" color="text.secondary">
+              {t('app.waypoints.liftStartStaysFirst')}
+            </Typography>}
+            {viaStops.map((stop, i) => (
+              <PointPicker
+                key={stop.id}
+                label={t('app.waypoints.stop', { number: i + 1 })}
+                end={i + 1}
+                points={points}
+                valueNodeId={stop.nodeId}
+                customLabel={stop.label}
+                onPick={(id) => chooseDestination(stop.id, id)}
+                onUseLocation={() => pickLocationFor(stop.id)}
+                onPinMode={() => enterPinMode(stop.id)}
+                pinActive={pinMode === stop.id}
+                disabled={!!navRoute}
+                actions={
+                  <Box sx={{ marginInlineStart: 'auto', display: 'flex' }}>
+                    {pointArrows(i + 1, t('app.waypoints.stop', { number: i + 1 }))}
+                    <IconButton size="small" disabled={!!navRoute} aria-label={t('app.waypoints.remove', { number: i + 1 })}
+                      onClick={() => {
+                        startRequest.current++;
+                        setViaStops(stops => stops.filter(existing => existing.id !== stop.id));
+                        if (pinMode === stop.id) setPinMode(null);
+                        invalidateItinerary();
+                      }}><CloseIcon /></IconButton>
+                  </Box>
+                }
+              />
+            ))}
+            <Button size="small" disabled={!!navRoute} onClick={() => {
+              const id: ViaStop['id'] = `via-${++startSequence.current}`;
+              setViaStops(stops => [...stops, { id, nodeId: null }]);
+              invalidateItinerary();
+            }} sx={{ mb: 1.5 }}>
+              {t('app.waypoints.add')}
+            </Button>
             <PointPicker
               label={t('app.plan.to')}
               end="finish"
               points={points}
               valueNodeId={toNodeId}
               customLabel={toCustom}
-              onPick={(id) => { setToNodeId(id); setToCustom(null); }}
+              onPick={(id) => chooseDestination('to', id)}
               onUseLocation={() => pickLocationFor('to')}
               onPinMode={() => enterPinMode('to')}
               pinActive={pinMode === 'to'}
+              disabled={!!navRoute}
+              actions={<Box sx={{ marginInlineStart: 'auto', display: 'flex' }}>
+                {pointArrows(orderedPoints.length - 1, t('app.plan.to'))}
+              </Box>}
             />
+            {toNodeId && (
+              <Button size="small" disabled={!!navRoute}
+                onClick={() => applyPointOrder([...orderedPoints, { nodeId: null }])} sx={{ mb: 1.5 }}>
+                {t('app.waypoints.extend')}
+              </Button>
+            )}
 
             <Box sx={{ mb: 1.5 }}>
               {/* Collapsed by default, because "now" is the answer almost every time and the
@@ -1894,19 +2051,20 @@ export default function App() {
                 size="large"
                 fullWidth
                 onClick={() => doPlan()}
-                disabled={!graph}
+                disabled={!graph || !!navRoute}
                 sx={{ flex: 1 }}
               >
                 {t('app.plan.find')}
               </Button>
               {/* Only shown when there is actually something to clear: a permanently disabled
                   button is clutter on the first screen a user ever sees. */}
-              {(fromNodeId || toNodeId || pinMode || plan) && (
+              {(fromNodeId || toNodeId || viaStops.length > 0 || pinMode || plan) && (
                 <Button
                   variant="outlined"
                   size="large"
                   color="inherit"
                   onClick={clearPlan}
+                  disabled={!!navRoute}
                   sx={{ flex: '0 0 auto', borderColor: 'divider', color: 'text.secondary' }}
                 >
                   {t('app.plan.clear')}
@@ -2137,6 +2295,7 @@ export default function App() {
             selectedRange={selectedRange}
             from={focusGeometry ? null : pointFor(fromNodeId)}
             to={focusGeometry ? null : pointFor(toNodeId)}
+            waypoints={focusGeometry ? undefined : viaMarkers}
             linkFrom={linkEndPos(linkFrom)}
             linkTo={linkEndPos(linkTo)}
             focusGeometry={focusGeometry}
@@ -2171,7 +2330,8 @@ export default function App() {
               {t('liveStatus.mapUnavailable')}
             </Alert>
           )}
-          {pinMode && <div className="pin-hint" dir={dir}>{t('app.pinHintPoint', { which: pinMode === 'from' ? t('app.plan.from') : t('app.plan.to') })}</div>}
+          {pinMode && <div className="pin-hint" dir={dir}>{t('app.pinHintPoint', { which: pinMode === 'from' ? t('app.plan.from')
+            : pinMode === 'to' ? t('app.plan.to') : t('app.waypoints.stop', { number: viaStops.findIndex(stop => stop.id === pinMode) + 1 }) })}</div>}
           {linkPinMode && <div className="pin-hint" dir={dir}>{t('app.pinHintLink', { which: linkPinMode === 'from' ? t('app.link.fromWord') : t('app.link.toWord') })}</div>}
           {/* Positioned with an inline style, not `sx`: the RTL emotion plugin rewrites left/right in
               generated CSS whatever the container's dir is, and these buttons must stay put in
@@ -2282,6 +2442,7 @@ export default function App() {
                 onExit={exitNav}
                 onReroute={rerouteFromHere}
                 routeWarning={navRestrictionNotice}
+                waypointLabel={nextWaypoint ? t('app.waypoints.next', { name: nodeLabelFor(nextWaypoint.nodeId) }) : undefined}
                 canReroute={!!userPos && posAtResort && !onStartingLift}
                 rerouteUnavailable={onStartingLift ? t('app.startPoint.waitForStation') : undefined}
                 statusNotice={navRoute.stats.operatingStatus?.liveOpeningEdgeIds?.length && !navNeedsReview
@@ -2469,14 +2630,14 @@ export default function App() {
         aria-labelledby="route-start-choice" maxWidth="xs" fullWidth sx={mapCenteredSx(isMobile)}
         slotProps={{ paper: { dir } }}
       >
-        <DialogTitle id="route-start-choice">{t('app.startPoint.choose')}</DialogTitle>
+        <DialogTitle id="route-start-choice">{t(choiceTarget === 'from' ? 'app.startPoint.choose' : 'app.waypoints.choose')}</DialogTitle>
         <DialogContent>
           {startChoices.some(({ edge }) => edge.kind === 'lift') && (
             <Typography variant="body2" sx={{ mb: 1.5 }}>{t('app.startPoint.confirmLift')}</Typography>
           )}
           {startChoices.map(candidate => (
             <Button key={candidate.edge.id} variant="outlined" fullWidth
-              onClick={() => chooseEdgeStart(candidate)} sx={{ mb: 1, textTransform: 'none' }}>
+              onClick={() => chooseEdgePoint(candidate, choiceTarget)} sx={{ mb: 1, textTransform: 'none' }}>
               {startCandidateLabel(candidate)}
             </Button>
           ))}

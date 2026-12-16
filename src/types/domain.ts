@@ -522,6 +522,8 @@ export interface DisplayStep {
 
 export interface Route {
   id: string;
+  /** Required pass-through points, in order, at the end of the indicated leg. */
+  waypoints?: { nodeId: string; afterLeg: number }[];
   objective: RouteObjective;
   /** Objective badge KEYS to show on the card (e.g. ["fastest", "fewest_lifts"] when deduped). */
   labels?: RouteLabel[];
