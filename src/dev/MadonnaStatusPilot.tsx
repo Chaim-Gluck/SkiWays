@@ -1,13 +1,15 @@
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
 import Divider from '@mui/material/Divider';
+import IconButton from '@mui/material/IconButton';
 import Link from '@mui/material/Link';
 import List from '@mui/material/List';
 import ListItem from '@mui/material/ListItem';
-import ListItemText from '@mui/material/ListItemText';
 import Typography from '@mui/material/Typography';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import { bidiName, fmtDistance } from '../utils/format';
 import { tr } from '../utils/text';
 import {
@@ -25,6 +27,8 @@ const STATE_COLOR = { open: 'success', closed: 'error', partial: 'warning', unkn
 
 export default function MadonnaStatusPilot({ preview, trial }: { preview: MadonnaStatusPreview; trial?: MadonnaRoutingTrial }) {
   const { t, i18n } = useTranslation();
+  const [expandedRow, setExpandedRow] = useState<string | null>(null);
+  const detailsPrefix = useId();
   const { snapshot, error, busy, now, assessment } = preview;
   const formatter = new Intl.DateTimeFormat(i18n.language, {
     timeZone: 'Europe/Rome', dateStyle: 'short', timeStyle: 'medium', hour12: false,
@@ -122,60 +126,76 @@ export default function MadonnaStatusPilot({ preview, trial }: { preview: Madonn
                     <List dense disablePadding aria-label={`${area.name}: ${t(`madonnaPilot.${kind}Heading`, { count: rows.length })}`}>
                       {rows.map(row => {
                         const reading = madonnaReading(row);
+                        const name = bidiName([row.ref, row.name].filter(Boolean).join(' \u00b7 '));
+                        const detailsId = `${detailsPrefix}-${encodeURIComponent(row.id)}`;
+                        const expanded = expandedRow === row.id;
+                        const statusKey = !ready && reading.state !== 'unknown'
+                          ? `madonnaPilot.previousState.${reading.state}`
+                          : reading.state === 'partial' ? 'madonnaPilot.partialOpen' : `statusPilot.state.${reading.state}`;
                         return (
-                          <ListItem key={row.id} disableGutters sx={{ flexDirection: 'column', alignItems: 'stretch' }}>
-                            <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}>
-                              <ListItemText
-                                primary={bidiName([row.ref, row.name].filter(Boolean).join(' \u00b7 '))}
-                                secondary={t('madonnaPilot.sourceType', { value: bidiName(row.sourceType) })}
-                                slotProps={{
-                                  primary: { variant: 'body2', sx: { overflowWrap: 'anywhere' } },
-                                  secondary: { variant: 'caption' },
-                                }}
-                              />
+                          <ListItem key={row.id} disableGutters disablePadding sx={{ flexDirection: 'column', alignItems: 'stretch' }}>
+                            <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
+                              <Typography variant="body2" sx={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+                                {name}
+                              </Typography>
                               <Chip
-                                label={t(reading.state === 'partial' ? 'madonnaPilot.partialOpen' : `statusPilot.state.${reading.state}`)}
-                                color={ready ? STATE_COLOR[reading.state] : 'default'}
-                                variant="outlined" size="small" sx={{ mt: 0.5, flexShrink: 0 }}
+                                label={t(statusKey)}
+                                color={STATE_COLOR[reading.state]}
+                                variant="outlined" size="small" sx={{ flexShrink: 0 }}
                               />
+                              <IconButton
+                                aria-label={t('madonnaPilot.itemDetails', { name })}
+                                aria-expanded={expanded}
+                                aria-controls={detailsId}
+                                onClick={() => setExpandedRow(current => current === row.id ? null : row.id)}
+                                color={expanded ? 'primary' : 'default'}
+                                sx={{ width: 44, height: 44, flexShrink: 0 }}
+                              >
+                                <InfoOutlinedIcon fontSize="small" />
+                              </IconButton>
                             </Box>
-                            {reading.issue && (
-                              <Typography variant="caption" color="text.secondary">
-                                {t(`statusPilot.issue.${reading.issue}`, {
-                                  code: bidiName(row.rawStatus || row.rawCode || t('statusPilot.state.unknown')),
-                                })}
+                            <Box id={detailsId} hidden={!expanded} sx={{ pb: 1, overflowWrap: 'anywhere' }}>
+                              <Typography component="div" variant="caption" color="text.secondary">
+                                {t('madonnaPilot.sourceType', { value: bidiName(row.sourceType) })}
                               </Typography>
-                            )}
-                            {row.note && (
-                              <Typography variant="caption" color="text.secondary">
-                                {t('madonnaPilot.operatorNote', { note: bidiName(row.note) })}
-                              </Typography>
-                            )}
-                            {row.kind === 'lift' && !row.missing && (
-                              <Typography variant="body2" color="text.secondary">
-                                {row.hours
-                                  ? t('madonnaPilot.hours', { value: bidiName(row.hours) })
-                                  : t('madonnaPilot.hoursUnknown')}
-                              </Typography>
-                            )}
-                            {row.kind === 'piste' && row.lengthM != null && !row.missing && (
-                              <Typography variant="caption" color="text.secondary">
-                                {t('madonnaPilot.length', { value: fmtDistance(row.lengthM) })}
-                              </Typography>
-                            )}
-                            {row.period && !row.missing && (
-                              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                                {t('madonnaPilot.period', { value: bidiName(row.period) })}
-                              </Typography>
-                            )}
-                            {trial?.enabled && (
-                              <Typography variant="caption" color="text.secondary">
-                                {t(heldRows.has(row.id)
-                                  ? `madonnaTrial.hold.${heldRows.get(row.id)}`
-                                  : reviewedRows.get(row.id)?.mappedSectionsOnly ? 'madonnaPilot.mappedSections'
-                                    : reviewedRows.has(row.id) ? 'statusTrial.reviewedItem' : 'statusTrial.unreviewedItem')}
-                              </Typography>
-                            )}
+                              {reading.issue && (
+                                <Typography component="div" variant="caption" color="text.secondary">
+                                  {t(`statusPilot.issue.${reading.issue}`, {
+                                    code: bidiName(row.rawStatus || row.rawCode || t('statusPilot.state.unknown')),
+                                  })}
+                                </Typography>
+                              )}
+                              {row.note && (
+                                <Typography component="div" variant="caption" color="text.secondary">
+                                  {t('madonnaPilot.operatorNote', { note: bidiName(row.note) })}
+                                </Typography>
+                              )}
+                              {row.kind === 'lift' && !row.missing && (
+                                <Typography variant="body2" color="text.secondary">
+                                  {row.hours
+                                    ? t('madonnaPilot.hours', { value: bidiName(row.hours) })
+                                    : t('madonnaPilot.hoursUnknown')}
+                                </Typography>
+                              )}
+                              {row.kind === 'piste' && row.lengthM != null && !row.missing && (
+                                <Typography component="div" variant="caption" color="text.secondary">
+                                  {t('madonnaPilot.length', { value: fmtDistance(row.lengthM) })}
+                                </Typography>
+                              )}
+                              {row.period && !row.missing && (
+                                <Typography component="div" variant="caption" color="text.secondary">
+                                  {t('madonnaPilot.period', { value: bidiName(row.period) })}
+                                </Typography>
+                              )}
+                              {trial?.enabled && (
+                                <Typography component="div" variant="caption" color="text.secondary">
+                                  {t(heldRows.has(row.id)
+                                    ? `madonnaTrial.hold.${heldRows.get(row.id)}`
+                                    : reviewedRows.get(row.id)?.mappedSectionsOnly ? 'madonnaPilot.mappedSections'
+                                      : reviewedRows.has(row.id) ? 'statusTrial.reviewedItem' : 'statusTrial.unreviewedItem')}
+                                </Typography>
+                              )}
+                            </Box>
                           </ListItem>
                         );
                       })}

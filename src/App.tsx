@@ -124,18 +124,19 @@ import { Logo } from './components/Logo';
 import { LanguagePicker } from './components/LanguagePicker';
 import { AppBarOverflow } from './components/AppBarOverflow';
 import { AboutDialog } from './components/AboutDialog';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { LiveStatusSettingsDialog } from './components/LiveStatusSettingsDialog';
+import MadonnaStatusPilot from './dev/MadonnaStatusPilot';
 import './App.css';
 
 const DEFAULT_RESORT_ID = 'madonna-di-campiglio';
 const CerviniaStatusPilot = import.meta.env.DEV
   ? lazy(() => import('./dev/CerviniaStatusPilot'))
   : null;
-const MadonnaStatusPilot = import.meta.env.DEV || import.meta.env.VITE_MADONNA_STATUS === 'true'
-  ? lazy(() => import('./dev/MadonnaStatusPilot'))
-  : null;
-const liveStatusResorts = MadonnaStatusPilot ? RESORTS.filter(resort => resort.id === MADONNA_STATUS_RESORT) : [];
-const otherStatusResorts = MadonnaStatusPilot ? RESORTS.filter(resort => resort.id !== MADONNA_STATUS_RESORT) : [];
+// Load the panel with the app so an open session never needs a separate code fetch to show a report.
+const MADONNA_STATUS_AVAILABLE = import.meta.env.DEV || import.meta.env.VITE_MADONNA_STATUS === 'true';
+const liveStatusResorts = MADONNA_STATUS_AVAILABLE ? RESORTS.filter(resort => resort.id === MADONNA_STATUS_RESORT) : [];
+const otherStatusResorts = MADONNA_STATUS_AVAILABLE ? RESORTS.filter(resort => resort.id !== MADONNA_STATUS_RESORT) : [];
 
 /** A custom-link endpoint: an existing graph node, or an arbitrary map point. */
 type LinkEnd =
@@ -270,14 +271,14 @@ export default function App() {
   const [showWhen, setShowWhen] = useState(false);
   const [resortTab, setResortTab] = useState<ResortTab>('longest');
   const showStatusPilot = resortId === 'cervinia-zermatt' && import.meta.env.DEV;
-  const wantsLiveStatus = prefs.useLiveStatus && MadonnaStatusPilot !== null && resortId === MADONNA_STATUS_RESORT;
+  const wantsLiveStatus = prefs.useLiveStatus && MADONNA_STATUS_AVAILABLE && resortId === MADONNA_STATUS_RESORT;
   const visibleResortTab = resortTab === 'statusPilot' && !showStatusPilot ? 'longest' : resortTab;
   // Custom links and About are once-a-session actions, so they live in the AppBar overflow menu as
   // dialogs rather than each claiming a panel card and a bottom-nav slot.
   const [linksOpen, setLinksOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [liveStatusSettingsOpen, setLiveStatusSettingsOpen] = useState(false);
-  const openLiveStatusSettings = MadonnaStatusPilot ? () => setLiveStatusSettingsOpen(true) : undefined;
+  const openLiveStatusSettings = MADONNA_STATUS_AVAILABLE ? () => setLiveStatusSettingsOpen(true) : undefined;
   const overflowMenuId = useId();
   const [overflowMenu, setOverflowMenu] = useState<{ anchor: HTMLElement; source: 'appBar' | 'speaker' } | null>(null);
 
@@ -401,7 +402,7 @@ export default function App() {
   }, [resortId]);
 
   const [routingGraph, routingGeo] = useMemo(() => (
-    MadonnaStatusPilot && graph && geo
+    MADONNA_STATUS_AVAILABLE && graph && geo
       ? reviewedLocalResort(graph, geo, import.meta.env.DEV || wantsLiveStatus)
       : [graph, geo] as const
   ), [graph, geo, wantsLiveStatus]);
@@ -1988,10 +1989,14 @@ export default function App() {
             liveStatusApplied={liveStatusApplied}
             waitingForLiveStatus={waitingForLiveStatus}
           />
-          {wantsLiveStatus && MadonnaStatusPilot && (
-            <Suspense fallback={<Typography variant="body2">{t('statusPilot.loading')}</Typography>}>
+          {wantsLiveStatus && (
+            <ErrorBoundary fallback={(retry) => (
+              <Alert severity="warning" action={<Button color="inherit" size="small" onClick={retry}>{t('liveStatus.retryDisplay')}</Button>}>
+                {t('liveStatus.displayError')}
+              </Alert>
+            )}>
               <MadonnaStatusPilot preview={madonnaTrial.preview} trial={madonnaTrial} />
-            </Suspense>
+            </ErrorBoundary>
           )}
           </AccordionSection>
           )}
@@ -2395,7 +2400,7 @@ export default function App() {
         </DialogContent>
       </Dialog>
 
-      {MadonnaStatusPilot && (
+      {MADONNA_STATUS_AVAILABLE && (
         <LiveStatusSettingsDialog open={liveStatusSettingsOpen} dir={dir} useLiveStatus={prefs.useLiveStatus}
           supported={liveStatusResorts} unsupported={otherStatusResorts}
           onClose={() => setLiveStatusSettingsOpen(false)}

@@ -108,6 +108,8 @@
   },
   "liveStatus": {
     "title": "Live lift & piste status",
+    "displayError": "Couldn't display the live status report.",
+    "retryDisplay": "Try again",
     "setting": "Use live lift & piste status where available",
     "shortcutOn": "Live lift & piste status: On",
     "shortcutOff": "Live lift & piste status: Off",
@@ -139,6 +141,12 @@
     "liftHeading_other": "Lifts / services ({{count}})",
     "pisteHeading_one": "Pistes / activities ({{count}})",
     "pisteHeading_other": "Pistes / activities ({{count}})",
+    "itemDetails": "Details for {{name}}",
+    "previousState": {
+      "open": "Last reported open",
+      "closed": "Last reported closed",
+      "partial": "Last reported partly open"
+    },
     "sourceType": "Source category: {{value}}",
     "hours": "Published service hours: {{value}}",
     "hoursUnknown": "Usable service hours not supplied; blank or 00:00–00:00 is unknown.",

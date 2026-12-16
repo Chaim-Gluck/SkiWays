@@ -2,6 +2,7 @@ import { Component, type ErrorInfo, type ReactNode } from 'react';
 
 interface Props {
   children: ReactNode;
+  fallback?: (retry: () => void) => ReactNode;
 }
 interface State {
   error: Error | null;
@@ -17,11 +18,12 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
     // eslint-disable-next-line no-console
-    console.error('SkiWays crashed:', error, info.componentStack);
+    console.error(this.props.fallback ? 'SkiWays panel failed:' : 'SkiWays crashed:', error, info.componentStack);
   }
 
   render(): ReactNode {
     if (this.state.error) {
+      if (this.props.fallback) return this.props.fallback(() => this.setState({ error: null }));
       return (
         <div
           style={{

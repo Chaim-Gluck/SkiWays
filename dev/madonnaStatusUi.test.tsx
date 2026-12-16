@@ -144,7 +144,7 @@ test('Madonna keeps the complete preview without duplicating the settings switch
   for (const name of ['Madonna di Campiglio', 'Pinzolo', 'Folgarida-Marilleva', 'Graffer', 'Forest Zip Line', 'Brenta Snowpark', 'Family Park Daolasa']) {
     assert(html.includes(name), name);
   }
-  assert.equal((html.match(/Pinzolo Campiglio express III Colarin-Patascoss/g) ?? []).length, 2);
+  assert.equal((html.match(/>72 · Pinzolo Campiglio express III Colarin-Patascoss</g) ?? []).length, 2);
   assert(html.includes('4 lift/service entries and 3 piste/activity entries'));
   assert(html.includes('Source update time unavailable.'));
   assert(html.includes('21/11/26 - 22/11/26'));
@@ -156,6 +156,57 @@ test('Madonna keeps the complete preview without duplicating the settings switch
   assert(!html.includes(escaped(en.statusPilot.refresh)));
   assert(!html.includes(escaped(en.madonnaTrial.active)));
   assert(!html.includes(escaped(en.madonnaPilot.refreshRecommended)));
+});
+
+test('Madonna shows name, number and status while hiding row details by default', async () => {
+  const html = await render(fixture(), Date.parse('2026-11-18T10:10:00.000Z'), 'en', null, true);
+  const firstRow = (html.match(/<li\b[^>]*>[\s\S]*?<\/li>/g) ?? []).find(markup => markup.includes('Details for 45'));
+  assert(firstRow);
+  const controls = firstRow.match(/aria-controls="([^"]+)"/);
+  assert(controls);
+  assert.match(firstRow, /aria-expanded="false"/);
+  const detailsTag = [...firstRow.matchAll(/<div\b[^>]*>/g)].find(([tag]) => tag.includes(` id="${controls[1]}"`));
+  assert(detailsTag);
+  assert.match(detailsTag[0], /\bhidden=""/);
+  const summary = firstRow.slice(0, detailsTag.index);
+  const details = firstRow.slice(detailsTag.index);
+  assert(summary.includes('45 · Groste'));
+  assert(summary.includes('Reported closed'));
+  for (const text of ['Source category', '08:30:00 - 16:30', '21/11/26 - 22/11/26']) {
+    assert(!summary.includes(text), text);
+    assert(details.includes(text), text);
+  }
+});
+
+test('Madonna colors the reported state independently of whether a report is usable for routing', async () => {
+  const snapshot = fixture();
+  snapshot.items[4] = { ...snapshot.items[4], rawStatus: 'Aperto', rawCode: '1' };
+  snapshot.items[5] = { ...snapshot.items[5], rawStatus: '', rawCode: null, missing: true };
+  const now = Date.parse('2026-11-18T10:10:00.000Z');
+  const color = (html: string, label: string) => {
+    const chips = html.matchAll(/<div class="(MuiChip-root[^"]*)"><span[^>]*>([^<]*)<\/span><\/div>/g);
+    return [...chips].find(([, , text]) => text === label)?.[1];
+  };
+  const initial = await render(snapshot, now);
+  assert.match(color(initial, 'Reported open') ?? '', /\bMuiChip-colorSuccess\b/);
+  assert.match(color(initial, 'Reported closed') ?? '', /\bMuiChip-colorError\b/);
+  const failed = await render(snapshot, now, 'en', 'rateLimited');
+  assert.match(color(failed, 'Last reported open') ?? '', /\bMuiChip-colorSuccess\b/);
+  assert.match(color(failed, 'Last reported closed') ?? '', /\bMuiChip-colorError\b/);
+  assert(failed.includes(escaped(en.liveStatus.previousReport)));
+  const earlyAt = '2026-12-16T06:52:29.000Z';
+  const earlySnapshot = { ...snapshot, fetchedAt: earlyAt, pageFetchedAt: { lifts: '2026-12-16T06:52:27.000Z', pistes: earlyAt } };
+  for (const [report, at, reason] of [
+    [earlySnapshot, '2026-12-16T06:53:53.000Z', 'before-window'],
+    [snapshot, '2026-11-18T23:00:00.000Z', 'different-day'],
+  ] as const) {
+    const reference = await render(report, Date.parse(at), 'en', null, true);
+    assert.match(color(reference, 'Last reported open') ?? '', /\bMuiChip-colorSuccess\b/);
+    assert.match(color(reference, 'Last reported closed') ?? '', /\bMuiChip-colorError\b/);
+    assert.match(color(reference, en.statusPilot.state.unknown) ?? '', /\bMuiChip-colorDefault\b/);
+    assert(reference.includes(escaped(en.madonnaPilot.reason[reason])));
+    assert(!reference.includes(escaped(en.madonnaTrial.active)));
+  }
 });
 
 test('enabled Madonna trial shows partial coverage and per-row holds without hiding source entries', async () => {
