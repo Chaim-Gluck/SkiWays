@@ -1,7 +1,7 @@
 import type { GeoFeatureCollection } from '../data/resortData';
 import type { GraphEdge, GraphNode, ResortGraph } from '../types/domain';
 import { haversineM } from '../utils/geo';
-import { traceSkiOutPrefix } from '../routing/skiOutPrefix';
+import { isMappedSkiOutEdge, traceSkiOutPrefix } from '../routing/skiOutPrefix';
 import { resolveReviewedFeature, REVIEWED_GEOMETRY_TOLERANCE_M, type ReviewedFeature } from './reviewedFeatures';
 
 type Piste = Extract<ReviewedFeature, { kind: 'piste' }>;
@@ -18,6 +18,33 @@ export interface ReviewedSkiOut {
   liftSourceId: string;
   branchAt: readonly [lon: number, lat: number];
   ownerPartialNote?: string;
+}
+
+export interface ReviewedPartialAccess {
+  note: string;
+  onwardSourceId: string;
+  from: readonly [lon: number, lat: number];
+  junction: readonly [lon: number, lat: number];
+}
+
+export function resolveReviewedPartialAccess(
+  rule: ReviewedPartialAccess, nodes: ReadonlyMap<string, GraphNode>,
+  owner: readonly GraphEdge[], onward: readonly GraphEdge[],
+): GraphEdge[] {
+  const near = (id: string, [lon, lat]: ReviewedPartialAccess['from']) => {
+    const node = nodes.get(id);
+    return !!node && haversineM(node.point, { lon, lat, ele: null }) <= REVIEWED_GEOMETRY_TOLERANCE_M;
+  };
+  const incoming = new Set(onward.map(edge => edge.to));
+  const starts = new Set(owner.filter(edge => near(edge.from, rule.from)).map(edge => edge.from));
+  const branches = new Set(onward.filter(edge => isMappedSkiOutEdge(edge) && !incoming.has(edge.from)
+    && near(edge.from, rule.junction) && owner.some(part => part.from === edge.from && isMappedSkiOutEdge(part)))
+    .map(edge => edge.from));
+  if (starts.size !== 1 || branches.size !== 1) return [];
+  const [start] = starts;
+  const [junction] = branches;
+  const prefix = traceSkiOutPrefix(id => owner.filter(edge => edge.from === id), start, edge => edge.from !== junction);
+  return prefix?.end === junction ? prefix.edges : [];
 }
 
 /** Match only the sole directed prefix from the reviewed lift to the reviewed piste. */

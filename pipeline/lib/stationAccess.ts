@@ -62,7 +62,7 @@ function walk(seeds: string[], adj: Map<string, string[]>): Set<string> {
 }
 
 /** Nodes that can reach a lift, and nodes a skier can reach from one. Both must not shrink. */
-function connectivity(g: ResortGraph): { back: Set<string>; fwd: Set<string> } {
+export function stationConnectivity(g: ResortGraph): { back: Set<string>; fwd: Set<string> } {
   const { fwd, rev } = adjacency(g.edges);
   const seeds = g.nodes.filter((n) => n.kind === 'lift_station').map((n) => n.id);
   return { back: walk(seeds, rev), fwd: walk(seeds, fwd) };
@@ -75,13 +75,13 @@ function connectivity(g: ResortGraph): { back: Set<string>; fwd: Set<string> } {
  */
 function dropGuarded(graph: ResortGraph, candidates: GraphEdge[]): { graph: ResortGraph; dropped: GraphEdge[]; kept: number } {
   if (candidates.length === 0) return { graph, dropped: [], kept: 0 };
-  const before = connectivity(graph);
+  const before = stationConnectivity(graph);
   const drop = new Set(candidates.map((e) => e.id));
   let trial: ResortGraph = { ...graph, edges: graph.edges.filter((e) => !drop.has(e.id)) };
   let kept = 0;
 
   for (;;) {
-    const after = connectivity(trial);
+    const after = stationConnectivity(trial);
     const lost = graph.nodes
       .filter((n) => (before.back.has(n.id) && !after.back.has(n.id)) || (before.fwd.has(n.id) && !after.fwd.has(n.id)))
       .map((n) => n.id);

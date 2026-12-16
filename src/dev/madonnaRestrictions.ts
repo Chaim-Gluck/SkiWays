@@ -1,6 +1,7 @@
 import type { GraphEdge, GraphNode, ResortGraph } from '../types/domain.ts';
 import { haversineM } from '../utils/geo.ts';
-import { assessMadonnaObservation, madonnaReading, type MadonnaPreview, type MadonnaRow } from './madonnaStatus.ts';
+import { coincidentPisteGroups } from '../routing/closures';
+import { assessMadonnaObservation, madonnaReadingAt, trainingClosureWindow, type MadonnaPreview, type MadonnaRow } from './madonnaStatus.ts';
 import {
   MADONNA_REVIEWED_MAPPINGS, MADONNA_REVIEW_HOLDS,
   type MadonnaReviewedMapping, type MadonnaSourceIdentity,
@@ -8,7 +9,7 @@ import {
 import { resolveReviewedFeature, REVIEWED_GEOMETRY_TOLERANCE_M } from './reviewedFeatures.ts';
 import { fetchedTimestamp } from './statusClock.ts';
 import { meetsReviewedGrade } from './reviewedPisteGrades';
-import { resolveReviewedSkiOut, resolveSharedPiste } from './reviewedSharedPistes';
+import { resolveReviewedPartialAccess, resolveReviewedSkiOut, resolveSharedPiste } from './reviewedSharedPistes';
 
 export type MadonnaReviewHold = 'activity' | 'identity' | 'extent' | 'unmapped' | 'grade'
   | 'source-changed' | 'graph-changed' | 'conflict' | 'not-reviewed';
@@ -24,7 +25,10 @@ export interface ReviewedMadonnaItem {
   restrictedEdgeIds?: readonly string[];
   mappedPartialOpenEdgeIds?: readonly string[];
   inferredSkiOutEdgeIds?: readonly string[];
+  inferredPisteAccessEdgeIds?: readonly string[];
   skiOutNeedsReview?: true;
+  canShowSharedOpen?: true;
+  canShareClosureOverlay?: true;
 }
 
 export interface MadonnaRoutingAssessment {
@@ -209,7 +213,8 @@ export function assessMadonnaRouting(
     }
     // Retained missing metadata is never a vote. One remaining current duplicate can speak alone.
     const current = rows.filter(row => !row.missing);
-    const states = current.map(row => madonnaReading(row).state);
+    const retrievedAt = snapshot.pageFetchedAt.pistes;
+    const states = current.map(row => madonnaReadingAt(row, nowMs, retrievedAt).state);
     const state = states.length && states.every(value => value === states[0]) ? states[0] : 'unknown';
     if (current.length && state === 'unknown') for (const row of current) held.set(row, 'conflict');
     const first = mapping.rows[0];
@@ -219,6 +224,12 @@ export function assessMadonnaRouting(
         sourceId: mapping.sourceId, rowIds: rows.map(row => row.id).sort(), kind: first.kind,
         name: first.kind === 'piste' ? `${first.ref} ${first.name}` : first.name,
         edgeIds: edges.map(edge => edge.id).sort(), state,
+        ...(first.kind === 'piste' && state === 'open' && current.every(row =>
+          !row.note?.trim() || trainingClosureWindow(row, retrievedAt)) ? { canShowSharedOpen: true as const } : {}),
+        ...(first.kind === 'piste' && (state === 'closed' || state === 'partial') && current.every(row => {
+          const note = row.note?.trim().toLowerCase();
+          return !note || (state === 'partial' && note === 'tratto finale chiuso');
+        }) ? { canShareClosureOverlay: true as const } : {}),
         ...(mapping.mappedSectionsOnly ? { mappedSectionsOnly: true as const } : {}),
         ...(state === 'partial' ? {
           restrictedEdgeIds: partialRestrictions(mapping, current, edges, graph, nodes).map(edge => edge.id).sort(),
@@ -307,6 +318,26 @@ export function assessMadonnaRouting(
       for (const edge of section) ownerClosures.delete(edge.id);
       owner.restrictedEdgeIds = [...ownerClosures].sort();
       piste.inferredSkiOutEdgeIds = section.map(edge => edge.id).sort();
+    }
+    for (const [mapping, rows] of groups) {
+      const rule = mapping.partialAccess;
+      const piste = items.get(mapping.sourceId);
+      if (!rule || piste?.state !== 'partial' || !rows.filter(row => !row.missing)
+        .every(row => row.note?.trim().toLowerCase() === rule.note)) continue;
+      const onward = items.get(rule.onwardSourceId);
+      if (onward?.kind !== 'piste' || !onward.canShowSharedOpen) continue;
+      const section = resolveReviewedPartialAccess(rule, nodes, edgesFor(piste), edgesFor(onward));
+      const restricted = closedByItem.get(piste.sourceId)!;
+      const sectionIds = new Set(section.map(edge => edge.id));
+      if (!section.length || section.some(edge => !restricted.has(edge.id))) continue;
+      const sharedIds = new Set(coincidentPisteGroups(graph.edges)
+        .filter(group => group.some(edge => sectionIds.has(edge.id))).flatMap(group => group.map(edge => edge.id)));
+      const conflicting = [...closedByItem].some(([sourceId, ids]) => sourceId !== piste.sourceId
+        && [...ids].some(id => sectionIds.has(id) || sharedIds.has(id)));
+      if (conflicting) continue;
+      for (const id of sectionIds) restricted.delete(id);
+      piste.restrictedEdgeIds = [...restricted].sort();
+      piste.inferredPisteAccessEdgeIds = [...sectionIds].sort();
     }
   }
   const closed = new Set([...closedByItem.values()].flatMap(ids => [...ids]));

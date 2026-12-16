@@ -120,6 +120,10 @@
     "pendingIntro": "Checking the operator’s report. Until it is available, routes only use your manual closures.",
     "reportScope": "Reviewed live restrictions apply to Now routes only. Check resort signs: coverage is partial.",
     "previousReport": "Previous report shown for reference only. Live restrictions are not being applied.",
+    "cooldownRetained": "The last eligible report is still in use. Its retrieval time has not changed.",
+    "appliedClosuresSummary": "Applied operator closures ({{count}})",
+    "unavailableSummary": "Manual: {{manual}} · Live status unavailable",
+    "mapUnavailable": "Live closures unavailable. Only manual closures are shown.",
     "refreshHelp": "SkiWays requests a report when you turn this on or enter Madonna. Refresh here for a new check."
   },
   "madonnaPilot": {
@@ -157,6 +161,8 @@
     "inferredSkiOutLabel": "Open; access inferred",
     "inferredSkiOutDetail": "The piste and its serving lift are reported open. SkiWays infers that the shared stretch from the lift top is open for access. Follow signs and barriers.",
     "inferredSkiOutRoute": "This route uses a shared ski-out marked Inferred open. Follow resort signs and barriers.",
+    "inferredPisteAccessRoute": "This route uses a link between pistes marked Inferred open. Follow resort signs and barriers.",
+    "inferredPisteAccessDetail": "Access to the next piste is inferred open. The rest of this piste is not confirmed open. Follow resort signs and barriers.",
     "skiOutUnverified": "Open; ski-out unverified",
     "skiOutUnverifiedDetail": "The operator reports the lift open, but the live restrictions block its only mapped ski-out. Check with resort staff before riding.",
     "partialClosureName": "{{name}} (partially open — route restriction)",

@@ -101,8 +101,9 @@ and apply identically to **every** resort — there is no per-resort graph code.
   to the smallest in the group — order-independent, so node ids stay stable. Guards: **piste×piste
   only** (welding onto a lift's interior would invent a mid-span boarding point), never two points of
   the same way, never across differing `layer`/`bridge`/`tunnel` (`levelKey`), and ≤ 0.5 m.
-- **Slopes are one-way (descending only)**, except near-flat cat-tracks (gradient ≤ `flatGradeMax`)
-  which also get a reverse traverse — but never a rise over `maxTraverseClimb`.
+- **Slopes normally follow the downhill direction.** Near-flat cat-tracks (gradient ≤
+  `flatGradeMax`) can also get a reverse traverse within `maxTraverseClimb`; the mapped
+  station-exit rule below handles explicitly signed short rises.
 - **An explicit `oneway=no` on a piste grants the reverse traverse, whatever the gradient.** The
   `flatGradeMax` test is our *inference* about whether a skier can get back up; the tag is the
   mapper answering directly, and we were reading `oneway` for **lifts only** and discarding it on
@@ -111,10 +112,16 @@ and apply identically to **every** resort — there is no per-resort graph code.
   shipped one-way against an explicit statement that it is not. Like the lift rule this is a
   deliberate minority signal, not an editor default: **349 of 9986** downhill/connection ways carry
   it against 1449 `oneway=yes`, and Alpe d'Huez settles what it means there — nine ways named
-  *"zone plate"* (flat zone) all carry it. Same two guards as the aerial-lift rule: **grant-only**
-  (`oneway=yes` is never honoured — on a piste it usually just restates the default, so believing
-  it would strand terrain on no evidence), and it waives only the *gradient* half, so
+  *"zone plate"* (flat zone) all carry it. The rule only grants a reverse traverse and waives
+  only the *gradient* check, so
   `maxTraverseClimb` still caps it and it can never turn a real descent into a free climb.
+- **Preserve explicitly mapped one-way lift exits.** After direction-changing passes,
+  `mappedStationExit.ts` restores the drawn direction of an unnamed, whole mapped segment at
+  an up-only lift top only when its `oneway=yes` line leads to a named downhill piste of the
+  same grade, within the existing ski-out radius and traverse climb cap. It retains the actual
+  climb and its routing cost, checks lift connectivity in both directions, and reports conflicts
+  it cannot resolve. At Marilleva this corrects the eastbound approach to piste 24 without
+  changing elevations or drawing new terrain.
 - **A pass that re-derives another pass's decision must use that pass's own constant.** The
   `oneway=no` grant above is decided in `buildGraph` under `maxTraverseClimb` (8 m), because the tag
   waives only the *gradient* half of the test. `applyOverrides` then re-derives direction after every
@@ -2893,6 +2900,9 @@ or open: Skiweg Brenzi disappeared between two 18 November captures, so this is 
 source behavior. The full source list never silently becomes a closure registry: only
 explicitly reviewed identities can restrict, only with the separate switch enabled.
 Operator note rows attach by source ID within their own table and are not status items.
+Sort the full Madonna report by lift or piste number, then by name, within each area;
+refreshes can change the upstream row order. Keep the separate list of applied operator
+closures collapsed by default so the full report's item details are easy to find on first load.
 For partial openings, only a reviewed note plus a guarded graph boundary qualifies for
 a section-specific restriction; otherwise the local trial avoids the matched feature.
 Map a reported final-section opening only with a reviewed open feeder at a guarded
@@ -2904,6 +2914,16 @@ closures or a new operator note about the affected access.
 Every resort build and `check:audit` flags the topology for review: a lift's sole mapped
 exit follows one named piste to a junction where a different named piste begins. The audit
 does not prove shared ownership, add geometry, or mark anything open.
+Exact coincident piste edges with distinct identities are also reported by the build
+audit. If a reviewed operator report independently confirms one copy open, draw the
+shared ground without a whole-segment closure marker. Keep per-run routing restrictions,
+manual closures and explicit closure notes intact. Same-day dated training intervals
+in the Madonna feed are interpreted in resort time before drawing or routing.
+When a partial note closes the final section and a reviewed piste branches off earlier,
+use `partialAccess` to bound the corroborated approach by its entry and the branch junction.
+Only the bounded approach is inferred open, and only while the matching current partial
+note and the reviewed onward piste's open report still agree. The build audit lists
+mid-piste branches as candidates for boundary review, not as evidence of an opening.
 For Tulot A/B, the adjacent ways are checked as context without sharing closure ownership.
 For Pradalago Facile (50), the explicitly reviewed unnumbered link confirms connectivity
 but does not inherit the numbered piste's closure. Reviewed corrections to Skiweg Orti (35)
@@ -2916,7 +2936,10 @@ the fixed upstream loader and parser under `server`. It returns data on
 demand, with a one-minute per-instance memory cache and no scheduled job or storage.
 The manual workflow from `main` always includes the function and panel, with no deployment
 inputs. The function needs no Azure app setting. With the preference off, on unsupported resorts, or
-after a failed or expired report, keep the manual closure behavior. Suppress the
+after a failed or expired report, keep the manual closure behavior. A refresh cooldown
+(HTTP 429) is not a new observation: retain the last eligible report without renewing
+its timestamp or reactivating it after a real failure. Show explicitly on the map when
+only manual closures are available. Suppress the
 assumed-open warning only while a usable Madonna report is applied (or defer it while
 the initial report loads). Never suppress coverage, hours or terrain warnings.
 If the frontend loads but a newly added preview endpoint returns 404, restart this

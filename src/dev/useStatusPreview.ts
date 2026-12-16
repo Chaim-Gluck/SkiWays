@@ -8,6 +8,7 @@ export function useStatusPreview<T>(resortId: string, source: DevStatusSource<T>
   const [stored, setStored] = useState<{ resortId: string; source: DevStatusSource<T>; snapshot: T } | null>(null);
   const storedRef = useRef(stored);
   const [error, setError] = useState<PilotRequestErrorCode | null>(null);
+  const [snapshotBlocked, setSnapshotBlocked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now);
   const pending = useRef<AbortController | null>(null);
@@ -23,6 +24,7 @@ export function useStatusPreview<T>(resortId: string, source: DevStatusSource<T>
     storedRef.current = null;
     setStored(null);
     setError(null);
+    setSnapshotBlocked(false);
     setBusy(false);
     setNow(Date.now());
   }, [resortId, source]);
@@ -55,11 +57,16 @@ export function useStatusPreview<T>(resortId: string, source: DevStatusSource<T>
         const result = { resortId, source, snapshot: next };
         storedRef.current = result;
         setStored(result);
+        setSnapshotBlocked(false);
         setNow(Date.now());
       }
     } catch (error) {
       if (!controller.signal.aborted && activeResort.current === resortId && activeSource.current === source) {
-        setError(error instanceof PilotRequestError ? error.code : 'network');
+        const code = error instanceof PilotRequestError ? error.code : 'network';
+        setError(code);
+        // A cooldown rejects the attempt without checking the operator. It also must not
+        // reactivate a snapshot blocked by an earlier real failure.
+        if (code !== 'rateLimited') setSnapshotBlocked(true);
       }
     } finally {
       if (pending.current === controller) {
@@ -76,5 +83,5 @@ export function useStatusPreview<T>(resortId: string, source: DevStatusSource<T>
     return () => window.clearTimeout(timer);
   }, [available, autoLoad, refresh]);
 
-  return { available, snapshot, error, busy, now, setNow, refresh };
+  return { available, snapshot, error, snapshotBlocked, busy, now, setNow, refresh };
 }

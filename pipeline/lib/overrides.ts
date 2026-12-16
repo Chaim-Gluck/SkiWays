@@ -390,7 +390,7 @@ export function applyOverrides(graph: ResortGraph, ov: Overrides): ResortGraph {
       return next;
     };
     for (const s of ov.splitPisteAt) {
-      const target = { lon: s.at[0], lat: s.at[1] };
+      const target: GeoPoint = { lon: s.at[0], lat: s.at[1], ele: null };
       const radius = s.radius ?? 30;
       let best: { d: number; p: GeoPoint } | null = null;
       for (const e of edges) {

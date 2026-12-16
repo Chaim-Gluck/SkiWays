@@ -21,6 +21,7 @@ import { dropOutOfAreaSpill } from './lib/bboxSpill';
 import { dropInertFragments } from './lib/inertFragments';
 import { linkLiftBaseSkiIns } from './lib/liftSkiIn';
 import { tidyStationAccessLinks } from './lib/stationAccess';
+import { preserveMappedStationExits } from './lib/mappedStationExit';
 import { weldCoincidentNodes } from './lib/weldCoincident';
 import { markSpineDuplicates } from './lib/spineDuplicates';
 import { dropTraversesAlongSurfaceLifts } from './lib/surfaceLiftParallel';
@@ -291,6 +292,12 @@ async function buildResort(resort: Resort, opts: { refresh: boolean; ttlDays: nu
   for (const d of inert.dropped) {
     console.log(`  dropped inert fragment: ${d.nodes} node(s) / ${d.lengthM} m — ${d.label}`);
   }
+
+  // Keep the source direction after every pass that might split or re-orient a piste.
+  const stationExits = preserveMappedStationExits(graph, pistes, DEFAULT_GRAPH_CONSTANTS);
+  graph = stationExits.graph;
+  for (const e of stationExits.corrected) console.log(`  mapped station exit: w${e.srcWayId} (${e.id}) ${e.from} -> ${e.to}`);
+  for (const candidate of stationExits.review) console.warn(`  mapped station exit: ${candidate}`);
 
   const report = validateGraph(graph);
   printReport(report);

@@ -438,6 +438,7 @@ export default function App() {
   const waitingForLiveStatus = wantsLiveStatus && !madonnaTrial.error
     && ((!madonnaTrial.snapshot) || (madonnaTrial.preview.assessment.reason === 'ready'
       && !effectiveGraph && status?.kind === 'loadingResort'));
+  const liveStatusUnavailable = wantsLiveStatus && !liveStatusApplied && !waitingForLiveStatus;
   const currentClosedKeys = useMemo(
     () => mergeCurrentClosures(closedKeys, {
       enabled: statusTrial.enabled, eligible: statusTrial.usableReport,
@@ -494,11 +495,13 @@ export default function App() {
   const routeStatus = (edgeIds: readonly string[], context: ReturnType<typeof planningContext>): RouteStats['operatingStatus'] => {
     if (!context.operatingStatus) return undefined;
     const liveOpeningEdgeIds = [...new Set(edgeIds.map(id => edgeMap.get(id)?.routeStartParentId ?? id)
-      .filter(id => context.openEvidence.partial.has(id) || context.openEvidence.skiOuts.has(id)))];
+      .filter(id => context.openEvidence.partial.has(id) || context.openEvidence.skiOuts.has(id)
+        || context.openEvidence.pisteAccess.has(id)))];
     return liveOpeningEdgeIds.length ? {
       ...context.operatingStatus, liveOpeningEdgeIds,
-      notice: { key: liveOpeningEdgeIds.some(id => context.openEvidence.skiOuts.has(id))
-        ? 'madonnaPilot.inferredSkiOutRoute' : 'madonnaPilot.reportedRunOutRoute' },
+      notice: { key: liveOpeningEdgeIds.some(id => context.openEvidence.pisteAccess.has(id))
+        ? 'madonnaPilot.inferredPisteAccessRoute' : liveOpeningEdgeIds.some(id => context.openEvidence.skiOuts.has(id))
+          ? 'madonnaPilot.inferredSkiOutRoute' : 'madonnaPilot.reportedRunOutRoute' },
     } : context.operatingStatus;
   };
   const stampRoute = (route: Route, context: ReturnType<typeof planningContext>): Route => {
@@ -788,7 +791,8 @@ export default function App() {
     const uncertain = (leg: number) => {
       const edge = edgeMap.get(navRoute.legs[leg]?.edgeId);
       return !edge || !!(edge.synthetic || edge.custom || edge.offPiste)
-        || openEvidence.skiOuts.has(edge.routeStartParentId ?? edge.id);
+        || openEvidence.skiOuts.has(edge.routeStartParentId ?? edge.id)
+        || openEvidence.pisteAccess.has(edge.routeStartParentId ?? edge.id);
     };
     return {
       position, snap, step, remainingM: rem.distM,
@@ -796,7 +800,8 @@ export default function App() {
       uncertainNext: step.next != null && uncertain(step.next.fromLeg),
       previewJump: previewMode && simPos?.previewJump,
     };
-  }, [navData, navRoute, voicePath, navNeedsReview, previewMode, simPos, live.tracking, live.position, edgeMap, openEvidence.skiOuts]);
+  }, [navData, navRoute, voicePath, navNeedsReview, previewMode, simPos, live.tracking, live.position, edgeMap,
+    openEvidence.skiOuts, openEvidence.pisteAccess]);
   const navVoice = useNavigationVoice(voicePath, voiceSample, previewMode ? 'preview' : 'live', voiceGuidance, language, t, notify);
   useEffect(() => {
     if (storedVoiceGuidance === null) notify(t('nav.voice.notLoaded'), 'warning');
@@ -1597,12 +1602,15 @@ export default function App() {
 
   const closeFromPicker = (item: ClosableItem) => markClosed(item.key, item.label);
 
-  // Every closed run/lift as geometry, so the map can draw what the router is refusing. One
-  // polyline per affected EDGE — a single closure key routinely covers several disconnected edges.
-  const closedGeometry = useMemo(
-    () => (effectiveGraph ? closedGeometries(effectiveGraph, currentClosedKeys) : []),
-    [effectiveGraph, currentClosedKeys],
-  );
+  const closedGeometry = useMemo(() => {
+    if (!effectiveGraph) return [];
+    const reviewed = liveStatusApplied ? madonnaTrial.assessment.reviewedItems : [];
+    return closedGeometries(effectiveGraph, currentClosedKeys, {
+      manualKeys: closedKeys,
+      reportedOpenEdgeIds: new Set(reviewed.filter(item => item.canShowSharedOpen).flatMap(item => item.edgeIds)),
+      shareableClosedEdgeIds: new Set(reviewed.filter(item => item.canShareClosureOverlay).flatMap(item => item.edgeIds)),
+    });
+  }, [effectiveGraph, currentClosedKeys, closedKeys, liveStatusApplied, madonnaTrial.assessment.reviewedItems]);
 
   const locateClosure = (key: string) => {    if (!effectiveGraph) return;
     const coords = geometryForClosure(effectiveGraph, key);
@@ -1631,7 +1639,9 @@ export default function App() {
     () => new Set(customEdges.map((e) => e.id.split('-').slice(0, 2).join('-'))).size,
     [customEdges],
   );
-  const closedSummary = statusTrial.enabled
+  const closedSummary = liveStatusUnavailable
+    ? t('liveStatus.unavailableSummary', { manual: closedKeys.length })
+    : statusTrial.enabled
     ? t('statusTrial.closedSummary', { manual: closedKeys.length, reported: reportedClosures.length })
     : closedKeys.length ? t('app.summary.closed', { count: closedKeys.length }) : t('app.summary.allOpen');
   const { mode, toggle: toggleTheme } = useThemeMode();
@@ -2153,6 +2163,13 @@ export default function App() {
             <div className="pin-hint" dir={dir} data-testid="global-view-hint">
               {t('app.globalHint')}
             </div>
+          )}
+          {liveStatusUnavailable && !globalView && !navRoute && !pinMode && !linkPinMode && (
+            <Alert severity="warning" dir={dir} data-testid="live-status-map-warning"
+              style={{ left: '50%', transform: 'translateX(-50%)' }}
+              sx={{ position: 'absolute', top: 12, zIndex: 4, maxWidth: 'calc(100% - 112px)', py: 0, pointerEvents: 'none' }}>
+              {t('liveStatus.mapUnavailable')}
+            </Alert>
           )}
           {pinMode && <div className="pin-hint" dir={dir}>{t('app.pinHintPoint', { which: pinMode === 'from' ? t('app.plan.from') : t('app.plan.to') })}</div>}
           {linkPinMode && <div className="pin-hint" dir={dir}>{t('app.pinHintLink', { which: linkPinMode === 'from' ? t('app.link.fromWord') : t('app.link.toWord') })}</div>}

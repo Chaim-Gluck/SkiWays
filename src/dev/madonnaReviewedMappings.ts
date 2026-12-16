@@ -1,7 +1,7 @@
 import type { MadonnaRow } from './madonnaStatus.ts';
 import type { ReviewedFeature } from './reviewedFeatures.ts';
 import type { ReviewedGradeFloor } from './reviewedPisteGrades.ts';
-import type { ReviewedSharedPiste, ReviewedSkiOut } from './reviewedSharedPistes.ts';
+import type { ReviewedPartialAccess, ReviewedSharedPiste, ReviewedSkiOut } from './reviewedSharedPistes.ts';
 import { MADONNA_PISTE_REVIEW, MONTAGNOLI_WAY } from './madonnaPisteReview.ts';
 import { MADONNA_LIFT_REVIEW } from './madonnaLiftReview.ts';
 
@@ -19,6 +19,7 @@ export interface MadonnaReviewedMapping {
   partialOpening?: { note: string; junction: readonly [number, number]; exitRef: string; exitWay: number; lowerWay: number };
   reportedRunOut?: { note: string; joinsFrom: string; junction: readonly [number, number]; end: readonly [number, number] };
   inferredSkiOut?: ReviewedSkiOut;
+  partialAccess?: ReviewedPartialAccess;
   sharedPiste?: ReviewedSharedPiste;
 }
 
@@ -2648,6 +2649,12 @@ export const MADONNA_REVIEWED_MAPPINGS: readonly MadonnaReviewedMapping[] = [
   },
   {
     "sourceId": "madonna:piste:2295",
+    "partialAccess": {
+      "note": "tratto finale chiuso",
+      "onwardSourceId": "madonna:piste:2308",
+      "from": [10.8053328, 46.228365],
+      "junction": [10.8101563, 46.2306597]
+    },
     "rows": [
       {
         "sourceId": "2295",

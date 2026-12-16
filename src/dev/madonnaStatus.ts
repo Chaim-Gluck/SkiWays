@@ -1,4 +1,4 @@
-import { fetchedTimestamp, romeDayEnd, sameDay, wallAt } from './statusClock.ts';
+import { fetchedTimestamp, resolveRomeTime, romeDayEnd, sameDay, wallAt } from './statusClock.ts';
 import { requestStatusPreview } from './statusRequest.ts';
 
 export const MADONNA_PILOT_PATH = '/__dev/madonna-status';
@@ -163,6 +163,26 @@ export function madonnaReading(row: MadonnaRow): {
   }
   if (label === 'chiuso') return { state: 'closed', issue: null };
   return { state: 'unknown', issue: 'unrecognized' };
+}
+
+export function trainingClosureWindow(row: MadonnaRow, retrievedAt: string) {
+  if (row.kind !== 'piste' || !row.note || row.missing) return null;
+  const match = /^(\d{1,2})\/(\d{1,2})\s+(\d{1,2})[.:](\d{2})\s*[-–]\s*(\d{1,2})[.:](\d{2})\s+chiusa per allenamento$/i.exec(row.note.trim());
+  const retrieved = fetchedTimestamp(retrievedAt);
+  if (!match || retrieved === null) return null;
+  const [, day, month, startHour, startMinute, endHour, endMinute] = match.map(Number);
+  const local = wallAt(retrieved);
+  if (local.day !== day || local.month !== month) return null;
+  const start = resolveRomeTime({ ...local, hour: startHour, minute: startMinute, second: 0 });
+  const end = resolveRomeTime({ ...local, hour: endHour, minute: endMinute, second: 0 });
+  return start !== null && end !== null && start < end ? { start, end } : null;
+}
+
+export function madonnaReadingAt(row: MadonnaRow, nowMs: number, retrievedAt: string) {
+  const reading = madonnaReading(row);
+  const window = trainingClosureWindow(row, retrievedAt);
+  return reading.state !== 'unknown' && window && nowMs >= window.start && nowMs < window.end
+    ? { state: 'closed' as const, issue: null } : reading;
 }
 
 export function assessMadonnaObservation(snapshot: MadonnaPreview | null, nowMs: number): {

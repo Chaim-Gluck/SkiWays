@@ -1,4 +1,5 @@
 import type { GraphEdge, ResortGraph, TextRef } from '../types/domain.ts';
+import { isMappedSkiOutEdge } from './skiOutPrefix';
 
 /** Canonical closure key for a piste (ref + name so different runs sharing a ref stay distinct). */
 export function pisteClosureKey(edge: Pick<GraphEdge, 'pisteRef' | 'pisteName'>): string | null {
@@ -60,22 +61,45 @@ export function geometryForClosure(graph: ResortGraph, key: string): [number, nu
   return coords;
 }
 
-/**
- * One polyline per affected edge, for every closure key. Deliberately NOT `geometryForClosure`:
- * that flattens every matching edge into a single coordinate list, which is harmless for fitting a
- * camera to bounds (its only caller) but would draw a straight jump between disconnected segments
- * if handed to the map as a LineString. Drawing needs the edges kept apart.
- */
-export function closedGeometries(graph: ResortGraph, closedKeys: Iterable<string>): [number, number][][] {
-  const closed = new Set(closedKeys);
-  if (closed.size === 0) return [];
-  const out: [number, number][][] = [];
-  for (const e of graph.edges) {
-    if (!edgeClosureKeys(e).some((k) => closed.has(k))) continue;
-    if (e.geometry.length < 2) continue;
-    out.push(e.geometry.map((p) => [p.lon, p.lat] as [number, number]));
+export function coincidentPisteGroups(edges: readonly GraphEdge[]): GraphEdge[][] {
+  const groups = new Map<string, GraphEdge[]>();
+  for (const edge of edges) {
+    if (!isMappedSkiOutEdge(edge) || edge.srcWayId == null || !edge.color || edge.color === 'unknown'
+      || edge.geometry.length < 2 || !pisteClosureKey(edge)) continue;
+    const key = JSON.stringify([edge.from, edge.to, edge.color, edge.geometry.map(p => [p.lon, p.lat])]);
+    const group = groups.get(key);
+    if (group) group.push(edge);
+    else groups.set(key, [edge]);
   }
-  return out;
+  return [...groups.values()].filter(group => new Set(group.map(pisteClosureKey)).size > 1
+    && new Set(group.map(edge => edge.srcWayId)).size > 1);
+}
+
+interface SharedClosureDisplay {
+  manualKeys: readonly string[];
+  reportedOpenEdgeIds: ReadonlySet<string>;
+  shareableClosedEdgeIds: ReadonlySet<string>;
+}
+
+/** One polyline per affected edge. An eligible open twin affects only display, never routing. */
+export function closedGeometries(
+  graph: ResortGraph, closedKeys: Iterable<string>, shared?: SharedClosureDisplay,
+): [number, number][][] {
+  const closed = resolveClosedEdgeIds(graph, closedKeys);
+  if (closed.size === 0) return [];
+  if (shared?.reportedOpenEdgeIds.size && shared.shareableClosedEdgeIds.size) {
+    const manual = resolveClosedEdgeIds(graph, shared.manualKeys);
+    for (const group of coincidentPisteGroups(graph.edges)) {
+      if (group.some(edge => manual.has(edge.id) || (closed.has(edge.id) && !shared.shareableClosedEdgeIds.has(edge.id)))) continue;
+      const open = group.filter(edge => !closed.has(edge.id) && shared.reportedOpenEdgeIds.has(edge.id));
+      for (const edge of group) {
+        if (closed.has(edge.id) && open.some(peer => peer.srcWayId !== edge.srcWayId
+          && pisteClosureKey(peer) !== pisteClosureKey(edge))) closed.delete(edge.id);
+      }
+    }
+  }
+  return graph.edges.filter(edge => closed.has(edge.id) && edge.geometry.length >= 2)
+    .map(edge => edge.geometry.map(p => [p.lon, p.lat]));
 }
 
 /**

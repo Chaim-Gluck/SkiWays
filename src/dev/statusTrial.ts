@@ -14,6 +14,7 @@ export interface TrialAssessment {
     state: 'open' | 'closed' | 'partial' | 'unknown';
     mappedPartialOpenEdgeIds?: readonly string[];
     inferredSkiOutEdgeIds?: readonly string[];
+    inferredPisteAccessEdgeIds?: readonly string[];
   }[];
   closedKeys: readonly string[];
 }
@@ -21,6 +22,7 @@ export interface TrialAssessment {
 export function trialOpenEvidence(assessment: TrialAssessment, applied: boolean) {
   const partial = new Set<string>();
   const skiOuts = new Set<string>();
+  const pisteAccess = new Set<string>();
   const open = new Set<string>();
   if (applied) for (const item of assessment.reviewedItems) {
     if (item.state === 'open') for (const id of item.edgeIds) open.add(id);
@@ -32,8 +34,12 @@ export function trialOpenEvidence(assessment: TrialAssessment, applied: boolean)
       skiOuts.add(id);
       open.add(id);
     }
+    for (const id of item.inferredPisteAccessEdgeIds ?? []) {
+      pisteAccess.add(id);
+      open.add(id);
+    }
   }
-  return { partial, skiOuts, open };
+  return { partial, skiOuts, pisteAccess, open };
 }
 
 export interface TrialPresentation<A extends TrialAssessment> {

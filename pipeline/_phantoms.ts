@@ -17,7 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { GraphEdge, ResortGraph } from '../src/types/domain';
 import { DEFAULT_GRAPH_CONSTANTS } from '../src/config/graphConstants';
-import { pisteClosureKey } from '../src/routing/closures';
+import { coincidentPisteGroups, pisteClosureKey } from '../src/routing/closures';
 import { isMappedSkiOutEdge, traceSkiOutPrefix } from '../src/routing/skiOutPrefix';
 import { loadOverrides } from './lib/overrides';
 
@@ -137,6 +137,8 @@ export interface AuditResult {
   disconnectedAccepted: string[];
   longConnections: string[];
   sharedSkiOutCandidates: string[];
+  coincidentPistes: string[];
+  midPisteAccessCandidates: string[];
   uphillFlats: number;
   /**
    * Machine-readable copy of `potholes`, for the map overlay. The text form is for the console and
@@ -399,7 +401,26 @@ export function auditGraph(graph: ResortGraph, acceptedDeadEnds?: Set<string>): 
   }
   longConns.sort((a, b) => parseInt(b) - parseInt(a));
 
-  return { reversal, potholes, potholeMarks, disconnected, disconnectedAccepted, longConnections: longConns, uphillFlats, sharedSkiOutCandidates };
+  const coincidentPistes = coincidentPisteGroups(graph.edges)
+    .map(group => group.map(edge => `${pisteClosureKey(edge)} (${edge.id})`).join(' / '));
+  const midPisteAccessCandidates: string[] = [];
+  for (const [id, exits] of out) {
+    const node = nodeById.get(id);
+    if (!node) continue;
+    const arrivals = (inc.get(id) ?? []).filter(isMappedSkiOutEdge);
+    const namedExits = exits.filter(isMappedSkiOutEdge);
+    const through = new Set(arrivals.map(pisteClosureKey).filter(key => key && namedExits.some(e => pisteClosureKey(e) === key)));
+    if (!through.size) continue;
+    const branches = new Set(namedExits.map(pisteClosureKey).filter(key => key && !arrivals.some(e => pisteClosureKey(e) === key)));
+    if (!branches.size) continue;
+    const approaches = arrivals.filter(e => through.has(pisteClosureKey(e)));
+    midPisteAccessCandidates.push(`${id}: ${approaches.map(e => `${pisteClosureKey(e)} (${e.id})`).join(' / ')} ` +
+      `reaches the start of ${[...branches].join(', ')}\n      ${osmLink(node.point.lat, node.point.lon)}`);
+  }
+  return {
+    reversal, potholes, potholeMarks, disconnected, disconnectedAccepted, longConnections: longConns, uphillFlats,
+    sharedSkiOutCandidates, coincidentPistes, midPisteAccessCandidates,
+  };
 }
 
 /** One-line summary for build output (empty string when nothing actionable). */
@@ -409,6 +430,8 @@ export function auditSummary(r: AuditResult): string {
   if (r.potholes.length) parts.push(`${r.potholes.length} pothole sink(s)`);
   if (r.longConnections.length) parts.push(`${r.longConnections.length} long connection(s)`);
   if (r.sharedSkiOutCandidates.length) parts.push(`${r.sharedSkiOutCandidates.length} possible shared ski-out(s)`);
+  if (r.coincidentPistes.length) parts.push(`${r.coincidentPistes.length} coincident piste group(s)`);
+  if (r.midPisteAccessCandidates.length) parts.push(`${r.midPisteAccessCandidates.length} mid-piste access junction(s)`);
   return parts.join(', ');
 }
 
@@ -428,6 +451,10 @@ function printAudit(id: string, r: AuditResult): void {
   r.longConnections.forEach((s) => console.log('  ↔ ' + s));
   console.log(`POSSIBLE shared ski-outs (verify against resort information; not openings): ${r.sharedSkiOutCandidates.length}`);
   r.sharedSkiOutCandidates.forEach(s => console.log('  ' + s));
+  console.log(`COINCIDENT piste segments (shared geometry, separate statuses): ${r.coincidentPistes.length}`);
+  r.coincidentPistes.forEach(s => console.log('  ' + s));
+  console.log(`MID-PISTE access junctions (possible partial-closure boundaries; not openings): ${r.midPisteAccessCandidates.length}`);
+  r.midPisteAccessCandidates.forEach(s => console.log('  ' + s));
   console.log(`(supplementary) uphill "flat" traverses Δ>${UPHILL_FLAT_TOL}m, non-synthetic: ${r.uphillFlats}`);
 }
 

@@ -33,6 +33,7 @@ export interface NormPiste {
    * `pisteBidirectionalFor`.
    */
   bidirectional?: boolean;
+  onewayForward?: boolean;
   /**
    * True when OSM says this is not a piste at all but off-piste/freeride terrain.
    *
@@ -190,8 +191,7 @@ function isExpertBackcountry(tags: Record<string, string>): boolean {
  * Deliberately one-directional, exactly as `bidirectionalFor` is for lifts: this only ever *grants*
  * the reverse traverse, and only by waiving the *gradient* half of the test. The absolute
  * `maxTraverseClimb` cap still applies, so it can never turn a real descent into a free climb, and
- * `oneway=yes` is never honoured in the other direction — on a piste it usually just restates the
- * default, so believing it would strand terrain on no evidence.
+ * `oneway=yes` is retained separately for the guarded mapped station-exit pass.
  */
 function pisteBidirectionalFor(tags: Record<string, string>): boolean | undefined {
   return tags['oneway'] === 'no' ? true : undefined;
@@ -234,6 +234,7 @@ export function normalizePiste(w: RawWay): NormPiste {
     levelKey: levelKeyFor(w.tags),
     offPiste,
     bidirectional: pisteBidirectionalFor(w.tags),
+    onewayForward: w.tags.oneway === 'yes' || undefined,
     points: toPoints(w),
   };
 }

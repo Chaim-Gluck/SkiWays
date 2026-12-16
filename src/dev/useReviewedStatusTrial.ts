@@ -23,12 +23,12 @@ export function useReviewedStatusTrial<T, A extends TrialAssessment>(
   preview: ReturnType<typeof useStatusPreview<T>>,
   spec: ReviewedTrialSpec<T, A> | null, empty: A, optedIn?: boolean,
 ) {
-  const { available, snapshot, error, busy, now, setNow, refresh } = preview;
+  const { available, snapshot, error, snapshotBlocked, busy, now, setNow, refresh } = preview;
   const [enabledFor, setEnabledFor] = useState<string | null>(null);
   const enabled = !!spec && available && (optedIn ?? (import.meta.env.DEV && enabledFor === resortId));
   const presentation: TrialPresentation<A> = spec ?? DISABLED_PRESENTATION;
   useEffect(() => { setEnabledFor(null); }, [resortId]);
-  const activeSnapshot = optedIn !== undefined && error ? null : snapshot;
+  const activeSnapshot = optedIn !== undefined && snapshotBlocked ? null : snapshot;
   const assessment = useMemo(() => (
     available && spec ? spec.assess(activeSnapshot, graph, now) : empty
   ), [available, spec, activeSnapshot, graph, now, empty]);

@@ -38,6 +38,8 @@ test('Closed today puts live refresh before the closure lists and hides it when 
   const label = escaped(en.statusPilot.refresh);
   const active = renderClosed(false);
   assert(active.includes(label));
+  assert(active.includes('Applied operator closures (1)'));
+  assert.match(active, /aria-expanded="false" aria-controls="[^"]+"/);
   assert(active.indexOf(label) < active.indexOf('Operator closure'));
   assert(active.indexOf('Operator closure') < active.indexOf('Manual closure'));
   assert(!renderClosed(undefined).includes(label));
@@ -100,17 +102,18 @@ function fixture(): MadonnaPreview {
 
 async function render(
   snapshot: MadonnaPreview, now: number, language = 'en', error: MadonnaStatusPreview['error'] = null, enabled = false,
-  displayOnly = false,
+  displayOnly = false, snapshotBlocked = error !== null && error !== 'rateLimited',
 ) {
   const i18n = createInstance();
   await i18n.init({ lng: language, resources: { en: { translation: en }, he: { translation: he } }, interpolation: { escapeValue: false } });
   let refreshes = 0;
   const preview: MadonnaStatusPreview = {
-    available: true, snapshot, now, setNow: () => {}, busy: false, error,
+    available: true, snapshot, now, setNow: () => {}, busy: false, error, snapshotBlocked,
     refresh: async () => { refreshes++; },
     assessment: assessMadonnaObservation(snapshot, now),
   };
-  const assessment = assessMadonnaRouting(snapshot, graph, now);
+  const activeSnapshot = snapshotBlocked ? null : snapshot;
+  const assessment = assessMadonnaRouting(activeSnapshot, graph, now);
   const usableReport = usableTrialAssessment(assessment, now);
   const decision = trialDecision(assessment, enabled, 'now', now, MADONNA_TRIAL);
   const trial: MadonnaRoutingTrial = {
@@ -121,7 +124,7 @@ async function render(
       key: assessment.reason === 'ready' && !usableReport ? MADONNA_TRIAL.noReviewedKey : MADONNA_TRIAL.reasonKey(assessment.reason),
     },
     navNotice: { key: usableReport ? MADONNA_TRIAL.navKey(assessment.refreshRecommended) : MADONNA_TRIAL.unverifiedKey },
-    current: (mode = 'now', at = now) => trialDecision(assessMadonnaRouting(snapshot, graph, at), enabled, mode, at, MADONNA_TRIAL),
+    current: (mode = 'now', at = now) => trialDecision(assessMadonnaRouting(activeSnapshot, graph, at), enabled, mode, at, MADONNA_TRIAL),
   };
   const html = renderToStaticMarkup(
     <I18nextProvider i18n={i18n}><MadonnaStatusPilot preview={preview} trial={displayOnly ? undefined : trial} /></I18nextProvider>,
@@ -178,6 +181,24 @@ test('Madonna shows name, number and status while hiding row details by default'
   }
 });
 
+test('Madonna keeps the same numerical row order and details when a refresh reorders the feed', async () => {
+  const first: MadonnaRow = {
+    ...row('2263', 'madonna', 'piste', 'Genziana', 'Pista rossa'),
+    ref: '45', note: 'Operator note from the first report',
+  };
+  const second: MadonnaRow = {
+    ...row('2308', 'madonna', 'piste', 'Patascoss', 'Pista rossa'),
+    ref: '94', rawStatus: 'Aperto', rawCode: '1',
+  };
+  const snapshot = { ...fixture(), items: [second, first] };
+  for (const items of [snapshot.items, [...snapshot.items].reverse()]) {
+    const html = await render({ ...snapshot, items }, Date.parse('2026-11-18T10:10:00.000Z'));
+    const labels = [...html.matchAll(/aria-label="(Details for [^"]+)"/g)].map(match => match[1]);
+    assert.deepEqual(labels, ['Details for 45 · Genziana', 'Details for 94 · Patascoss']);
+    assert(html.includes('Operator note from the first report'));
+  }
+});
+
 test('Madonna colors the reported state independently of whether a report is usable for routing', async () => {
   const snapshot = fixture();
   snapshot.items[4] = { ...snapshot.items[4], rawStatus: 'Aperto', rawCode: '1' };
@@ -190,7 +211,7 @@ test('Madonna colors the reported state independently of whether a report is usa
   const initial = await render(snapshot, now);
   assert.match(color(initial, 'Reported open') ?? '', /\bMuiChip-colorSuccess\b/);
   assert.match(color(initial, 'Reported closed') ?? '', /\bMuiChip-colorError\b/);
-  const failed = await render(snapshot, now, 'en', 'rateLimited');
+  const failed = await render(snapshot, now, 'en', 'upstream');
   assert.match(color(failed, 'Last reported open') ?? '', /\bMuiChip-colorSuccess\b/);
   assert.match(color(failed, 'Last reported closed') ?? '', /\bMuiChip-colorError\b/);
   assert(failed.includes(escaped(en.liveStatus.previousReport)));
@@ -206,6 +227,21 @@ test('Madonna colors the reported state independently of whether a report is usa
     assert.match(color(reference, en.statusPilot.state.unknown) ?? '', /\bMuiChip-colorDefault\b/);
     assert(reference.includes(escaped(en.madonnaPilot.reason[reason])));
     assert(!reference.includes(escaped(en.madonnaTrial.active)));
+  }
+});
+
+test('a refresh cooldown keeps eligible closures without reviving an invalidated or expired report', async () => {
+  const snapshot = fixture();
+  const now = Date.parse('2026-11-18T10:10:00.000Z');
+  const retained = await render(snapshot, now, 'en', 'rateLimited', true);
+  assert(retained.includes(escaped(en.liveStatus.cooldownRetained)));
+  assert(retained.includes(escaped(en.madonnaTrial.active)));
+  assert(!retained.includes(escaped(en.liveStatus.previousReport)));
+  for (const [at, blocked] of [[now, true], [Date.parse('2026-11-18T23:00:00.000Z'), false]] as const) {
+    const inactive = await render(snapshot, at, 'en', 'rateLimited', true, false, blocked);
+    assert(!inactive.includes(escaped(en.liveStatus.cooldownRetained)));
+    assert(!inactive.includes(escaped(en.madonnaTrial.active)));
+    assert(inactive.includes(escaped(en.liveStatus.previousReport)));
   }
 });
 

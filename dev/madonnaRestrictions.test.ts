@@ -356,6 +356,69 @@ test('the build audit flags shared ski-out candidates without a resort-specific 
     candidate.includes('Ahorn Übungsgelände') && candidate.includes('1~Ahorn Süd')));
 });
 
+test('the Patascoss closure overlay respects exact overlaps and the published training window', () => {
+  const fis = row('2269', { rawStatus: 'Aperto', rawCode: '1', note: '16/12 13.30-16.30 CHIUSA PER ALLENAMENTO' });
+  const nambino = row('2295', { rawStatus: 'Parzialmente aperto', rawCode: '1', note: 'tratto finale chiuso' });
+  const retrieved = '2026-12-16T11:04:00.000Z';
+  const coordinates = (id: string) => shipped.edges.find(edge => edge.id === id)!.geometry.map(p => [p.lon, p.lat]);
+  const assess = (at: string, rows = [fis, nambino]) => assessMadonnaRouting(report(rows, retrieved, retrieved), shipped, Date.parse(at));
+  const overlay = (assessment: ReturnType<typeof assess>, manualKeys: string[] = []) => {
+    const items = assessment.reviewedItems;
+    return closedGeometries(shipped, [...assessment.closedKeys, ...manualKeys], {
+      manualKeys,
+      reportedOpenEdgeIds: new Set(items.filter(item => item.canShowSharedOpen).flatMap(item => item.edgeIds)),
+      shareableClosedEdgeIds: new Set(items.filter(item => item.canShareClosureOverlay).flatMap(item => item.edgeIds)),
+    }).map(line => JSON.stringify(line));
+  };
+  const shared = ['e345', 'e346'];
+  const before = assess('2026-12-16T12:29:59.999Z');
+  for (const id of shared) {
+    assert(before.closedEdgeIds.includes(id), 'Nambino restriction must still apply to routing');
+    assert(!overlay(before).includes(JSON.stringify(coordinates(id))));
+    for (const name of ['piste:89~Nambino', 'piste:88~Fis 3 TRE']) {
+      assert(overlay(before, [name]).includes(JSON.stringify(coordinates(id))));
+    }
+  }
+  assert(overlay(before).includes(JSON.stringify(coordinates('e347'))), 'nonshared Nambino remains marked');
+  const during = assess('2026-12-16T12:30:00.000Z');
+  assert(during.closedEdgeIds.includes('e335') && during.closedEdgeIds.includes('e336'));
+  for (const id of shared) assert(overlay(during).includes(JSON.stringify(coordinates(id))));
+  const after = assess('2026-12-16T15:30:00.000Z');
+  assert(!after.closedEdgeIds.includes('e335'));
+  assert(!overlay(after).includes(JSON.stringify(coordinates('e345'))));
+  for (const rows of [[nambino], [{ ...fis, note: 'Accesso incerto' }, nambino],
+    [fis, { ...nambino, note: 'tratto comune chiuso' }]]) {
+    assert(overlay(assess('2026-12-16T12:29:59.999Z', rows)).includes(JSON.stringify(coordinates('e345'))));
+  }
+  assert(auditGraph(raw).coincidentPistes.some(group => group.includes('(e335)') && group.includes('(e345)')));
+});
+
+test('a reviewed partial-closure boundary preserves only the marked Nambino access to open Patascoss', () => {
+  const nambino = row('2295', { rawStatus: 'Parzialmente aperto', rawCode: '1', note: 'tratto finale chiuso' });
+  const patascoss = row('2308', { rawStatus: 'Aperto', rawCode: '1' });
+  const open = assessMadonnaRouting(report([nambino, patascoss]), shipped, NOW);
+  assert.deepEqual([...trialOpenEvidence(open, true).pisteAccess], ['e347']);
+  assert.deepEqual(open.closedEdgeIds, ['e344', 'e345', 'e346', 'e348', 'e404', 'e405']);
+  const chain = ['e347', 'e445'].map(id => shipped.edges.find(edge => edge.id === id)!);
+  const prefs: Preferences = { ...DEFAULT_PREFERENCES, maxDifficulty: 'red' };
+  assert(routeForEdges(shipped, prefs, chain, 'patascoss-access', open.closedKeys, new Date(NOW)));
+  for (const manual of ['edge:e347', 'piste:89~Nambino', 'piste:94~Patascoss']) {
+    assert.equal(routeForEdges(shipped, prefs, chain, 'manual-closure', [...open.closedKeys, manual], new Date(NOW)), null);
+  }
+  for (const rows of [[nambino], [nambino, row('2308')], [row('2295'), patascoss],
+    [nambino, { ...patascoss, note: 'accesso limitato' }], [{ ...nambino, note: 'chiusa al bivio' }, patascoss]]) {
+    const blocked = assessMadonnaRouting(report(rows), shipped, NOW);
+    assert(blocked.closedEdgeIds.includes('e347'));
+    assert.equal(trialOpenEvidence(blocked, true).pisteAccess.size, 0);
+  }
+  const drift = { ...shipped, edges: shipped.edges.filter(edge => edge.id !== 'e445') };
+  assert(assessMadonnaRouting(report([nambino, patascoss]), drift, NOW).closedEdgeIds.includes('e347'));
+  const expired = assessMadonnaRouting(report([nambino, patascoss]), shipped, Date.parse('2026-11-18T23:00:00Z'));
+  assert.equal(trialOpenEvidence(expired, false).pisteAccess.size, 0);
+  assert(auditGraph(raw).midPisteAccessCandidates.some(candidate =>
+    candidate.includes('89~Nambino (e347)') && candidate.includes('94~Patascoss')));
+});
+
 test('Genziana keeps only the corroborated lower run-out available and still honors manual closures', () => {
   const partial = row('2263', { rawStatus: 'Aperto', rawCode: '1', note: 'aperto solo il tratto finale' });
   const feeder = row('2264', { rawStatus: 'Aperto', rawCode: '1' });

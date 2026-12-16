@@ -1,10 +1,11 @@
-import { useMemo } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { closureLabel, type ClosableItem } from '../routing/closures';
 import { tr } from '../utils/text';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import Button from '@mui/material/Button';
+import Collapse from '@mui/material/Collapse';
 import List from '@mui/material/List';
 import ListItem from '@mui/material/ListItem';
 import ListItemButton from '@mui/material/ListItemButton';
@@ -13,6 +14,8 @@ import ListSubheader from '@mui/material/ListSubheader';
 import IconButton from '@mui/material/IconButton';
 import Checkbox from '@mui/material/Checkbox';
 import CloseIcon from '@mui/icons-material/Close';
+import ExpandLessIcon from '@mui/icons-material/ExpandLess';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import Autocomplete from '@mui/material/Autocomplete';
 import TextField from '@mui/material/TextField';
@@ -128,6 +131,9 @@ export function ClosedPanel({
   reportedClosures = [], localStatusTrial = false, liveStatusApplied = false, waitingForLiveStatus = false,
 }: Props) {
   const { t } = useTranslation();
+  const [operatorSummaryOpen, setOperatorSummaryOpen] = useState(false);
+  const operatorSummaryId = useId();
+  const collapsibleOperatorSummary = !!liveStatusRefresh && reportedClosures.length > 0;
   const closed = useMemo(() => new Set(closedKeys), [closedKeys]);
   const lifts = useMemo(() => closable.filter((i) => i.kind === 'lift'), [closable]);
   const runs = useMemo(() => closable.filter((i) => i.kind === 'piste'), [closable]);
@@ -161,20 +167,34 @@ export function ClosedPanel({
       <ClosePicker items={runs} closed={closed} label={t('closed.addRun')} onPick={onClose} onUnpick={onReopen} />
       {localStatusTrial && !waitingForLiveStatus && (
         <Box sx={{ mb: 1.5 }}>
-          <Typography variant="subtitle2">{t('statusTrial.operatorClosures')}</Typography>
-          <Typography variant="caption" color="text.secondary">{t('statusTrial.manualPrecedence')}</Typography>
-          <List dense disablePadding>
-            {reportedClosures.map(item => (
-              <ListItem key={item.id} disableGutters sx={{ gap: 1 }}>
-                <ListItemText primary={bidiName(item.name)} slotProps={{ primary: { variant: 'body2' } }} />
-                <Chip size="small" variant="outlined" color={item.partial ? 'warning' : 'error'}
-                  label={t(item.partial ? 'madonnaPilot.partialOpen' : 'statusPilot.state.closed')} />
-              </ListItem>
-            ))}
-          </List>
-          {!reportedClosures.length && (
-            <Typography variant="body2" color="text.secondary">{t('statusTrial.noOperatorClosures')}</Typography>
+          {collapsibleOperatorSummary ? (
+            <Button
+              size="small" color="inherit"
+              aria-expanded={operatorSummaryOpen} aria-controls={operatorSummaryId}
+              endIcon={operatorSummaryOpen ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+              onClick={() => setOperatorSummaryOpen(open => !open)}
+              sx={{ textTransform: 'none', px: 0.5 }}
+            >
+              {t('liveStatus.appliedClosuresSummary', { count: reportedClosures.length })}
+            </Button>
+          ) : (
+            <Typography variant="subtitle2">{t('statusTrial.operatorClosures')}</Typography>
           )}
+          <Collapse id={operatorSummaryId} in={!collapsibleOperatorSummary || operatorSummaryOpen}>
+            <Typography variant="caption" color="text.secondary">{t('statusTrial.manualPrecedence')}</Typography>
+            <List dense disablePadding>
+              {reportedClosures.map(item => (
+                <ListItem key={item.id} disableGutters sx={{ gap: 1 }}>
+                  <ListItemText primary={bidiName(item.name)} slotProps={{ primary: { variant: 'body2' } }} />
+                  <Chip size="small" variant="outlined" color={item.partial ? 'warning' : 'error'}
+                    label={t(item.partial ? 'madonnaPilot.partialOpen' : 'statusPilot.state.closed')} />
+                </ListItem>
+              ))}
+            </List>
+            {!reportedClosures.length && (
+              <Typography variant="body2" color="text.secondary">{t('statusTrial.noOperatorClosures')}</Typography>
+            )}
+          </Collapse>
         </Box>
       )}
 
