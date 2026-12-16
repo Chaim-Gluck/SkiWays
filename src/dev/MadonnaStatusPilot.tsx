@@ -129,7 +129,10 @@ export default function MadonnaStatusPilot({ preview, trial }: { preview: Madonn
                         const name = bidiName([row.ref, row.name].filter(Boolean).join(' \u00b7 '));
                         const detailsId = `${detailsPrefix}-${encodeURIComponent(row.id)}`;
                         const expanded = expandedRow === row.id;
-                        const statusKey = !ready && reading.state !== 'unknown'
+                        const review = ready && trial?.enabled ? reviewedRows.get(row.id) : undefined;
+                        const inferredSkiOut = !!review?.inferredSkiOutEdgeIds?.length;
+                        const statusKey = inferredSkiOut ? 'madonnaPilot.inferredSkiOutLabel'
+                          : review?.skiOutNeedsReview ? 'madonnaPilot.skiOutUnverified' : !ready && reading.state !== 'unknown'
                           ? `madonnaPilot.previousState.${reading.state}`
                           : reading.state === 'partial' ? 'madonnaPilot.partialOpen' : `statusPilot.state.${reading.state}`;
                         return (
@@ -140,7 +143,7 @@ export default function MadonnaStatusPilot({ preview, trial }: { preview: Madonn
                               </Typography>
                               <Chip
                                 label={t(statusKey)}
-                                color={STATE_COLOR[reading.state]}
+                                color={inferredSkiOut || review?.skiOutNeedsReview ? 'warning' : STATE_COLOR[reading.state]}
                                 variant="outlined" size="small" sx={{ flexShrink: 0 }}
                               />
                               <IconButton
@@ -168,6 +171,21 @@ export default function MadonnaStatusPilot({ preview, trial }: { preview: Madonn
                               {row.note && (
                                 <Typography component="div" variant="caption" color="text.secondary">
                                   {t('madonnaPilot.operatorNote', { note: bidiName(row.note) })}
+                                </Typography>
+                              )}
+                              {!!review?.mappedPartialOpenEdgeIds?.length && (
+                                <Typography component="div" variant="caption" color="text.secondary">
+                                  {t('madonnaPilot.reportedRunOut')}
+                                </Typography>
+                              )}
+                              {inferredSkiOut && (
+                                <Typography component="div" variant="caption" color="text.secondary">
+                                  {t('madonnaPilot.inferredSkiOutDetail')}
+                                </Typography>
+                              )}
+                              {review?.skiOutNeedsReview && (
+                                <Typography component="div" variant="caption" color="text.secondary">
+                                  {t('madonnaPilot.skiOutUnverifiedDetail')}
                                 </Typography>
                               )}
                               {row.kind === 'lift' && !row.missing && (

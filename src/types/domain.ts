@@ -84,6 +84,8 @@ export interface GraphNode {
  */
 export interface GraphEdge {
   id: string;
+  /** Runtime only: the original directed edge for a temporary start along it. */
+  routeStartParentId?: string;
   from: string;
   to: string;
   kind: EdgeKind;
@@ -473,6 +475,7 @@ export interface RouteStats {
     retrievedAt?: string;
     validUntil?: string;
     applied: boolean;
+    liveOpeningEdgeIds?: readonly string[];
     notice: TextRef;
   };
 }
@@ -506,6 +509,7 @@ export interface DisplayStep {
   /** Slope number (OSM ref) when the piste has one; many resorts don't number pistes. */
   ref?: string;
   isDownload?: boolean;
+  alreadyOnLift?: boolean;
   synthetic: boolean;
   custom: boolean;
   /** Inclusive leg-index range this step covers (for map highlight). */

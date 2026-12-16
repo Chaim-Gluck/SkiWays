@@ -41,6 +41,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
+import DialogActions from '@mui/material/DialogActions';
 import { PanelShell } from './components/PanelShell';
 import LightModeIcon from '@mui/icons-material/LightMode';
 import DarkModeIcon from '@mui/icons-material/DarkMode';
@@ -86,11 +87,12 @@ import { nearestNode, nearestResort } from './utils/nearest';
 import { PreviewPrompt, type PreviewReason } from './components/PreviewPrompt';
 import { distance3dM, haversineM, projectOnPolyline } from './utils/geo';
 import { planRoutes, findLongestRuns, routeForEdges, routeForNavigation, type PlanResult, type LongestRun } from './routing/plan';
+import { findRouteStart, graphWithRouteStart, type EdgeStart, type StartCandidate } from './routing/routeStart';
 import { closedRemainingEdges, heldClosureEdges } from './routing/routeAvailability';
 import { mergeCurrentClosures } from './routing/closurePolicy';
 import { useCerviniaRoutingTrial } from './dev/useCerviniaRoutingTrial';
 import { useMadonnaRoutingTrial } from './dev/useMadonnaRoutingTrial';
-import { trialProvenance } from './dev/statusTrial';
+import { trialOpenEvidence, trialProvenance } from './dev/statusTrial';
 import { MADONNA_STATUS_RESORT } from './dev/madonnaStatus';
 import { reviewedLocalResort } from './dev/reviewedLocalResort';
 import { buildRoutePath, snapToRoute, sliceAt, remainingStats, nextStep, stepTransitions, type RoutePath } from './routing/navigation';
@@ -257,6 +259,10 @@ export default function App() {
   const [fromCustom, setFromCustom] = useState<string | null>(null);
   const [toCustom, setToCustom] = useState<string | null>(null);
   const [pinMode, setPinMode] = useState<'from' | 'to' | null>(null);
+  const [edgeStart, setEdgeStart] = useState<EdgeStart | null>(null);
+  const [startChoices, setStartChoices] = useState<StartCandidate[]>([]);
+  const startSequence = useRef(0);
+  const startRequest = useRef(0);
   const [previewDismissed, setPreviewDismissed] = useState(false);
   const [longestDismissed, setLongestDismissed] = useState(false);
   const isMobile = useMediaQuery('(max-width:820px)');
@@ -381,6 +387,9 @@ export default function App() {
     setLongestIdx(0);
     setFocusGeometry(null);
     setFromNodeId(null);
+    setEdgeStart(null);
+    setStartChoices([]);
+    startRequest.current++;
     setToNodeId(null);
     setCustomEdges(loadCustomEdges(resortId));
     setCustomNodes(loadCustomNodes(resortId));
@@ -413,10 +422,19 @@ export default function App() {
     if (!routingGraph) return null;
     return buildEffectiveGraph(routingGraph, customNodes, customEdges);
   }, [routingGraph, customNodes, customEdges]);
+  const graphForStart = useRef(effectiveGraph);
+  graphForStart.current = effectiveGraph;
+  const activeEdgeStart = edgeStart?.nodeId === fromNodeId ? edgeStart : null;
+  const startingOnLift = activeEdgeStart?.candidate.edge.kind === 'lift';
+  const plannerGraph = useMemo(() => effectiveGraph && activeEdgeStart
+    ? graphWithRouteStart(effectiveGraph, activeEdgeStart)
+    : effectiveGraph, [effectiveGraph, activeEdgeStart]);
   const cerviniaTrial = useCerviniaRoutingTrial(resortId, effectiveGraph);
   const madonnaTrial = useMadonnaRoutingTrial(resortId, effectiveGraph, wantsLiveStatus);
   const statusTrial = wantsLiveStatus ? madonnaTrial : cerviniaTrial;
   const liveStatusApplied = wantsLiveStatus && madonnaTrial.usableReport;
+  const openEvidence = useMemo(() => trialOpenEvidence(madonnaTrial.assessment, liveStatusApplied),
+    [madonnaTrial.assessment, liveStatusApplied]);
   const waitingForLiveStatus = wantsLiveStatus && !madonnaTrial.error
     && ((!madonnaTrial.snapshot) || (madonnaTrial.preview.assessment.reason === 'ready'
       && !effectiveGraph && status?.kind === 'loadingResort'));
@@ -428,8 +446,8 @@ export default function App() {
     [closedKeys, statusTrial.keys, statusTrial.enabled, statusTrial.usableReport, statusTrial.assessment.validUntil, statusTrial.now],
   );
   const currentClosedEdgeIds = useMemo(
-    () => effectiveGraph ? resolveClosedEdgeIds(effectiveGraph, currentClosedKeys) : new Set<string>(),
-    [effectiveGraph, currentClosedKeys],
+    () => plannerGraph ? resolveClosedEdgeIds(plannerGraph, currentClosedKeys) : new Set<string>(),
+    [plannerGraph, currentClosedKeys],
   );
   const reportedClosures = statusTrial.enabled && statusTrial.usableReport
     ? statusTrial.assessment.reviewedItems.filter(item => item.state === 'closed' || item.state === 'partial')
@@ -437,7 +455,8 @@ export default function App() {
         const name = 'mappedSectionsOnly' in item && item.mappedSectionsOnly
           ? t('madonnaPilot.mappedClosureName', { name: item.name }) : item.name;
         return { id: item.sourceId, name: item.state === 'partial'
-          ? t('madonnaPilot.partialClosureName', { name }) : name, kind: item.kind, partial: item.state === 'partial' };
+          ? t('madonnaPilot.partialClosureName', { name })
+          : name, kind: item.kind, partial: item.state === 'partial' };
       })
     : [];
   const previousStatusSignature = useRef(statusTrial.signature);
@@ -464,16 +483,28 @@ export default function App() {
     const assessment = current.assessment;
     const operatingStatus = trialProvenance(current, at);
     return {
-      at, operatingStatus, signature: current.signature, hasOperatorClosures: current.keys.length > 0,
+      at, operatingStatus, openEvidence: trialOpenEvidence(assessment, current.applied),
+      signature: current.signature, hasOperatorClosures: current.keys.length > 0,
       closedKeys: mergeCurrentClosures(closedRef.current, {
         enabled: current.enabled, eligible: current.applied,
         validUntil: assessment.validUntil, keys: current.keys,
       }, mode, at),
     };
   };
-  const stampRoute = (route: Route, operatingStatus: RouteStats['operatingStatus']): Route => (
-    operatingStatus ? { ...route, stats: { ...route.stats, operatingStatus } } : route
-  );
+  const routeStatus = (edgeIds: readonly string[], context: ReturnType<typeof planningContext>): RouteStats['operatingStatus'] => {
+    if (!context.operatingStatus) return undefined;
+    const liveOpeningEdgeIds = [...new Set(edgeIds.map(id => edgeMap.get(id)?.routeStartParentId ?? id)
+      .filter(id => context.openEvidence.partial.has(id) || context.openEvidence.skiOuts.has(id)))];
+    return liveOpeningEdgeIds.length ? {
+      ...context.operatingStatus, liveOpeningEdgeIds,
+      notice: { key: liveOpeningEdgeIds.some(id => context.openEvidence.skiOuts.has(id))
+        ? 'madonnaPilot.inferredSkiOutRoute' : 'madonnaPilot.reportedRunOutRoute' },
+    } : context.operatingStatus;
+  };
+  const stampRoute = (route: Route, context: ReturnType<typeof planningContext>): Route => {
+    const operatingStatus = routeStatus(route.legs.map(leg => leg.edgeId), context);
+    return operatingStatus ? { ...route, stats: { ...route.stats, operatingStatus } } : route;
+  };
 
   const effectiveGeo = useMemo<GeoFeatureCollection | null>(() => {
     if (!routingGeo) return null;
@@ -589,15 +620,15 @@ export default function App() {
 
   const nodeMap = useMemo(() => {
     const m = new Map<string, GraphNode>();
-    effectiveGraph?.nodes.forEach((n) => m.set(n.id, n));
+    plannerGraph?.nodes.forEach((n) => m.set(n.id, n));
     return m;
-  }, [effectiveGraph]);
+  }, [plannerGraph]);
 
   const edgeMap = useMemo(() => {
     const m = new Map<string, GraphEdge>();
-    effectiveGraph?.edges.forEach((e) => m.set(e.id, e));
+    plannerGraph?.edges.forEach((e) => m.set(e.id, e));
     return m;
-  }, [effectiveGraph]);
+  }, [plannerGraph]);
 
   const pointFor = (nodeId: string | null): LonLat | null => {
     if (!nodeId) return null;
@@ -710,21 +741,38 @@ export default function App() {
     () => navRoute ? closedRemainingEdges(navRoute, currentClosedEdgeIds, firstRemainingLeg) : [],
     [navRoute, currentClosedEdgeIds, firstRemainingLeg],
   );
+  const unsupportedOpenings = useCallback((confirmed: ReadonlySet<string>) => {
+    const ids = navRoute?.stats.operatingStatus?.liveOpeningEdgeIds;
+    if (!navRoute || !ids?.length) return [];
+    return navRoute.legs.slice(firstRemainingLeg).flatMap(leg => {
+      const id = edgeMap.get(leg.edgeId)?.routeStartParentId ?? leg.edgeId;
+      return ids.includes(id) && !confirmed.has(id) ? [id] : [];
+    });
+  }, [navRoute, firstRemainingLeg, edgeMap]);
+  const lostOpenings = useMemo(() => {
+    const unsupported = new Set(unsupportedOpenings(openEvidence.open));
+    return navRoute?.legs.slice(firstRemainingLeg)
+      .filter(leg => unsupported.has(edgeMap.get(leg.edgeId)?.routeStartParentId ?? leg.edgeId))
+      .map(leg => leg.edgeId) ?? [];
+  }, [navRoute, firstRemainingLeg, edgeMap, unsupportedOpenings, openEvidence.open]);
   useEffect(() => {
     setNavClosureHold(previous => {
       if (!navRoute) return null;
       const held = previous?.route === navRoute ? previous.edgeIds : [];
-      const remaining = heldClosureEdges(navRoute, held, newlyBlocked, firstRemainingLeg);
+      const remaining = heldClosureEdges(navRoute, held, [...newlyBlocked, ...lostOpenings], firstRemainingLeg);
       if (!remaining.length) return null;
       if (previous?.route === navRoute && JSON.stringify(previous.edgeIds) === JSON.stringify(remaining)) return previous;
       return { route: navRoute, edgeIds: remaining };
     });
-  }, [navRoute, newlyBlocked, firstRemainingLeg]);
+  }, [navRoute, newlyBlocked, lostOpenings, firstRemainingLeg]);
   const heldRemaining = navRoute && navClosureHold?.route === navRoute
     ? closedRemainingEdges(navRoute, new Set(navClosureHold.edgeIds), firstRemainingLeg) : [];
-  const navNeedsReview = newlyBlocked.length > 0 || heldRemaining.length > 0;
+  const navNeedsReview = newlyBlocked.length > 0 || heldRemaining.length > 0 || lostOpenings.length > 0;
+  const upcomingLeg = navRoute?.legs[firstRemainingLeg];
+  const onStartingLift = startingOnLift && upcomingLeg?.kind === 'lift'
+    && !!edgeMap.get(upcomingLeg.edgeId)?.routeStartParentId;
   const navRestrictionNotice: TextRef | undefined = navNeedsReview
-    ? { key: newlyBlocked.length ? 'statusTrial.navClosed' : 'statusTrial.navReview' }
+    ? { key: newlyBlocked.length ? 'statusTrial.navClosed' : lostOpenings.length ? 'madonnaPilot.openingUnverified' : 'statusTrial.navReview' }
     : undefined;
   const previewHasRealFix = previewMode && !!live.position && !isFarFromResort(live.position);
   const voicePath = navPath?.totalM && (previewMode ? !previewHasRealFix : !simPos) ? navPath : null;
@@ -739,7 +787,8 @@ export default function App() {
     const { snap, step, rem } = navData;
     const uncertain = (leg: number) => {
       const edge = edgeMap.get(navRoute.legs[leg]?.edgeId);
-      return !edge || !!(edge.synthetic || edge.custom || edge.offPiste);
+      return !edge || !!(edge.synthetic || edge.custom || edge.offPiste)
+        || openEvidence.skiOuts.has(edge.routeStartParentId ?? edge.id);
     };
     return {
       position, snap, step, remainingM: rem.distM,
@@ -747,7 +796,7 @@ export default function App() {
       uncertainNext: step.next != null && uncertain(step.next.fromLeg),
       previewJump: previewMode && simPos?.previewJump,
     };
-  }, [navData, navRoute, voicePath, navNeedsReview, previewMode, simPos, live.tracking, live.position, edgeMap]);
+  }, [navData, navRoute, voicePath, navNeedsReview, previewMode, simPos, live.tracking, live.position, edgeMap, openEvidence.skiOuts]);
   const navVoice = useNavigationVoice(voicePath, voiceSample, previewMode ? 'preview' : 'live', voiceGuidance, language, t, notify);
   useEffect(() => {
     if (storedVoiceGuidance === null) notify(t('nav.voice.notLoaded'), 'warning');
@@ -832,12 +881,14 @@ export default function App() {
   };
 
   const startNav = () => {
-    if (!selected || !effectiveGraph) {
+    if (!selected || !plannerGraph) {
       notify(t('app.notice.navNoRoute'), 'warning');
       return;
     }
     const context = planningContext('now');
-    const current = routeForNavigation(effectiveGraph, prefs, selected, context.closedKeys, new Date(context.at));
+    const openingUnverified = selected.stats.operatingStatus?.liveOpeningEdgeIds?.some(id => !context.openEvidence.open.has(id));
+    const current = openingUnverified ? null
+      : routeForNavigation(plannerGraph, prefs, selected, context.closedKeys, new Date(context.at));
     if (!current) {
       notify(t('statusTrial.routeChanged'), 'warning');
       setPlan(null);
@@ -846,7 +897,7 @@ export default function App() {
       return;
     }
     setNavClosureHold(null);
-    setNavRoute(stampRoute(current, context.operatingStatus));
+    setNavRoute(stampRoute(current, context));
     setFollowing(true);
     setPanelOpen(false);
     previewAsked.current = false;
@@ -912,6 +963,9 @@ export default function App() {
    */
   const clearPlan = () => {
     setFromNodeId(null);
+    setEdgeStart(null);
+    setStartChoices([]);
+    startRequest.current++;
     setToNodeId(null);
     setFromCustom(null);
     setToCustom(null);
@@ -930,6 +984,10 @@ export default function App() {
     setFocusGeometry(null);
   }, [closedKeys]);
   const rerouteFromHere = () => {
+    if (onStartingLift) {
+      notify(t('app.startPoint.waitForStation'), 'warning');
+      return;
+    }
     const destination = navRoute?.legs.at(-1)?.toNodeId ?? toNodeId;
     if (!effectiveGraph || !userPos || !destination || (!simPos && isFarFromResort(userPos))) {
       notify(t('statusTrial.rerouteNeedsFix'), 'warning');
@@ -944,14 +1002,14 @@ export default function App() {
       toNodeId: destination,
       timing: { mode: 'now' },
       prefs,
-      closedKeys: context.closedKeys,
+      closedKeys: [...context.closedKeys, ...unsupportedOpenings(context.openEvidence.open).map(id => `edge:${id}`)],
     });
     if (result.error || !result.routes.length) {
       notify(context.hasOperatorClosures ? t('statusTrial.noRoute')
         : result.error ? tr(t, result.error) : t('app.notice.navNoRouteHere'), 'warning');
       return;
     }
-    const routes = result.routes.map(route => stampRoute(route, context.operatingStatus));
+    const routes = result.routes.map(route => stampRoute(route, context));
     planStatusSignature.current = context.signature;
     setPlan({ ...result, routes });
     setPlanTimingMode('now');
@@ -1020,6 +1078,40 @@ export default function App() {
     black: (prefs.speeds.skiSpeedByColor.black ?? progressSpeedMps('black', prefs.skillLevel)) * SNAKE_FACTOR.black,
   };
 
+  const chooseEdgeStart = useCallback((candidate: StartCandidate) => {
+    const nodeId = `route-start-${++startSequence.current}`;
+    setEdgeStart({ candidate, nodeId });
+    setFromNodeId(nodeId);
+    setFromCustom(null);
+    setStartChoices([]);
+    setPlan(null);
+    setSelectedRange(null);
+    setFocusGeometry(null);
+    if (candidate.edge.kind === 'lift') setTimingMode('now');
+  }, []);
+
+  const chooseStartNode = useCallback((id: string | null, label: string | null) => {
+    startRequest.current++;
+    setStartChoices([]);
+    if (activeEdgeStart) {
+      setEdgeStart(null);
+      setPlan(null);
+      setSelectedRange(null);
+      setFocusGeometry(null);
+    }
+    setFromNodeId(id);
+    setFromCustom(label);
+  }, [activeEdgeStart]);
+
+  const pickStartAt = useCallback((point: LonLat, radiusM: number, locationLabel?: string) => {
+    if (!effectiveGraph) return;
+    const { node, candidates } = findRouteStart(effectiveGraph, { ...point, ele: null }, radiusM);
+    if (node) chooseStartNode(node.id, locationLabel ?? node.name ?? t('app.startPoint.pinned'));
+    else if (candidates.length === 1 && candidates[0].edge.kind === 'piste') chooseEdgeStart(candidates[0]);
+    else if (candidates.length) setStartChoices(candidates);
+    else notify(t('app.startPoint.noMatch'), 'warning');
+  }, [effectiveGraph, chooseEdgeStart, chooseStartNode, notify, t]);
+
   const handleMapClick = useCallback(
     (p: LonLat) => {
       if (linkPinMode) {
@@ -1032,23 +1124,24 @@ export default function App() {
         return;
       }
       if (!pinMode || !effectiveGraph) return;
-      const n = nearestNode(effectiveGraph, p.lon, p.lat);
-      if (!n) return;
+      startRequest.current++;
       if (pinMode === 'from') {
-        setFromNodeId(n.id);
-        setFromCustom(n.name ?? 'Pinned location');
+        pickStartAt(p, 32);
       } else {
+        const n = nearestNode(effectiveGraph, p.lon, p.lat);
+        if (!n) return;
         setToNodeId(n.id);
         setToCustom(n.name ?? 'Pinned location');
       }
       setPinMode(null);
       if (isMobile) setPanelOpen(true);
     },
-    [pinMode, linkPinMode, effectiveGraph, isMobile],
+    [pinMode, linkPinMode, effectiveGraph, isMobile, pickStartAt],
   );
 
   // Enter map-pin mode; on mobile also minimise the sheet so the map is tappable.
   const enterPinMode = (which: 'from' | 'to') => {
+    if (which === 'from') startRequest.current++;
     setPinMode((cur) => {
       const next = cur === which ? null : which;
       if (next && isMobile) setPanelOpen(false);
@@ -1071,42 +1164,59 @@ export default function App() {
       notify(t('app.notice.geoUnavailable'), 'warning');
       return;
     }
+    const request = which === 'from' ? ++startRequest.current : 0;
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        if (graphForStart.current !== effectiveGraph) return;
+        if (which === 'from') {
+          if (startRequest.current !== request) return;
+          const { latitude: lat, longitude: lon, accuracy } = pos.coords;
+          if (!(accuracy > 0 && accuracy <= 40)) {
+            notify(t('app.startPoint.inaccurate'), 'warning');
+            return;
+          }
+          pickStartAt({ lat, lon }, Math.max(20, accuracy), t('app.point.myLocation'));
+          return;
+        }
         const n = nearestNode(effectiveGraph, pos.coords.longitude, pos.coords.latitude);
         if (!n) return;
-        if (which === 'from') { setFromNodeId(n.id); setFromCustom(t('app.point.myLocation')); }
-        else { setToNodeId(n.id); setToCustom(t('app.point.myLocation')); }
+        setToNodeId(n.id);
+        setToCustom(t('app.point.myLocation'));
       },
       () => notify(t('app.notice.geoFailedPick'), 'warning'),
-      { timeout: 5000 },
+      { timeout: 5000, enableHighAccuracy: which === 'from' },
     );
   };
 
   const doPlan = (fromId: string | null = fromNodeId, toId: string | null = toNodeId) => {
-    if (!effectiveGraph || !fromId || !toId) {
+    if (!fromId || !toId) {
       notify(t('app.notice.pickBoth'), 'warning');
       return;
     }
-    const context = planningContext(timingMode);
-    const result = planRoutes(effectiveGraph, {
+    if (!plannerGraph) {
+      notify(t('app.startPoint.noMatch'), 'warning');
+      return;
+    }
+    const mode = startingOnLift ? 'now' : timingMode;
+    const context = planningContext(mode);
+    const result = planRoutes(plannerGraph, {
       resortId,
       fromNodeId: fromId,
       toNodeId: toId,
       timing:
-        timingMode === 'arrive_by'
+        mode === 'arrive_by'
           ? { mode: 'arrive_by', time: new Date(arriveTime).toISOString() }
           : { mode: 'now' },
       prefs,
       closedKeys: context.closedKeys,
     });
-    result.routes = result.routes.map(route => stampRoute(route, context.operatingStatus));
+    result.routes = result.routes.map(route => stampRoute(route, context));
     planStatusSignature.current = context.signature;
     if (context.hasOperatorClosures && result.error?.key === 'plan.error.noneClosures') {
       result.error = { key: 'statusTrial.noRoute' };
     }
     setPlan(result);
-    setPlanTimingMode(timingMode);
+    setPlanTimingMode(mode);
     setSelectedRoute(0);
     setSelectedRange(null);
     setFocusGeometry(null);
@@ -1208,8 +1318,7 @@ export default function App() {
       (pos) => {
         const n = effectiveGraph ? nearestNode(effectiveGraph, pos.coords.longitude, pos.coords.latitude) : null;
         if (!n) { notify(t('app.notice.geoPlaceFailedFrom'), 'warning'); return; }
-        setFromNodeId(n.id);
-        setFromCustom(t('app.point.myLocation'));
+        chooseStartNode(n.id, t('app.point.myLocation'));
         doPlan(n.id, toId);
       },
       () => notify(t('app.notice.geoFailedFrom'), 'warning'),
@@ -1381,7 +1490,7 @@ export default function App() {
       startName: nodeLabelFor(r.startNodeId),
       endName: nodeLabelFor(r.endNodeId),
       usesInferred: r.edges.some((e) => e.synthetic && !e.custom),
-      operatingStatus: context.operatingStatus,
+      operatingStatus: routeStatus(r.edges.map(edge => edge.id), context),
     }));
     longestStatusSignature.current = context.signature;
     setLongestRuns(named);
@@ -1430,7 +1539,9 @@ export default function App() {
   const navigateToLongestEnd = () => {
     if (!currentLongest || !effectiveGraph) return;
     const context = planningContext('now');
-    const replay = routeForEdges(effectiveGraph, prefs, currentLongest.edges, 'longest-run', context.closedKeys, new Date(context.at));
+    const openingUnverified = currentLongest.operatingStatus?.liveOpeningEdgeIds?.some(id => !context.openEvidence.open.has(id));
+    const replay = openingUnverified ? null
+      : routeForEdges(effectiveGraph, prefs, currentLongest.edges, 'longest-run', context.closedKeys, new Date(context.at));
     if (!replay) {
       setLongestRuns(null);
       setFocusGeometry(null);
@@ -1439,12 +1550,11 @@ export default function App() {
     }
     // You're at the top and want to ski THIS run — show the exact longest run as the route
     // (not a fresh A→B search that would find different options).
-    setFromNodeId(currentLongest.startNodeId);
-    setFromCustom(currentLongest.startName);
+    chooseStartNode(currentLongest.startNodeId, currentLongest.startName);
     setToNodeId(currentLongest.endNodeId);
     setToCustom(currentLongest.endName);
     setFocusGeometry(null);
-    const route = stampRoute(replay, context.operatingStatus);
+    const route = stampRoute(replay, context);
     planStatusSignature.current = context.signature;
     setPlan({ routes: [route] });
     setPlanTimingMode('now');
@@ -1502,7 +1612,13 @@ export default function App() {
 
   const points = graph?.points ?? [];
 
-  const fromLabel = fromCustom ?? (fromNodeId ? nodeLabelFor(fromNodeId) : null);
+  const startCandidateLabel = ({ edge }: StartCandidate) => edge.kind === 'lift'
+    ? t(edge.isDownload ? 'app.startPoint.liftDown' : 'app.startPoint.liftUp', {
+      name: bidiName(edge.liftName || t('step.lift.any')),
+    })
+    : [edge.pisteRef, edge.pisteName].filter(Boolean).join(' · ') || t('app.startPoint.unnamedPiste');
+  const fromLabel = activeEdgeStart ? startCandidateLabel(activeEdgeStart.candidate)
+    : fromCustom ?? (fromNodeId ? nodeLabelFor(fromNodeId) : null);
   const toLabel = toCustom ?? (toNodeId ? nodeLabelFor(toNodeId) : null);
   const planSummary =
     fromLabel || toLabel
@@ -1711,8 +1827,8 @@ export default function App() {
               end="start"
               points={points}
               valueNodeId={fromNodeId}
-              customLabel={fromCustom}
-              onPick={(id) => { setFromNodeId(id); setFromCustom(null); }}
+              customLabel={activeEdgeStart ? startCandidateLabel(activeEdgeStart.candidate) : fromCustom}
+              onPick={(id) => chooseStartNode(id, null)}
               onUseLocation={() => pickLocationFor('from')}
               onPinMode={() => enterPinMode('from')}
               pinActive={pinMode === 'from'}
@@ -1753,7 +1869,7 @@ export default function App() {
                     onChange={(_, v) => v && setTimingMode(v)}
                   >
                     <ToggleButton value="now">{t('app.plan.now')}</ToggleButton>
-                    <ToggleButton value="arrive_by">{t('app.plan.arriveBy')}</ToggleButton>
+                    <ToggleButton value="arrive_by" disabled={startingOnLift}>{t('app.plan.arriveBy')}</ToggleButton>
                   </ToggleButtonGroup>
                   {timingMode === 'arrive_by' && (
                     <ArriveTimePicker value={arriveTime} onChange={setArriveTime} />
@@ -2149,8 +2265,10 @@ export default function App() {
                 onExit={exitNav}
                 onReroute={rerouteFromHere}
                 routeWarning={navRestrictionNotice}
-                canReroute={!!userPos && posAtResort}
-                statusNotice={statusTrial.enabled ? statusTrial.navNotice : undefined}
+                canReroute={!!userPos && posAtResort && !onStartingLift}
+                rerouteUnavailable={onStartingLift ? t('app.startPoint.waitForStation') : undefined}
+                statusNotice={navRoute.stats.operatingStatus?.liveOpeningEdgeIds?.length && !navNeedsReview
+                  ? navRoute.stats.operatingStatus.notice : statusTrial.enabled ? statusTrial.navNotice : undefined}
                 onRefreshStatus={statusTrial.enabled ? statusTrial.refresh : undefined}
                 statusBusy={statusTrial.busy}
                 sim={previewMode || import.meta.env.DEV
@@ -2329,6 +2447,25 @@ export default function App() {
         }}
         onDecline={declinePreview}
       />
+      <Dialog
+        open={startChoices.length > 0} onClose={() => setStartChoices([])}
+        aria-labelledby="route-start-choice" maxWidth="xs" fullWidth sx={mapCenteredSx(isMobile)}
+        slotProps={{ paper: { dir } }}
+      >
+        <DialogTitle id="route-start-choice">{t('app.startPoint.choose')}</DialogTitle>
+        <DialogContent>
+          {startChoices.some(({ edge }) => edge.kind === 'lift') && (
+            <Typography variant="body2" sx={{ mb: 1.5 }}>{t('app.startPoint.confirmLift')}</Typography>
+          )}
+          {startChoices.map(candidate => (
+            <Button key={candidate.edge.id} variant="outlined" fullWidth
+              onClick={() => chooseEdgeStart(candidate)} sx={{ mb: 1, textTransform: 'none' }}>
+              {startCandidateLabel(candidate)}
+            </Button>
+          ))}
+        </DialogContent>
+        <DialogActions><Button onClick={() => setStartChoices([])}>{t('common.cancel')}</Button></DialogActions>
+      </Dialog>
       {/* Custom links: a dialog rather than a panel card. The feature is spatial and occasional -
           you draw on the map, then occasionally prune the list - so it earns more room when it is
           open and none at all when it is not. Full screen on mobile, where the 68vh sheet was the

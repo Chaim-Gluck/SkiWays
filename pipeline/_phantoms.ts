@@ -17,6 +17,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { GraphEdge, ResortGraph } from '../src/types/domain';
 import { DEFAULT_GRAPH_CONSTANTS } from '../src/config/graphConstants';
+import { pisteClosureKey } from '../src/routing/closures';
+import { isMappedSkiOutEdge, traceSkiOutPrefix } from '../src/routing/skiOutPrefix';
 import { loadOverrides } from './lib/overrides';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -134,6 +136,7 @@ export interface AuditResult {
    */
   disconnectedAccepted: string[];
   longConnections: string[];
+  sharedSkiOutCandidates: string[];
   uphillFlats: number;
   /**
    * Machine-readable copy of `potholes`, for the map overlay. The text form is for the console and
@@ -165,6 +168,27 @@ export function auditGraph(graph: ResortGraph, acceptedDeadEnds?: Set<string>): 
   for (const e of graph.edges) {
     (out.get(e.from) ?? out.set(e.from, []).get(e.from)!).push(e);
     (inc.get(e.to) ?? inc.set(e.to, []).get(e.to)!).push(e);
+  }
+  const sharedSkiOutCandidates: string[] = [];
+  for (const lift of graph.edges) {
+    const top = nodeById.get(lift.to);
+    if (lift.kind !== 'lift' || lift.isDownload || lift.dropM <= 0 || lift.synthetic
+      || lift.liftType === 'people_mover' || top?.kind !== 'lift_station') continue;
+    const outgoing = (id: string) => out.get(id) ?? [];
+    const first = outgoing(top.id)[0];
+    const owner = first && isMappedSkiOutEdge(first) ? pisteClosureKey(first) : null;
+    if (!owner) continue;
+    const prefix = traceSkiOutPrefix(outgoing, top.id, edge => pisteClosureKey(edge) === owner);
+    if (!prefix?.edges.length) continue;
+    const paths = outgoing(prefix.end).filter(isMappedSkiOutEdge);
+    if (!paths.some(edge => pisteClosureKey(edge) === owner)) continue;
+    const branches = new Set(paths.map(pisteClosureKey).filter(key => key && key !== owner
+      && !(inc.get(prefix.end) ?? []).some(edge => isMappedSkiOutEdge(edge) && pisteClosureKey(edge) === key)));
+    if (!branches.size) continue;
+    const metres = Math.round(prefix.edges.reduce((sum, edge) => sum + edge.lengthM, 0));
+    const { lat, lon } = top.point;
+    sharedSkiOutCandidates.push(`${lift.liftName ?? lift.id} (${lift.id}): ${owner} ` +
+      `via ${prefix.edges.map(edge => edge.id).join(', ')} (${metres} m) to ${[...branches].join(', ')}\n      ${osmLink(lat, lon)}`);
   }
   const stations = graph.nodes.filter((n) => n.kind === 'lift_station');
   const nearestStationM = (p: { lon: number; lat: number }): number =>
@@ -375,7 +399,7 @@ export function auditGraph(graph: ResortGraph, acceptedDeadEnds?: Set<string>): 
   }
   longConns.sort((a, b) => parseInt(b) - parseInt(a));
 
-  return { reversal, potholes, potholeMarks, disconnected, disconnectedAccepted, longConnections: longConns, uphillFlats };
+  return { reversal, potholes, potholeMarks, disconnected, disconnectedAccepted, longConnections: longConns, uphillFlats, sharedSkiOutCandidates };
 }
 
 /** One-line summary for build output (empty string when nothing actionable). */
@@ -384,6 +408,7 @@ export function auditSummary(r: AuditResult): string {
   if (r.reversal.length) parts.push(`${r.reversal.length} reversal candidate(s)`);
   if (r.potholes.length) parts.push(`${r.potholes.length} pothole sink(s)`);
   if (r.longConnections.length) parts.push(`${r.longConnections.length} long connection(s)`);
+  if (r.sharedSkiOutCandidates.length) parts.push(`${r.sharedSkiOutCandidates.length} possible shared ski-out(s)`);
   return parts.join(', ');
 }
 
@@ -401,6 +426,8 @@ function printAudit(id: string, r: AuditResult): void {
   }
   console.log(`LONG connections (>${LONG_CONNECTION_M}m, review skiable vs road/bus): ${r.longConnections.length}`);
   r.longConnections.forEach((s) => console.log('  ↔ ' + s));
+  console.log(`POSSIBLE shared ski-outs (verify against resort information; not openings): ${r.sharedSkiOutCandidates.length}`);
+  r.sharedSkiOutCandidates.forEach(s => console.log('  ' + s));
   console.log(`(supplementary) uphill "flat" traverses Δ>${UPHILL_FLAT_TOL}m, non-synthetic: ${r.uphillFlats}`);
 }
 

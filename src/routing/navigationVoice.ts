@@ -41,6 +41,7 @@ function stepAction(step: DisplayStep, uncertain: boolean): TextRef {
   if (uncertain) return { key: 'nav.voice.checkMap' };
   const name = spokenName(step.name);
   if (step.kind === 'lift') {
+    if (step.alreadyOnLift) return { key: 'nav.voice.stayOnLift' };
     const lift = name ? 'lift' : 'unnamedLift';
     return { key: `nav.voice.${lift}${step.isDownload ? 'Down' : ''}`, params: { name } };
   }

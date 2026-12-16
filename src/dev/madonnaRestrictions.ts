@@ -8,7 +8,7 @@ import {
 import { resolveReviewedFeature, REVIEWED_GEOMETRY_TOLERANCE_M } from './reviewedFeatures.ts';
 import { fetchedTimestamp } from './statusClock.ts';
 import { meetsReviewedGrade } from './reviewedPisteGrades';
-import { resolveSharedPiste } from './reviewedSharedPistes';
+import { resolveReviewedSkiOut, resolveSharedPiste } from './reviewedSharedPistes';
 
 export type MadonnaReviewHold = 'activity' | 'identity' | 'extent' | 'unmapped' | 'grade'
   | 'source-changed' | 'graph-changed' | 'conflict' | 'not-reviewed';
@@ -22,6 +22,9 @@ export interface ReviewedMadonnaItem {
   mappedSectionsOnly?: true;
   state: 'open' | 'closed' | 'partial' | 'unknown';
   restrictedEdgeIds?: readonly string[];
+  mappedPartialOpenEdgeIds?: readonly string[];
+  inferredSkiOutEdgeIds?: readonly string[];
+  skiOutNeedsReview?: true;
 }
 
 export interface MadonnaRoutingAssessment {
@@ -66,6 +69,59 @@ function partialRestrictions(
       && edge.kind === 'piste' && !edge.synthetic && !edge.custom && !edge.offPiste && !edge.area
       && !edge.skeletonArm && !edge.spineDuplicate)) return edges;
   return lower;
+}
+
+function mapReportedRunOut(
+  rule: NonNullable<MadonnaReviewedMapping['reportedRunOut']>,
+  edges: readonly GraphEdge[],
+  feeder: readonly GraphEdge[],
+  nodes: ReadonlyMap<string, GraphNode>,
+): string[] {
+  const near = (id: string, [lon, lat]: readonly [number, number]) => {
+    const node = nodes.get(id);
+    return !!node && haversineM(node.point, { lon, lat, ele: null }) <= REVIEWED_GEOMETRY_TOLERANCE_M;
+  };
+  if (edges.some(edge => edge.kind !== 'piste')) return [];
+  const out = new Map(edges.map(edge => [edge.from, edge]));
+  const inNodes = new Set(edges.map(edge => edge.to));
+  if (out.size !== edges.length || inNodes.size !== edges.length) return [];
+  const merge = edges.filter(edge => near(edge.from, rule.junction) && inNodes.has(edge.from)
+    && feeder.some(incoming => incoming.kind === 'piste' && incoming.to === edge.from)
+    && !feeder.some(onward => onward.from === edge.from));
+  if (merge.length !== 1) return [];
+  const ids = new Set<string>();
+  for (let edge: GraphEdge | undefined = merge[0]; edge; edge = out.get(edge.to)) {
+    if (ids.has(edge.id)) return [];
+    ids.add(edge.id);
+    if (!out.has(edge.to)) return ids.size < edges.length && near(edge.to, rule.end) ? [...ids].sort() : [];
+  }
+  return [];
+}
+
+function flagBlockedLiftExits(
+  graph: ResortGraph, nodes: ReadonlyMap<string, GraphNode>,
+  items: readonly ReviewedMadonnaItem[], closed: ReadonlySet<string>,
+) {
+  const outgoing = new Map<string, GraphEdge[]>();
+  const byId = new Map<string, GraphEdge>();
+  for (const edge of graph.edges) {
+    byId.set(edge.id, edge);
+    if (edge.routeStartParentId) continue;
+    const list = outgoing.get(edge.from) ?? [];
+    list.push(edge);
+    outgoing.set(edge.from, list);
+  }
+  for (const item of items) {
+    if (item.kind !== 'lift' || item.state !== 'open') continue;
+    if (item.edgeIds.some(id => {
+      const lift = byId.get(id);
+      if (!lift || lift.isDownload || lift.dropM <= 0 || nodes.get(lift.to)?.kind !== 'lift_station') return false;
+      const exits = outgoing.get(lift.to);
+      const exit = exits?.[0];
+      return exits?.length === 1 && exit?.kind === 'piste' && !exit.synthetic && !exit.custom
+        && !exit.offPiste && !exit.area && !exit.skeletonArm && closed.has(exit.id);
+    })) item.skiOutNeedsReview = true;
+  }
 }
 
 interface Registry {
@@ -190,8 +246,25 @@ export function assessMadonnaRouting(
   const closedByItem = new Map<string, Set<string>>();
   if (clock.reason === 'ready') {
     const items = new Map(reviewedItems.map(item => [item.sourceId, item]));
+    const rowsBySource = new Map([...groups].map(([mapping, rows]) => [mapping.sourceId, rows]));
+    const byEdgeId = new Map(graph.edges.map(edge => [edge.id, edge]));
+    const edgesFor = (record: ReviewedMadonnaItem) => record.edgeIds.map(id => byEdgeId.get(id)!);
     for (const item of reviewedItems) {
       closedByItem.set(item.sourceId, new Set(item.state === 'closed' ? item.edgeIds : item.restrictedEdgeIds));
+    }
+    for (const [mapping, rows] of groups) {
+      const rule = mapping.reportedRunOut;
+      const item = items.get(mapping.sourceId);
+      if (!rule || item?.state !== 'partial' || !rows.filter(row => !row.missing)
+        .every(row => row.note?.trim().toLowerCase() === rule.note)) continue;
+      const feeder = items.get(rule.joinsFrom);
+      if (feeder?.state !== 'open') continue;
+      const openRunOut = mapReportedRunOut(rule, edgesFor(item), edgesFor(feeder), nodes);
+      if (!openRunOut.length) continue;
+      const remaining = closedByItem.get(item.sourceId)!;
+      for (const id of openRunOut) remaining.delete(id);
+      item.restrictedEdgeIds = [...remaining].sort();
+      item.mappedPartialOpenEdgeIds = openRunOut;
     }
     for (const [mapping] of groups) {
       const rule = mapping.sharedPiste;
@@ -214,8 +287,31 @@ export function assessMadonnaRouting(
         for (const edge of section) closedByItem.get(rule.peerSourceId)!.delete(edge.id);
       }
     }
+    for (const [mapping] of groups) {
+      const rule = mapping.inferredSkiOut;
+      const piste = items.get(mapping.sourceId);
+      if (!rule || piste?.state !== 'open') continue;
+      const lift = items.get(rule.liftSourceId);
+      const owner = items.get(rule.ownerSourceId);
+      if (lift?.kind !== 'lift' || lift.state !== 'open' || owner?.kind !== 'piste'
+        || (owner.state !== 'closed' && owner.state !== 'partial')) continue;
+      if ([piste, lift].some(item => rowsBySource.get(item.sourceId)?.some(row => !row.missing && row.note?.trim()))) continue;
+      // A new or section-specific operator note must be reviewed before narrowing its closure.
+      const ownerRows = (rowsBySource.get(owner.sourceId) ?? []).filter(row => !row.missing);
+      if (!ownerRows.length || ownerRows.some(row => owner.state === 'closed'
+        ? !!row.note?.trim() : row.note?.trim().toLowerCase() !== rule.ownerPartialNote || !rule.ownerPartialNote)) continue;
+      const ownerClosures = closedByItem.get(owner.sourceId)!;
+      const section = resolveReviewedSkiOut(graph, nodes, rule.branchAt, edgesFor(lift), edgesFor(owner), edgesFor(piste));
+      if (!section.length || section.some(edge => !ownerClosures.has(edge.id)
+        || [...closedByItem].some(([sourceId, ids]) => sourceId !== owner.sourceId && ids.has(edge.id)))) continue;
+      for (const edge of section) ownerClosures.delete(edge.id);
+      owner.restrictedEdgeIds = [...ownerClosures].sort();
+      piste.inferredSkiOutEdgeIds = section.map(edge => edge.id).sort();
+    }
   }
-  const closedEdgeIds = [...new Set([...closedByItem.values()].flatMap(ids => [...ids]))].sort();
+  const closed = new Set([...closedByItem.values()].flatMap(ids => [...ids]));
+  if (closed.size) flagBlockedLiftExits(graph, nodes, reviewedItems, closed);
+  const closedEdgeIds = [...closed].sort();
   return {
     ...empty, reviewedItems, unreviewedCount: snapshot.items.length - covered.size,
     heldItems: snapshot.items.filter(row => held.has(row)).map(row => ({ sourceId: row.id, reason: held.get(row)! })),

@@ -9,9 +9,8 @@ interface Props {
  * SkiWays header lockup: the teardrop-pin ski icon + the "SkiWays" wordmark
  * ("Ways" in the brand blue→green gradient) and the "NAVIGATE THE SLOPES" tagline.
  *
- * The user-facing name is deliberately NOT the repository/package name (`skiwaze`): the wordmark is
- * the one thing a visitor sees. Repository/package names and browser-storage identifiers stay
- * unchanged so a branding update cannot break links or returning users' saved settings.
+ * The npm package and browser-storage identifiers retain `skiwaze` for compatibility;
+ * the wordmark uses the public app and repository name.
  */
 export function Logo({ className }: Props) {
   const { t } = useTranslation();

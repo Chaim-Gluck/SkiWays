@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { auditGraph } from '../pipeline/_phantoms.ts';
 import type { GraphEdge, Preferences, ResortGraph } from '../src/types/domain.ts';
 import { buildEffectiveGraph } from '../src/routing/customGraph.ts';
 import {
@@ -17,6 +18,7 @@ import { edgeCost } from '../src/routing/cost.ts';
 import { mergeCurrentClosures } from '../src/routing/closurePolicy.ts';
 import { closedGeometries } from '../src/routing/closures.ts';
 import { planRoutes, routeForEdges } from '../src/routing/plan.ts';
+import { trialOpenEvidence } from '../src/dev/statusTrial.ts';
 import { DEFAULT_PREFERENCES } from '../src/config/defaults.ts';
 import type { GeoFeatureCollection } from '../src/data/resortData.ts';
 
@@ -344,6 +346,119 @@ test('Spinale Diretta partial-opening note restricts only the way below the Fort
 });
 
 const NUBE_OPEN = row('2286', { rawStatus: 'Aperto', rawCode: '1' });
+test('the build audit flags shared ski-out candidates without a resort-specific rule', () => {
+  const mayrhofen: ResortGraph = JSON.parse(readFileSync(
+    new URL('../public/resorts/mayrhofen/graph.json', import.meta.url), 'utf8',
+  ));
+  assert(auditGraph(raw).sharedSkiOutCandidates.some(candidate =>
+    candidate.includes('Genziana Express') && candidate.includes('via e175') && candidate.includes('48~Fiocco di neve')));
+  assert(auditGraph(mayrhofen).sharedSkiOutCandidates.some(candidate =>
+    candidate.includes('Ahorn Übungsgelände') && candidate.includes('1~Ahorn Süd')));
+});
+
+test('Genziana keeps only the corroborated lower run-out available and still honors manual closures', () => {
+  const partial = row('2263', { rawStatus: 'Aperto', rawCode: '1', note: 'aperto solo il tratto finale' });
+  const feeder = row('2264', { rawStatus: 'Aperto', rawCode: '1' });
+  const assessment = assessMadonnaRouting(report([partial, feeder]), shipped, NOW);
+  assert.deepEqual(assessment.closedEdgeIds, ['e175', 'e176', 'e177']);
+  const item = assessment.reviewedItems.find(entry => entry.sourceId === 'madonna:piste:2263');
+  assert.deepEqual(item?.mappedPartialOpenEdgeIds, ['e178']);
+  assert.deepEqual(item?.restrictedEdgeIds, assessment.closedEdgeIds);
+  assert.deepEqual([...trialOpenEvidence(assessment, true).partial], ['e178']);
+  assert.equal(trialOpenEvidence(assessment, false).open.size, 0);
+
+  const chain = ['e317', 'e178'].map(id => shipped.edges.find(edge => edge.id === id)!);
+  const prefs: Preferences = { ...DEFAULT_PREFERENCES, maxDifficulty: 'red' };
+  assert(routeForEdges(shipped, prefs, chain, 'genziana-run-out', assessment.closedKeys, new Date(NOW)));
+  const keys = mergeCurrentClosures(['edge:e178'], {
+    enabled: true, eligible: true, validUntil: assessment.validUntil, keys: assessment.closedKeys,
+  }, 'now', NOW);
+  assert.equal(routeForEdges(shipped, prefs, chain, 'manual-closure', keys, new Date(NOW)), null);
+});
+
+test('a sole ski-out, a changed note, or missing or closed corroboration never opens a Genziana section', () => {
+  const partial = row('2263', { rawStatus: 'Aperto', rawCode: '1', note: 'aperto solo il tratto finale' });
+  const feeder = row('2264', { rawStatus: 'Aperto', rawCode: '1' });
+  for (const rows of [
+    [partial],
+    [partial, row('2264')],
+    [partial, { ...feeder, missing: true, rawStatus: '', rawCode: null }],
+    [row('2263'), feeder],
+    [{ ...partial, note: 'aperto solo il tratto iniziale' }, feeder],
+  ]) {
+    const assessment = assessMadonnaRouting(report(rows), shipped, NOW);
+    assert(assessment.closedEdgeIds.includes('e175'));
+    assert(assessment.closedEdgeIds.includes('e178'));
+    assert.equal(trialOpenEvidence(assessment, true).partial.size, 0);
+  }
+  const drift = { ...shipped, edges: shipped.edges.filter(edge => edge.id !== 'e317') };
+  assert(assessMadonnaRouting(report([partial, feeder]), drift, NOW).closedEdgeIds.includes('e178'));
+  const expired = assessMadonnaRouting(report([partial, feeder]), shipped, Date.parse('2026-11-18T23:00:00Z'));
+  assert.equal(trialOpenEvidence(expired, false).partial.size, 0);
+});
+
+test('an open Genziana lift flags its only blocked ski-out without reopening it', () => {
+  const lift = row('2227', { rawStatus: 'Aperto', rawCode: '1' });
+  const partial = row('2263', { rawStatus: 'Aperto', rawCode: '1', note: 'aperto solo il tratto finale' });
+  const feeder = row('2264', { rawStatus: 'Aperto', rawCode: '1' });
+  const snapshot = report([lift, partial, feeder]);
+  const review = assessMadonnaRouting(snapshot, shipped, NOW);
+  const liftItem = review.reviewedItems.find(item => item.sourceId === 'madonna:lift:2227');
+  assert.equal(liftItem?.state, 'open');
+  assert.equal(liftItem?.skiOutNeedsReview, true);
+  assert(review.closedEdgeIds.includes('e175'));
+  assert(!review.closedEdgeIds.includes('e178'));
+  const allOpen = report([lift, { ...partial, note: undefined }, feeder]);
+  assert(!assessMadonnaRouting(allOpen, shipped, NOW).reviewedItems.some(item => item.skiOutNeedsReview));
+});
+
+test('Genziana Express can reach open #48 via its reviewed ski-out without enabling the rest of #45', () => {
+  const lift = row('2227', { rawStatus: 'Aperto', rawCode: '1' });
+  const piste = row('2261', { rawStatus: 'Aperto', rawCode: '1' });
+  const lower = row('2264', { rawStatus: 'Aperto', rawCode: '1' });
+  const partial = row('2263', { rawStatus: 'Aperto', rawCode: '1', note: 'aperto solo il tratto finale' });
+  const closed = row('2263');
+  const chain = ['e175', 'e62'].map(id => shipped.edges.find(edge => edge.id === id)!);
+  const prefs: Preferences = { ...DEFAULT_PREFERENCES, maxDifficulty: 'red' };
+
+  for (const owner of [partial, closed]) {
+    const assessment = assessMadonnaRouting(report([lift, piste, lower, owner]), shipped, NOW);
+    assert.deepEqual(assessment.closedEdgeIds, owner === partial ? ['e176', 'e177'] : ['e176', 'e177', 'e178']);
+    const evidence = trialOpenEvidence(assessment, true);
+    assert.deepEqual([...evidence.skiOuts], ['e175']);
+    assert.deepEqual([...evidence.partial], owner === partial ? ['e178'] : []);
+    assert.equal(trialOpenEvidence(assessment, false).skiOuts.size, 0);
+    assert(!assessment.reviewedItems.some(item => item.skiOutNeedsReview));
+    const request = {
+      resortId: shipped.resortId, fromNodeId: chain[0].from, toNodeId: chain[1].to,
+      timing: { mode: 'now' as const }, prefs, closedKeys: [...assessment.closedKeys],
+    };
+    assert(planRoutes(shipped, request).routes.some(route => chain.every((edge, i) => route.legs[i]?.edgeId === edge.id)));
+    for (const manual of ['edge:e175', 'piste:45~Genziana', 'piste:48~Fiocco di neve']) {
+      assert.equal(routeForEdges(shipped, prefs, chain, 'manual-closure', [...assessment.closedKeys, manual], new Date(NOW)), null);
+    }
+  }
+
+  for (const rows of [
+    [lift, closed],
+    [piste, closed],
+    [lift, row('2261'), closed],
+    [row('2227'), piste, closed],
+    [lift, piste, { ...closed, note: 'Chiuso anche il tratto iniziale' }],
+    [lift, { ...piste, note: 'Accesso dalla seggiovia chiuso' }, closed],
+  ]) {
+    const assessment = assessMadonnaRouting(report(rows), shipped, NOW);
+    assert(assessment.closedEdgeIds.includes('e175'));
+    assert.equal(trialOpenEvidence(assessment, true).skiOuts.size, 0);
+  }
+  const ambiguous = { ...shipped, edges: [...shipped.edges, {
+    ...chain[1], id: 'alternate-exit', kind: 'connector' as const, srcWayId: undefined, from: chain[0].from,
+  }] };
+  assert(assessMadonnaRouting(report([lift, piste, closed]), ambiguous, NOW).closedEdgeIds.includes('e175'));
+  const expired = assessMadonnaRouting(report([lift, piste, closed]), shipped, Date.parse('2026-11-18T23:00:00Z'));
+  assert.equal(trialOpenEvidence(expired, true).skiOuts.size, 0);
+});
+
 const MONTAGNOLI_CLOSED = row('2319');
 const NUBE_REPORT = report([NUBE_OPEN, MONTAGNOLI_CLOSED]);
 

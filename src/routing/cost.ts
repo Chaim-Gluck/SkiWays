@@ -189,8 +189,8 @@ export function edgeCost(edge: GraphEdge, prefs: Preferences, arrival: Date, obj
       ? prefs.speeds.liftSpeedByType[edge.liftType] ?? prefs.speeds.fallbackLiftSpeed
       : prefs.speeds.fallbackLiftSpeed;
     const waitCfg = edge.liftType ? prefs.speeds.liftWaitByType[edge.liftType] : undefined;
-    const wait = waitCfg ?? prefs.speeds.fallbackLiftWait;
-    if (waitCfg == null) {
+    const wait = edge.routeStartParentId ? 0 : (waitCfg ?? prefs.speeds.fallbackLiftWait);
+    if (waitCfg == null && !edge.routeStartParentId) {
       warnings.push({
         code: 'using_default_wait',
         message: edge.liftName
@@ -243,5 +243,4 @@ export function edgeCost(edge: GraphEdge, prefs: Preferences, arrival: Date, obj
   const seconds = distanceM / (pace * skiMult) + climbSeconds;
   return { allowed: true, seconds, distanceM, descentM, ascentM, weight: seconds * penalty, warnings };
 }
-
 

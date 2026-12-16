@@ -1,6 +1,8 @@
 import type { GeoFeatureCollection } from '../data/resortData';
 import type { GraphEdge, GraphNode, ResortGraph } from '../types/domain';
-import { resolveReviewedFeature, type ReviewedFeature } from './reviewedFeatures';
+import { haversineM } from '../utils/geo';
+import { traceSkiOutPrefix } from '../routing/skiOutPrefix';
+import { resolveReviewedFeature, REVIEWED_GEOMETRY_TOLERANCE_M, type ReviewedFeature } from './reviewedFeatures';
 
 type Piste = Extract<ReviewedFeature, { kind: 'piste' }>;
 
@@ -9,6 +11,39 @@ export interface ReviewedSharedPiste {
   peerSourceId: string;
   section: Piste;
   continuation: Piste;
+}
+
+export interface ReviewedSkiOut {
+  ownerSourceId: string;
+  liftSourceId: string;
+  branchAt: readonly [lon: number, lat: number];
+  ownerPartialNote?: string;
+}
+
+/** Match only the sole directed prefix from the reviewed lift to the reviewed piste. */
+export function resolveReviewedSkiOut(
+  graph: ResortGraph, nodes: ReadonlyMap<string, GraphNode>, branchAt: ReviewedSkiOut['branchAt'],
+  lift: readonly GraphEdge[], owner: readonly GraphEdge[], continuation: readonly GraphEdge[],
+): GraphEdge[] {
+  const starts = new Set(lift.map(edge => edge.from));
+  const terminals = lift.filter(edge => !edge.isDownload && edge.dropM > 0 && !starts.has(edge.to)
+    && nodes.get(edge.to)?.kind === 'lift_station');
+  if (terminals.length !== 1) return [];
+  const [lon, lat] = branchAt;
+  const branches = continuation.filter(edge => {
+    const node = nodes.get(edge.from);
+    return node && edge.kind === 'piste' && !continuation.some(other => other.to === edge.from)
+      && haversineM(node.point, { lon, lat, ele: null }) <= REVIEWED_GEOMETRY_TOLERANCE_M;
+  });
+  if (branches.length !== 1) return [];
+  const branch = branches[0].from;
+  const owned = new Set(owner.map(edge => edge.id));
+  const prefix = traceSkiOutPrefix(
+    id => graph.edges.filter(edge => edge.from === id && !edge.routeStartParentId),
+    terminals[0].to,
+    edge => edge.from !== branch && owned.has(edge.id),
+  );
+  return prefix?.end === branch ? prefix.edges : [];
 }
 
 export function resolveSharedPiste(

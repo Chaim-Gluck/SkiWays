@@ -1,7 +1,7 @@
 import type { MadonnaRow } from './madonnaStatus.ts';
 import type { ReviewedFeature } from './reviewedFeatures.ts';
 import type { ReviewedGradeFloor } from './reviewedPisteGrades.ts';
-import type { ReviewedSharedPiste } from './reviewedSharedPistes.ts';
+import type { ReviewedSharedPiste, ReviewedSkiOut } from './reviewedSharedPistes.ts';
 import { MADONNA_PISTE_REVIEW, MONTAGNOLI_WAY } from './madonnaPisteReview.ts';
 import { MADONNA_LIFT_REVIEW } from './madonnaLiftReview.ts';
 
@@ -17,6 +17,8 @@ export interface MadonnaReviewedMapping {
   /** Applies a reported restriction to verified segments without implying end-to-end coverage. */
   mappedSectionsOnly?: true;
   partialOpening?: { note: string; junction: readonly [number, number]; exitRef: string; exitWay: number; lowerWay: number };
+  reportedRunOut?: { note: string; joinsFrom: string; junction: readonly [number, number]; end: readonly [number, number] };
+  inferredSkiOut?: ReviewedSkiOut;
   sharedPiste?: ReviewedSharedPiste;
 }
 
@@ -1492,6 +1494,12 @@ export const MADONNA_REVIEWED_MAPPINGS: readonly MadonnaReviewedMapping[] = [
   },
   {
     "sourceId": "madonna:piste:2263",
+    "reportedRunOut": {
+      "note": "aperto solo il tratto finale",
+      "joinsFrom": "madonna:piste:2264",
+      "junction": [10.826892, 46.2601029],
+      "end": [10.830792, 46.263874]
+    },
     "rows": [
       {
         "sourceId": "2263",
@@ -1627,6 +1635,12 @@ export const MADONNA_REVIEWED_MAPPINGS: readonly MadonnaReviewedMapping[] = [
   },
   {
     "sourceId": "madonna:piste:2261",
+    "inferredSkiOut": {
+      "ownerSourceId": "madonna:piste:2263",
+      "liftSourceId": "madonna:lift:2227",
+      "branchAt": [10.8152466, 46.256844],
+      "ownerPartialNote": "aperto solo il tratto finale"
+    },
     "rows": [
       {
         "sourceId": "2261",

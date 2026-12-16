@@ -64,7 +64,7 @@ function legDescription(edge: GraphEdge, index: GraphIndex): TextRef {
   }
   if (edge.kind === 'lift') {
     return {
-      key: edge.isDownload ? 'leg.liftDown' : 'leg.liftUp',
+      key: edge.routeStartParentId ? 'leg.onLift' : edge.isDownload ? 'leg.liftDown' : 'leg.liftUp',
       params: { name: liftLabel(edge), liftType: liftTypeLabel(edge), dist },
     };
   }
@@ -223,6 +223,13 @@ function stepLabelForEdge(e: GraphEdge): { label: TextRef; short: TextRef; badge
     // the banner is one line where a gondola's full name plus "(gondola)" is what forced an
     // ellipsis. The type survives in the step list, which is where the detail belongs.
     const name = bidiName(e.liftName);
+    if (e.routeStartParentId) {
+      return {
+        label: { key: 'step.onLift', params },
+        short: { key: 'step.onLift', params },
+        badge: { key: 'step.onLift', params },
+      };
+    }
     const badge: TextRef = name
       ? { key: e.isDownload ? 'step.liftDownBadge' : 'step.liftUpBadge', params: { badge: SHIELD_SLOT, name } }
       : { key: e.isDownload ? 'step.liftDownBadgeOnly' : 'step.liftUpBadgeOnly', params: { badge: SHIELD_SLOT } };
@@ -329,6 +336,7 @@ function groupSteps(edges: GraphEdge[], legs: RouteLeg[]): DisplayStep[] {
         color: e.color,
         ref: bidiName(e.pisteRef),
         isDownload: e.isDownload,
+        alreadyOnLift: e.kind === 'lift' && !!e.routeStartParentId,
         synthetic: !!e.synthetic,
         custom: !!e.custom,
         fromLeg: i,

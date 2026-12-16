@@ -12,8 +12,28 @@ export interface TrialAssessment {
     kind: 'lift' | 'piste';
     edgeIds: readonly string[];
     state: 'open' | 'closed' | 'partial' | 'unknown';
+    mappedPartialOpenEdgeIds?: readonly string[];
+    inferredSkiOutEdgeIds?: readonly string[];
   }[];
   closedKeys: readonly string[];
+}
+
+export function trialOpenEvidence(assessment: TrialAssessment, applied: boolean) {
+  const partial = new Set<string>();
+  const skiOuts = new Set<string>();
+  const open = new Set<string>();
+  if (applied) for (const item of assessment.reviewedItems) {
+    if (item.state === 'open') for (const id of item.edgeIds) open.add(id);
+    for (const id of item.mappedPartialOpenEdgeIds ?? []) {
+      partial.add(id);
+      open.add(id);
+    }
+    for (const id of item.inferredSkiOutEdgeIds ?? []) {
+      skiOuts.add(id);
+      open.add(id);
+    }
+  }
+  return { partial, skiOuts, open };
 }
 
 export interface TrialPresentation<A extends TrialAssessment> {

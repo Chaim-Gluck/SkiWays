@@ -10,8 +10,7 @@ import Typography from '@mui/material/Typography';
 import { Logo } from './Logo';
 import { SHIELD_SLOT } from '../utils/text';
 
-/** The author's public GitHub profile. Deliberately NOT the repository: it is private, so a link
- *  to it 404s for every visitor, which reads as a broken app rather than as a closed source. */
+/** Author credit links to the profile, independently of the repository's name or visibility. */
 const PROFILE_URL = 'https://github.com/Chaim-Gluck';
 
 /** A proper noun, so it is not in the catalogue - it is the same in every language. */

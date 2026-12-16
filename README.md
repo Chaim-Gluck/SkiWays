@@ -10,8 +10,8 @@ Web app: **React + TypeScript + Vite + MapLibre GL**, with **Material UI** and
 compiled ahead of time into static per-resort routing graphs. Routes are calculated in
 the browser, with no account or installation required.
 
-The app is branded **SkiWays**; the repository/package names and existing browser-storage
-keys stay unchanged.
+The app and GitHub repository are named **SkiWays**. The npm package remains `skiwaze`,
+and existing browser-storage keys are preserved for compatibility.
 
 ## Features
 - Choose from **18 resorts** using the country-grouped picker or resort markers on the map.
@@ -26,6 +26,8 @@ keys stay unchanged.
   to find up to three descents anywhere in the resort. If B cannot be reached without a
   lift, the A-to-B longest mode can offer a lift-assisted route instead.
 - Plan for **now** or **arrive by** a chosen time, including the estimated time to leave.
+- Set **From** with **Pin on map** or **My location** partway down a mapped piste. If you're
+  already riding a lift, confirm the direction to start with the remaining ride, without a queue wait.
 - Set your **max difficulty**, **preferred colors**, **allowed lift types**, skiing pace,
   and whether to allow a bit of poling or avoid app-added bridges.
 - Use **live GPS turn-by-turn guidance** with a following map, current-run label,

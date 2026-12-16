@@ -22,6 +22,7 @@ export function liftClosureKey(edge: GraphEdge): string | null {
  */
 export function edgeClosureKeys(edge: GraphEdge): string[] {
   const keys: string[] = [`edge:${edge.id}`];
+  if (edge.routeStartParentId) keys.push(`edge:${edge.routeStartParentId}`);
   if (edge.kind === 'lift') {
     const k = liftClosureKey(edge);
     if (k) keys.push(k);

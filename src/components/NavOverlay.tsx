@@ -69,6 +69,7 @@ interface Props {
   onReroute: () => void;
   routeWarning?: TextRef;
   canReroute?: boolean;
+  rerouteUnavailable?: string;
   statusNotice?: TextRef;
   onRefreshStatus?: () => void;
   statusBusy?: boolean;
@@ -198,7 +199,7 @@ function StepBadge({ step, big, inline }: { step?: DisplayStep; big?: boolean; i
 
 export function NavOverlay({
   step, remaining, speedMps, offRoute, waiting, voice, onExit, onReroute, sim,
-  routeWarning, canReroute = true, statusNotice, onRefreshStatus, statusBusy = false,
+  routeWarning, canReroute = true, rerouteUnavailable, statusNotice, onRefreshStatus, statusBusy = false,
 }: Props) {
   const { t, i18n } = useTranslation();
   // The bottom bar is pinned to the physical corners in EVERY language (see the split-corner
@@ -664,7 +665,7 @@ export function NavOverlay({
                 {t('nav.reroute')}
               </Button>
               {!canReroute && (
-                <Typography variant="caption">{t('statusTrial.rerouteNeedsFix')}</Typography>
+                <Typography variant="caption">{rerouteUnavailable ?? t('statusTrial.rerouteNeedsFix')}</Typography>
               )}
             </Box>
           )}

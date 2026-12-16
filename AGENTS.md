@@ -20,8 +20,8 @@ mountain by combining downhill pistes and uphill lifts, respecting the skier's a
 realistic time estimates. There is also a **Longest skiable run** finder (longest lift-free
 descent for your level). No login in v1 — preferences persist in the browser (localStorage).
 
-**Branding:** the app name is SkiWays; the repository/package retain their existing
-SkiWaze / `skiwaze` names. Keep the slogan "Navigate the slopes" and its existing
+**Branding:** the app and public GitHub repository are named SkiWays (`Chaim-Gluck/SkiWays`).
+The npm package remains `skiwaze`. Keep the slogan "Navigate the slopes" and its existing
 translation. Browser-storage keys are compatibility identifiers, not display
 branding: do not rename them or lose returning users' saved settings.
 The slogan stays visible on mobile too; compact its type and tracking rather than
@@ -2054,9 +2054,9 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
   - **The menu item carries the count the card's summary used to.** A card gives state away for free
     in its collapsed one-liner ("2 links"); a menu item behind an icon gives nothing, so the item
     shows a `Chip` when `linkCount > 0`. Anything moved out of a card owes this.
-  - **The About dialog links the GitHub PROFILE, not the repo.** `Chaim-Gluck/SkiWaze` is private, so
-    a repo link 404s for every visitor and reads as a broken app rather than as closed source. One
-    string in `AboutDialog.tsx` if that ever changes. Name and year are pinned `dir="ltr"`.
+  - **The About dialog links the author's GitHub PROFILE.** That choice was made while the
+    repository was private; it is now public at `Chaim-Gluck/SkiWays`. The link remains in
+    `AboutDialog.tsx`. Name and year are pinned `dir="ltr"`.
   `openSection` is plain `useState`, never persisted, which is what made deleting the `'links'` value
   safe - no returning user can hold a stale value and land on a blank sheet. Check that before
   removing any section id.
@@ -2895,6 +2895,15 @@ explicitly reviewed identities can restrict, only with the separate switch enabl
 Operator note rows attach by source ID within their own table and are not status items.
 For partial openings, only a reviewed note plus a guarded graph boundary qualifies for
 a section-specific restriction; otherwise the local trial avoids the matched feature.
+Map a reported final-section opening only with a reviewed open feeder at a guarded
+junction. A reported-open lift with a blocked mapped ski-out is a status conflict unless
+the lift, the shared access and its onward piste have been reviewed together. Match the
+sole directed approach to the reviewed branch, require both the lift and onward piste
+to be reported open, and label the access as inferred. This never overrides manual
+closures or a new operator note about the affected access.
+Every resort build and `check:audit` flags the topology for review: a lift's sole mapped
+exit follows one named piste to a junction where a different named piste begins. The audit
+does not prove shared ownership, add geometry, or mark anything open.
 For Tulot A/B, the adjacent ways are checked as context without sharing closure ownership.
 For Pradalago Facile (50), the explicitly reviewed unnumbered link confirms connectivity
 but does not inherit the numbered piste's closure. Reviewed corrections to Skiweg Orti (35)
