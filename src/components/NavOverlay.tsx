@@ -495,26 +495,15 @@ export function NavOverlay({
               <ReplayIcon fontSize="small" />
             </IconButton>
             {/* Land before the manoeuvre so it's still ahead when playback resumes. */}
-            {nativePreview && (
-              <Button
-                size="small"
-                aria-label={t('preview.skipTurn')}
-                disabled={!nextSkip || reviewRequired || nativePreview.busy}
-                onClick={skipTurn}
-                startIcon={<SkipNextIcon />}
-                sx={{ minHeight: 44, minWidth: 64, flexShrink: 0, touchAction: 'manipulation', textTransform: 'none' }}
-              >
-                {t('preview.skipShort')}
-              </Button>
-            )}
-            {!nativePreview && sim.transitions && sim.transitions.length > 0 && (
+            {(nativePreview || !!sim.transitions?.length) && (
               <Tooltip title={t('preview.skipTurn')}>
                 <span>
                   <IconButton
                     size="small"
                     aria-label={t('preview.skipTurn')}
-                    disabled={nextSkip == null || reviewRequired}
+                    disabled={nextSkip == null || reviewRequired || nativePreview?.busy}
                     onClick={skipTurn}
+                    sx={nativePreview ? { width: 44, height: 44, touchAction: 'manipulation' } : undefined}
                   >
                     <SkipNextIcon fontSize="small" />
                   </IconButton>

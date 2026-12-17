@@ -928,16 +928,10 @@ export default function App() {
   };
 
   const warnAndroidPreview = useEffectEvent(() => notify(t('nav.android.previewUnavailable'), 'warning'));
-  const notifyPreviewSkip = useEffectEvent(() => notify(t('preview.skipped'), 'info'));
-  const lastNotifiedSkip = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (previewReading && !previewReading.active && previewReading.failed) warnAndroidPreview();
   }, [previewReading]);
   const previewSkipBoundary = previewReading?.playback?.skipBoundary;
-  useEffect(() => {
-    if (previewSkipBoundary !== undefined && previewSkipBoundary !== lastNotifiedSkip.current) notifyPreviewSkip();
-    lastNotifiedSkip.current = previewSkipBoundary;
-  }, [previewSkipBoundary]);
 
   /**
    * Is there a position the follow camera may legitimately fly to?

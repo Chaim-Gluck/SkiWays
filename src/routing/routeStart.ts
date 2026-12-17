@@ -14,8 +14,8 @@ export interface EdgeStart {
 
 export type TapDistancePx = (point: Pick<GeoPoint, 'lon' | 'lat'>) => number;
 
-const NODE_TAP_RADIUS_PX = 14;
-const NODE_TAP_MAX_M = 20;
+const NODE_TAP_RADIUS_PX = 18;
+const NODE_TAP_MAX_M = 25;
 const PISTE_TAP_MARGIN_PX = 4;
 
 export function findRouteStart(graph: ResortGraph, point: GeoPoint, radiusM: number, allowLift = true, tapDistancePx?: TapDistancePx) {

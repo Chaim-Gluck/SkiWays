@@ -29,22 +29,25 @@ function tapScale(tap: GraphNode['point'], pixelsPerM = 1): TapDistancePx {
   return point => haversineM(tap, { ...point, ele: null }) * pixelsPerM;
 }
 
-test('map taps prefer an endpoint within 14 pixels and 20 m without changing GPS matching', () => {
+test('map taps prefer an endpoint within 18 pixels and 25 m without changing GPS matching', () => {
   const base = graph([a, b], [edge('run', b, a)]);
   const tap = { ...a.point, lat: a.point.lat + 0.00012 };
   const nodeM = haversineM(tap, a.point);
-  const near = tapScale(tap, 13.9 / nodeM);
-  const far = tapScale(tap, 14.1 / nodeM);
+  const near = tapScale(tap, 17.9 / nodeM);
+  const far = tapScale(tap, 18.1 / nodeM);
 
-  assert.equal(findRouteStart(base, tap, 32, true, near).node?.id, a.id);
   for (const allowLift of [true, false]) {
+    assert.equal(findRouteStart(base, tap, 32, allowLift, near).node?.id, a.id);
     const precise = findRouteStart(base, tap, 32, allowLift, far);
     assert.equal(precise.node, null);
     assert.equal(precise.candidates[0]?.point.lat, tap.lat);
   }
   assert.equal(findRouteStart(base, tap, 32).candidates[0]?.edge.id, 'run');
 
-  const beyondCap = { ...a.point, lat: a.point.lat + 0.00019 };
+  const insideCap = { ...a.point, lat: a.point.lat + 0.00022 };
+  assert.equal(findRouteStart(base, insideCap, 32, false, tapScale(insideCap, 0.5)).node?.id, a.id);
+
+  const beyondCap = { ...a.point, lat: a.point.lat + 0.00023 };
   const zoomedOut = tapScale(beyondCap, 0.5);
   const capped = findRouteStart(base, beyondCap, 32, false, zoomedOut);
   assert.equal(capped.node, null);

@@ -33,7 +33,7 @@ and existing browser-storage keys are preserved for compatibility.
 - Set **From** with **Pin on map** or **My location** partway down a mapped piste. If you're
   already riding a lift, confirm the direction to start with the remaining ride, without a queue wait.
   Map taps for the start, destination and stops snap to a nearby mapped point within
-  14 screen pixels and 20 metres, unless the tap clearly targets a different piste.
+  18 screen pixels and 25 metres, unless the tap clearly targets a different piste.
   Zoom in to place a pin more precisely near a junction.
 - Set your **max difficulty**, **preferred colors**, **allowed lift types**, skiing pace,
   and whether to allow a bit of poling or avoid app-added bridges.
