@@ -14,8 +14,8 @@ export interface EdgeStart {
 
 export type TapDistancePx = (point: Pick<GeoPoint, 'lon' | 'lat'>) => number;
 
-const NODE_TAP_RADIUS_PX = 18;
-const NODE_TAP_MAX_M = 25;
+const NODE_TAP_RADIUS_PX = 28;
+const NODE_TAP_MAX_M = 60;
 const PISTE_TAP_MARGIN_PX = 4;
 
 export function findRouteStart(graph: ResortGraph, point: GeoPoint, radiusM: number, allowLift = true, tapDistancePx?: TapDistancePx) {
@@ -40,7 +40,8 @@ export function findRouteStart(graph: ResortGraph, point: GeoPoint, radiusM: num
     let node: GraphNode | null = null;
     let nodePx = Infinity;
     for (const candidate of graph.nodes) {
-      if (haversineM(point, candidate.point) > Math.min(NODE_TAP_MAX_M, radiusM)) continue;
+      // The node hit area is independent of the smaller search radius for mid-edge pins.
+      if (haversineM(point, candidate.point) > NODE_TAP_MAX_M) continue;
       const px = tapDistancePx(candidate.point);
       if (px <= NODE_TAP_RADIUS_PX && px < nodePx && !internalLiftNode(candidate)) {
         node = candidate;

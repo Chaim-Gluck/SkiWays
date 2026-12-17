@@ -33,7 +33,7 @@ and existing browser-storage keys are preserved for compatibility.
 - Set **From** with **Pin on map** or **My location** partway down a mapped piste. If you're
   already riding a lift, confirm the direction to start with the remaining ride, without a queue wait.
   Map taps for the start, destination and stops snap to a nearby mapped point within
-  18 screen pixels and 25 metres, unless the tap clearly targets a different piste.
+  28 screen pixels and 60 metres, unless the tap clearly targets a different piste.
   Zoom in to place a pin more precisely near a junction.
 - Set your **max difficulty**, **preferred colors**, **allowed lift types**, skiing pace,
   and whether to allow a bit of poling or avoid app-added bridges.
@@ -110,14 +110,16 @@ public npm; keep machine-specific npm configuration in a git-ignored `.npmrc`, n
 The Capacitor app in `android\` bundles the web UI and resort graphs. Starting a route
 with precise location enabled starts an Android location service. It follows the active
 route and speaks on-device cues while the screen is locked, without running the WebView
-in the background. Stop it with the Android notification or by exiting navigation.
+in the background. Stop it with the Android notification, by exiting navigation, or
+by swiping SkiWays out of Recents. Locking the phone does not end the session.
 If guidance pauses, reopen the app while stopped to review closures or reroute.
 Downloadable offline basemaps are not included.
 
 To try locked-screen speech away from a resort, plan a route, tap **Start**, accept the
 usual **Preview** offer, then tap **Play** and lock the phone. Preview uses the selected
 route and the usual playback controls. It does not use GPS for playback or validate
-live tracking. **Stop Preview** in the notification pauses playback.
+live tracking. **Stop Preview** in the notification pauses playback. Swiping SkiWays
+out of Recents ends the Preview session.
 
 With JDK 21, the Android SDK (platform 36), and `ANDROID_HOME` configured, build from
 PowerShell:

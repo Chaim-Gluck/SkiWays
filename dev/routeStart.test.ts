@@ -29,12 +29,12 @@ function tapScale(tap: GraphNode['point'], pixelsPerM = 1): TapDistancePx {
   return point => haversineM(tap, { ...point, ele: null }) * pixelsPerM;
 }
 
-test('map taps prefer an endpoint within 18 pixels and 25 m without changing GPS matching', () => {
+test('map taps prefer an endpoint within 28 pixels and 60 m without changing GPS matching', () => {
   const base = graph([a, b], [edge('run', b, a)]);
   const tap = { ...a.point, lat: a.point.lat + 0.00012 };
   const nodeM = haversineM(tap, a.point);
-  const near = tapScale(tap, 17.9 / nodeM);
-  const far = tapScale(tap, 18.1 / nodeM);
+  const near = tapScale(tap, 27.9 / nodeM);
+  const far = tapScale(tap, 28.1 / nodeM);
 
   for (const allowLift of [true, false]) {
     assert.equal(findRouteStart(base, tap, 32, allowLift, near).node?.id, a.id);
@@ -44,28 +44,29 @@ test('map taps prefer an endpoint within 18 pixels and 25 m without changing GPS
   }
   assert.equal(findRouteStart(base, tap, 32).candidates[0]?.edge.id, 'run');
 
-  const insideCap = { ...a.point, lat: a.point.lat + 0.00022 };
-  assert.equal(findRouteStart(base, insideCap, 32, false, tapScale(insideCap, 0.5)).node?.id, a.id);
+  // Node snapping still works at lower zoom, beyond the 32 m mid-edge search.
+  const insideCap = { ...a.point, lat: a.point.lat + 0.00053 };
+  assert.equal(findRouteStart(base, insideCap, 32, false, tapScale(insideCap, 0.4)).node?.id, a.id);
 
-  const beyondCap = { ...a.point, lat: a.point.lat + 0.00023 };
-  const zoomedOut = tapScale(beyondCap, 0.5);
+  const beyondCap = { ...a.point, lat: a.point.lat + 0.00055 };
+  const zoomedOut = tapScale(beyondCap, 0.4);
   const capped = findRouteStart(base, beyondCap, 32, false, zoomedOut);
   assert.equal(capped.node, null);
   assert.equal(capped.candidates[0]?.point.lat, beyondCap.lat);
 
   const closeTap = { ...a.point, lat: a.point.lat + 0.000014 };
-  const zoomedIn = tapScale(closeTap, 12);
+  const zoomedIn = tapScale(closeTap, 20);
   const closePin = findRouteStart(base, closeTap, 32, false, zoomedIn);
   assert.equal(closePin.node, null);
   assert.equal(closePin.candidates[0]?.point.lat, closeTap.lat);
 });
 
 test('a precise tap on a different piste is not captured by a nearby station', () => {
-  const parallelA = { ...a, id: 'parallel-a', point: { ...a.point, lon: 10.00013, lat: 45.9996 } };
-  const parallelB = { ...b, id: 'parallel-b', point: { ...b.point, lon: 10.00013 } };
+  const parallelA = { ...a, id: 'parallel-a', point: { ...a.point, lon: 10.0005, lat: 45.9993 } };
+  const parallelB = { ...b, id: 'parallel-b', point: { ...b.point, lon: 10.0005 } };
   const base = graph([a, b, parallelA, parallelB], [edge('run', b, a), edge('parallel', parallelB, parallelA)]);
   const tap = { ...parallelA.point, lat: 46.00007 };
-  const result = findRouteStart(base, tap, 32, false, tapScale(tap));
+  const result = findRouteStart(base, tap, 32, false, tapScale(tap, 0.5));
   assert.equal(result.node, null);
   assert.deepEqual(result.candidates.map(c => c.edge.id), ['parallel']);
 });
