@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">SkiWays</string>
+    <string name="connecting">Connecting to phone…</string>
+    <string name="disconnected">Phone disconnected</string>
+    <string name="phone_needed">Update SkiWays on your paired phone and keep Bluetooth on.</string>
+    <string name="idle">Start a route on your phone.</string>
+    <string name="waiting">Waiting for guidance from your phone.</string>
+    <string name="off_route">Off route. Check your phone when stopped.</string>
+    <string name="review">Guidance paused. Check your phone when stopped.</string>
+    <string name="arrived">Destination reached</string>
+    <string name="preview">Simulated Preview</string>
+    <string name="turn_alerts">SkiWays turn alerts</string>
+    <string name="navigation_channel">SkiWays ongoing navigation</string>
+    <string name="ongoing_navigation">Navigation in progress on your phone</string>
+    <string name="ongoing_preview">Preview playing on your phone</string>
+    <string name="enable_turn_alerts">Enable turn alerts</string>
+    <string name="meters">%1$s m</string>
+    <string name="kilometers">%1$s km</string>
+    <string name="left">Bear left</string>
+    <string name="right">Bear right</string>
+    <string name="straight">Continue ahead</string>
+    <string name="ahead">Route ahead</string>
+    <string name="lift">Board lift</string>
+    <string name="riding">On the lift</string>
+    <string name="lift_exit">Exit lift at the station</string>
+    <string name="finish">Destination ahead</string>
+    <string name="check">Check the route</string>
+    <string name="maneuver_and_difficulty">%1$s. %2$s.</string>
+    <string name="piste_green">Green piste</string>
+    <string name="piste_blue">Blue piste</string>
+    <string name="piste_red">Red piste</string>
+    <string name="piste_black">Black piste</string>
+    <string name="piste_unknown">Unrated piste</string>
+</resources>

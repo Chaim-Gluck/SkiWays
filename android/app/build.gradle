@@ -3,12 +3,13 @@ apply plugin: 'com.android.application'
 android {
     namespace = "com.skiways.app"
     compileSdk = rootProject.ext.compileSdkVersion
+    sourceSets.main.res.srcDir rootProject.file('shared-res')
     defaultConfig {
         applicationId "com.skiways.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 6
-        versionName "1.5"
+        versionCode 17
+        versionName "1.8.8"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -17,6 +18,13 @@ android {
         }
     }
     buildTypes {
+        debug {
+            if (project.hasProperty('wearSideBySide')) {
+                applicationIdSuffix '.wearbeta'
+                resValue 'string', 'app_name', 'SkiWays Watch Test'
+                resValue 'string', 'title_activity_main', 'SkiWays Watch Test'
+            }
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
@@ -37,6 +45,7 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
     implementation 'org.mozilla:rhino:1.8.1'
+    implementation "com.google.android.gms:play-services-wearable:$playServicesWearableVersion"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

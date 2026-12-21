@@ -175,6 +175,7 @@ public class ActiveNavigationService extends Service implements LocationListener
             return START_NOT_STICKY;
         }
         tearDownRoute();
+        WatchGuidanceService.clear(this);
         trip = next;
         preview = next.optJSONObject("preview") != null;
         previewReading = null;
@@ -373,8 +374,9 @@ public class ActiveNavigationService extends Service implements LocationListener
         return vocabulary == null ? "SkiWays" : vocabulary.optString(key, "SkiWays");
     }
 
-    private static void publish(JSObject value) {
+    private void publish(JSObject value) {
         snapshot = value;
+        if (running == this && trip != null) WatchGuidanceService.update(this, value, preview, trip.optString("language"));
         for (Consumer<JSObject> observer : observers) observer.accept(value);
     }
 
@@ -419,6 +421,7 @@ public class ActiveNavigationService extends Service implements LocationListener
     @Override public void onDestroy() {
         tearDownRoute();
         if (snapshot.optBoolean("active")) publish(stoppedState());
+        if (running == this) WatchGuidanceService.clear(this);
         trip = null;
         if (running == this) running = null;
         super.onDestroy();

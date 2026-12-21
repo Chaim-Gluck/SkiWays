@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { DEFAULT_PREFERENCES } from '../src/config/defaults';
 import type { LivePosition } from '../src/hooks/useLiveLocation';
-import { createLockedNavigator, type LockedTrip } from '../src/routing/lockedNavigation';
+import { createLockedTrip } from '../src/native/lockedTrip';
+import { createLockedNavigator, wristManeuver, type LockedTrip } from '../src/routing/lockedNavigation';
 import { createLockedPreview, type LockedPreviewOptions } from '../src/routing/lockedPreview';
-import { buildRoutePath } from '../src/routing/navigation';
-import type { DisplayStep, Route } from '../src/types/domain';
+import { buildRoutePath, posAtS } from '../src/routing/navigation';
+import { planRoutes } from '../src/routing/plan';
+import type { DisplayStep, ResortGraph, Route } from '../src/types/domain';
 
 const NOW = 50_000;
 const point = (m: number): [number, number] => [10 + m / 77_300, 46];
@@ -12,7 +16,7 @@ const fix = (m: number, ts: number, options?: Partial<LivePosition>): LivePositi
   lon: point(m)[0], lat: point(m)[1], ts, speed: 10, heading: 90, accuracy: 5, ...options,
 });
 const step = (index: number): DisplayStep => ({
-  fromLeg: index, toLeg: index, name: String(index + 1), kind: 'piste',
+  fromLeg: index, toLeg: index, name: String(index + 1), kind: 'piste', color: index === 0 ? 'blue' : 'red',
   label: { key: 'stub' }, labelShort: { key: 'stub' }, labelBadge: { key: 'stub' },
   distanceM: 100, durationS: 10, synthetic: false, custom: false, closureKey: null, closureLabel: null,
 });
@@ -32,6 +36,7 @@ const trip: LockedTrip = {
     'nav.voice.piste': 'Follow piste {{piste}}.',
     'nav.voice.arrived': 'Destination reached.',
     'nav.voice.destinationAhead': 'Destination ahead.',
+    'nav.voice.checkMap': 'Check the map when stopped.',
     'nav.android.waiting': 'Wait for GPS.',
     'nav.android.needsReview': 'Guidance paused.',
     'nav.android.offRoute': 'Off route.',
@@ -116,6 +121,145 @@ test('stale, inaccurate, off-route and blocked fixes do not give turn directions
   assert.equal(navigate(fix(45, NOW), NOW, true, null).utterance, 'Guidance paused.');
   assert.equal(navigate(fix(45, NOW), NOW, false, NOW).reason, 'needsReview');
   assert.match(navigate(fix(45, NOW), NOW, false, null).utterance ?? '', /Follow piste 2/);
+});
+
+test('wrist guidance follows the phone fix and never outlives GPS or closure evidence', () => {
+  const navigate = createLockedNavigator({ ...trip, voice: false });
+  const reading = navigate(fix(45, NOW - 4300), NOW, false, NOW + 500);
+  assert.equal(reading.wrist?.instruction, 'Follow piste 2');
+  assert.equal(reading.wrist?.icon, 'straight');
+  assert.equal(reading.wrist?.pisteColor, 'red');
+  assert.equal(reading.wrist?.alert, true);
+  assert.equal(reading.wrist?.validForMs, 500);
+  assert.equal(navigate(fix(45, NOW - 5000), NOW, false, null).wrist, undefined);
+  assert.equal(navigate(fix(45, NOW), NOW, true, null).wrist, undefined);
+  assert.equal(navigate(fix(45, NOW, { lat: 46.001 }), NOW, false, null).wrist, undefined);
+  assert.equal(navigate(fix(45, NOW), NOW, false, NOW).wrist, undefined);
+});
+
+test('wrist Preview offers guidance with voice off but suppresses alerts for paused or uncertain instructions', () => {
+  const options: LockedPreviewOptions = { ...previewOptions, progress: { s: 45, lastCue: -1, playing: false } };
+  const preview = createLockedPreview(trip, options);
+  assert.equal(preview(0, NOW, false, false).wrist?.alert, true);
+  assert.equal(preview(0, NOW + 1, false, false, 'pause').wrist?.alert, false);
+  assert.equal(preview(0, NOW + 2, true, false).wrist, undefined);
+  const unclear = createLockedPreview({ ...trip, unclearLegs: [false, true] }, options);
+  const reading = unclear(0, NOW, false, false);
+  assert.equal(reading.wrist?.instruction, 'Check the map when stopped');
+  assert.equal(reading.wrist?.icon, 'check');
+  assert.equal(reading.wrist?.pisteColor, undefined);
+  assert.equal(reading.wrist?.alert, false);
+});
+
+test('wrist guidance keeps an inferred transition neutral until the actual approach', () => {
+  const unclear = { ...trip, unclearLegs: [false, true] };
+  const distant = wristManeuver(unclear, posAtS(path, 10)!, 5, 3000);
+  assert.equal(distant?.icon, 'ahead');
+  assert.equal(distant?.instruction, 'Follow piste 1');
+  assert.equal(distant?.alert, false);
+
+  const approaching = wristManeuver(unclear, posAtS(path, path.legStartS[1] - 25.5)!, 5, 3000);
+  assert.equal(approaching?.icon, 'check');
+  assert.equal(approaching?.meters, 26);
+  assert.equal(approaching?.alert, false);
+  assert.equal(wristManeuver(unclear, posAtS(path, path.legStartS[1] + 1)!, 5, 3000)?.meters, 0);
+});
+
+test('Madonna Patascoss to Pozza vecia shows the approach, ride, and exit separately', () => {
+  const graph: ResortGraph = JSON.parse(readFileSync('public/resorts/madonna-di-campiglio/graph.json', 'utf8'));
+  const { routes } = planRoutes(graph, {
+    resortId: graph.resortId,
+    fromNodeId: 'n603380862', toNodeId: 'n4581341108', prefs: DEFAULT_PREFERENCES, timing: { mode: 'now' },
+  }, new Date('2026-12-21T09:00:00Z'));
+  const selected = routes.find(candidate => candidate.steps.some((step, index) =>
+    step.ref === '85' && candidate.steps[index - 1]?.ref === '89' && candidate.steps[index + 1]?.name === 'Pradalago'));
+  assert(selected);
+  const approach = selected.steps.find((step, index) => step.ref === '85' && selected.steps[index + 1]?.name === 'Pradalago');
+  assert(approach);
+  const lift = selected.steps.find(step => step.kind === 'lift' && step.name === 'Pradalago');
+  assert(lift);
+  const edges = new Map(graph.edges.map(edge => [edge.id, edge]));
+  const nodes = new Map(graph.nodes.map(node => [node.id, node]));
+  for (const language of ['en', 'he']) {
+    const packet = createLockedTrip(selected, edges, nodes, language, true, null);
+    assert(packet);
+    assert(packet.unclearLegs[approach.toLeg]);
+    const distant = wristManeuver(packet, posAtS(packet.path, packet.path.legEndS[approach.toLeg] - 756.5)!, 10, 3000);
+    assert.equal(distant?.icon, 'lift');
+    assert.match(distant.instruction, /Pradalago/);
+    assert.equal(distant.actionLabel, language === 'en' ? 'Take lift' : 'לעלות ברכבל');
+    assert.equal(distant.terrainLabel, 'Pradalago');
+    assert.equal(distant.meters, 757);
+    const nearby = wristManeuver(packet, posAtS(packet.path, packet.path.legStartS[approach.toLeg] - 40.5)!, 10, 3000);
+    assert.equal(nearby?.icon, 'check');
+    assert.equal(nearby.meters, 41);
+    assert.equal(nearby.alert, true, 'the connector warning also alerts for the upcoming lift');
+    assert.equal(nearby.actionLabel, undefined);
+    assert.equal(nearby.terrainLabel, undefined);
+    const connectorS: number = packet.path.legStartS[approach.toLeg];
+    const liftS: number = packet.path.legStartS[lift.fromLeg];
+    const onConnector = wristManeuver(packet, posAtS(packet.path, connectorS + 1)!, 5, 3000);
+    assert.equal(onConnector?.icon, 'check');
+    assert.equal(onConnector.meters, 0);
+    assert.equal(onConnector.atLeg, lift.fromLeg);
+    assert.equal(onConnector.alert, true, 'use distance to the lift, not the warning distance');
+    assert.equal(wristManeuver(packet, posAtS(packet.path, liftS - 10)!, 5, 3000)?.alert, false);
+    assert.equal(wristManeuver(packet, posAtS(packet.path, connectorS + 1)!, 5, 3000, false)?.alert, false);
+    const uncertainLift: LockedTrip = {
+      ...packet, unclearLegs: packet.unclearLegs.map((unclear, leg): boolean => unclear || leg === lift.fromLeg),
+    };
+    assert.equal(wristManeuver(uncertainLift, posAtS(packet.path, connectorS + 1)!, 5, 3000)?.alert, false);
+
+    const stationS = packet.path.legEndS[lift.toLeg];
+    const riding = wristManeuver(packet, posAtS(packet.path, stationS - 755.5)!, 5, 3000);
+    assert.equal(riding?.icon, 'riding');
+    assert.equal(riding.meters, 756);
+    assert.equal(riding.pisteColor, undefined);
+    assert.equal(riding.alert, false);
+    assert.equal(riding.terrainLabel, 'Pradalago');
+    const exit = wristManeuver(packet, posAtS(packet.path, stationS - 25.5)!, 5, 3000);
+    assert.equal(exit?.icon, 'liftExit');
+    assert.equal(exit.meters, 26);
+    assert.match(exit.instruction, /Pradalago facile/);
+    assert.equal(exit.pisteColor, 'blue');
+    assert.equal(exit.alert, true);
+    assert.equal(exit.terrainLabel, '50 · Pradalago facile');
+    const pastStation = wristManeuver(packet, posAtS(packet.path, stationS + 2)!, 5, 3000);
+    assert(pastStation);
+    assert(!['riding', 'lift', 'liftExit'].includes(pastStation.icon));
+  }
+});
+
+test('a short connector grouped after a lift is not counted as part of the ride', () => {
+  const legs = [...route.legs, { ...route.legs[1], edgeId: '2' }];
+  const groupedPath = buildRoutePath({ ...route, legs } as Route,
+    id => [point(Number(id) * 100), point((Number(id) + 1) * 100)]);
+  const packet: LockedTrip = {
+    ...trip, path: groupedPath, legKinds: ['lift', 'connector', 'piste'],
+    unclearLegs: [false, false, false],
+    steps: [{ ...step(0), kind: 'lift', toLeg: 1 }, step(2)],
+    text: { ...trip.text, 'nav.voice.stayOnLift': 'Stay on the lift.',
+      'nav.voice.afterLift': 'After getting off the lift. {{action}}' },
+  };
+  const stationS = groupedPath.legEndS[0];
+  const exit = wristManeuver(packet, posAtS(groupedPath, stationS - 21.5)!, 5, 3000);
+  assert.equal(exit?.icon, 'liftExit');
+  assert.equal(exit.meters, 22);
+  const pastStation = wristManeuver(packet, posAtS(groupedPath, stationS + 5)!, 5, 3000);
+  assert.equal(pastStation?.instruction, 'Follow piste 3');
+  assert(!['riding', 'lift', 'liftExit'].includes(pastStation.icon));
+});
+
+test('wrist labels omit translated sentence punctuation without changing names or speech', () => {
+  const steps = [trip.steps[0], { ...trip.steps[1], name: 'St. Anton' }];
+  const navigate = createLockedNavigator({
+    ...trip, steps, language: 'he',
+    text: { ...trip.text, 'nav.voice.piste': '\u05dc\u05d2\u05dc\u05d5\u05e9 \u05d1\u05de\u05e1\u05dc\u05d5\u05dc {{piste}}.' },
+  });
+  const reading = navigate(fix(45, NOW), NOW, false, null);
+  const label = '\u05dc\u05d2\u05dc\u05d5\u05e9 \u05d1\u05de\u05e1\u05dc\u05d5\u05dc St. Anton';
+  assert.equal(reading.wrist?.instruction, label);
+  assert.equal(reading.utterance?.endsWith(`${label}.`), true);
 });
 
 test('passes required stops in order and does not announce arrival from a later section', () => {

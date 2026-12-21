@@ -1,8 +1,8 @@
 import type { LivePosition } from '../hooks/useLiveLocation';
-import type { Route, TextRef } from '../types/domain';
+import type { PisteColor, Route, TextRef } from '../types/domain';
 import { haversineM } from '../utils/geo';
 import { nextStep, snapToRoute, type RoutePath, type Snap } from './navigation';
-import { isUsableVoiceSample, MAX_VOICE_FIX_AGE_MS, voiceCueAt } from './navigationVoice';
+import { isUsableVoiceSample, maneuverLeadM, MAX_VOICE_FIX_AGE_MS, plainStepName, stepAction, voiceCueAt } from './navigationVoice';
 import type { LockedPreviewOptions, PreviewProgress } from './lockedPreview';
 
 export type LockedReason = 'waiting' | 'guiding' | 'offRoute' | 'needsReview' | 'arrived';
@@ -11,6 +11,7 @@ export interface LockedTrip {
   id: string;
   path: RoutePath;
   steps: Route['steps'];
+  legKinds?: Route['legs'][number]['kind'][];
   unclearLegs: boolean[];
   stops: { afterLeg: number; lon: number; lat: number; name: string }[];
   language: string;
@@ -28,15 +29,87 @@ export interface LockedReading {
   position: LivePosition | null;
   utterance?: string;
   playback?: PreviewProgress;
+  wrist?: WristManeuver;
+}
+
+interface WristManeuver {
+  atLeg: number;
+  meters: number;
+  icon: 'left' | 'right' | 'straight' | 'lift' | 'riding' | 'liftExit' | 'finish' | 'ahead' | 'check';
+  pisteColor?: PisteColor;
+  instruction: string;
+  actionLabel?: string;
+  terrainLabel?: string;
+  alert: boolean;
+  validForMs: number;
 }
 
 export function lockedSpeechText(text: Record<string, string>, ref: TextRef): string | undefined {
-  const template = text[ref.key];
+  return lockedText(text, ref, false);
+}
+
+function lockedText(text: Record<string, string>, ref: TextRef, asLabel: boolean): string | undefined {
+  let template = text[ref.key];
   if (!template) return undefined;
+  // Strip sentence punctuation before interpolation so mapped names stay intact.
+  if (asLabel && template.endsWith('.') && !template.endsWith('..')) template = template.slice(0, -1);
   return template.replace(/\{\{(\w+)\}\}/g, (_match, key: string) => {
     const value = ref.params?.[key];
-    return typeof value === 'object' ? lockedSpeechText(text, value) ?? '' : String(value ?? '');
+    return typeof value === 'object' ? lockedText(text, value, asLabel) ?? '' : String(value ?? '');
   });
+}
+
+export function wristManeuver(trip: LockedTrip, snap: Snap, speed: number | null, validForMs: number,
+  moving = true): WristManeuver | undefined {
+  if (validForMs <= 0) return undefined;
+  const { current, next, turn, distToNextM } = nextStep(trip, trip.path, snap);
+  if (!current) return undefined;
+  const onLift = current.kind === 'lift' && (!trip.legKinds || trip.legKinds[snap.leg] === 'lift');
+  let liftEndLeg = current.toLeg;
+  while (onLift && trip.legKinds && trip.legKinds[liftEndLeg] !== 'lift' && liftEndLeg > snap.leg) liftEndLeg--;
+  const distanceToStation = Math.max(0, trip.path.legEndS[liftEndLeg] - snap.s);
+  const leadM = maneuverLeadM(speed ?? (current.kind === 'piste' ? 10 : 4));
+  // A grouped step can include a short inferred link far beyond the skier's current leg.
+  const unclearLeg = trip.unclearLegs.findIndex((unclear, leg) =>
+    unclear && leg >= snap.leg && leg <= (next?.fromLeg ?? current.toLeg));
+  const distanceToUnclear = unclearLeg < 0 ? Infinity : Math.max(0, trip.path.legStartS[unclearLeg] - snap.s);
+  const warn = distanceToUnclear <= leadM;
+  const nextUnclear = !!next && !!trip.unclearLegs[next.fromLeg];
+  const riding = onLift && distanceToStation > leadM;
+  const meters = Math.ceil(warn ? distanceToUnclear : onLift ? distanceToStation : distToNextM);
+  // The boarding reminder can buzz without endorsing the final connector. Keep showing its warning.
+  const boardingAfterConnector = !onLift && next?.kind === 'lift' && !nextUnclear
+    && unclearLeg >= snap.leg && unclearLeg === current.toLeg && trip.legKinds?.[unclearLeg] === 'connector';
+  const alertMeters = boardingAfterConnector ? Math.ceil(distToNextM) : meters;
+  const action = nextUnclear ? onLift ? { key: 'nav.voice.checkMap' } : stepAction(current, false)
+    : next ? stepAction(next, false) : { key: 'nav.voice.destinationAhead' };
+  const message: TextRef = warn ? { key: 'nav.voice.checkMap' }
+    : riding ? { key: 'nav.voice.stayOnLift' }
+      : onLift ? { key: 'nav.voice.afterLift', params: { action } } : action;
+  const instruction = lockedText(trip.text, message, true);
+  if (!instruction) return undefined;
+  const target = warn || (onLift && !riding && nextUnclear) ? undefined
+    : riding || nextUnclear ? current : next;
+  const name = plainStepName(target?.name);
+  const ref = target?.kind === 'piste' ? plainStepName(target.ref) : '';
+  const terrainLabel = target?.kind === 'piste' && ref && name && ref.toLowerCase() !== name.toLowerCase()
+    ? `${ref} \u00b7 ${name}` : target?.kind === 'piste' || target?.kind === 'lift' ? name || ref : '';
+  const actionKey = riding ? 'stayOnLift' : onLift ? (target?.kind === 'lift' ? 'transferLift' : 'exitLift')
+    : target?.kind === 'piste' ? 'followPiste' : target?.isDownload ? 'takeLiftDown' : 'takeLift';
+  const actionLabel = terrainLabel ? trip.text[`nav.watch.${actionKey}`] : undefined;
+  return {
+    atLeg: next?.fromLeg ?? current.toLeg + 1,
+    meters,
+    icon: warn ? 'check' : riding ? 'riding' : onLift ? 'liftExit' : nextUnclear ? 'ahead'
+      : !next ? 'finish' : next.kind === 'lift' ? 'lift' : unclearLeg >= 0 ? 'ahead' : turn,
+    pisteColor: !warn && !riding && !nextUnclear && next?.kind === 'piste' ? next.color ?? 'unknown' : undefined,
+    instruction,
+    actionLabel,
+    terrainLabel: actionLabel ? terrainLabel : undefined,
+    alert: moving && !riding && !!next && (unclearLeg < 0 || boardingAfterConnector)
+      && alertMeters > 12 && alertMeters <= leadM,
+    validForMs,
+  };
 }
 
 /** Evaluated by Android independently of the WebView, with only the planned route and live fix. */
@@ -54,7 +127,10 @@ export function createLockedNavigator(trip: LockedTrip) {
         message = { key: `nav.android.${reason}` };
       }
       lastReason = reason;
-      return { reason, passed, snap, position, utterance: message && lockedSpeechText(trip.text, message) };
+      const wrist = reason === 'guiding' && snap && position
+        ? wristManeuver(trip, snap, position.speed, Math.min(MAX_VOICE_FIX_AGE_MS - (now - position.ts),
+          expiresAt === null ? Infinity : expiresAt - now)) : undefined;
+      return { reason, passed, snap, position, wrist, utterance: message && lockedSpeechText(trip.text, message) };
     };
     if (arrived) return report('arrived', lastSnap);
     if (blocked || (expiresAt !== null && now >= expiresAt)) return report('needsReview', null);

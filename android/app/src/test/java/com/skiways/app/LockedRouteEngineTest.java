@@ -19,6 +19,7 @@ public class LockedRouteEngineTest {
                        {"fromLeg":1,"toLeg":1,"kind":"piste","name":"2"}],
               "stops":[],"unclearLegs":[false,false],
               "text":{"nav.voice.ahead":"In {{meters}} m. {{action}}","nav.voice.piste":"Follow piste {{piste}}.",
+                      "nav.watch.followPiste":"Follow piste",
                       "nav.voice.arrived":"Arrived.","nav.voice.destinationAhead":"Destination ahead."},
               "preview":{"legs":[{"kind":"piste","durationS":10},{"kind":"piste","durationS":10}],
                          "trueMps":{"green":8,"blue":10,"red":12,"black":14},
@@ -39,7 +40,7 @@ public class LockedRouteEngineTest {
         int arrivals = 0;
         for (int i = 1; i <= 45; i++) {
             frame = engine.previewTick(500, 50000L + i * 500, false, true, null, 0);
-            if (frame.contains("Follow piste 2.")) turns++;
+            if (frame.contains("\"utterance\":\"In ") && frame.contains("Follow piste 2.\"")) turns++;
             if (frame.contains("\"utterance\":\"Arrived.\"")) arrivals++;
         }
         assertEquals(1, turns);
@@ -65,6 +66,20 @@ public class LockedRouteEngineTest {
         running.previewTick(0, 50000, false, true, null, 0);
         for (int i = 1; i <= 11; i++) running.previewTick(1000, 50000L + i * 1000, false, true, null, 0);
         assertFinishApproach(running.previewTick(0, 61100, false, true, "skip", 1), true);
+    }
+
+    @Test
+    public void wristInstructionsRemainAvailableWhenPhoneSpeechIsOff() throws Exception {
+        LockedRouteEngine preview = engine(PACKET.replace("\"action\":\"play\"", "\"action\":\"skip\""));
+        String frame = preview.previewTick(0, 50000, false, false, null, 0);
+        assertTrue(frame, frame.contains("\"instruction\":\"Follow piste 2\""));
+        assertTrue(frame, frame.contains("\"actionLabel\":\"Follow piste\""));
+        assertTrue(frame, frame.contains("\"terrainLabel\":\"2\""));
+        assertTrue(frame, frame.contains("\"validForMs\":3000"));
+        assertTrue(frame, !frame.contains("\"utterance\""));
+        frame = preview.previewTick(0, 50500, true, false, null, 0);
+        assertTrue(frame, frame.contains("\"reason\":\"needsReview\""));
+        assertTrue(frame, !frame.contains("\"wrist\""));
     }
 
     private void assertSkip(String frame, boolean playing) {

@@ -311,6 +311,14 @@
         "arrived": "Destination reached"
       }
     },
+    "watch": {
+      "followPiste": "Follow piste",
+      "takeLift": "Take lift",
+      "takeLiftDown": "Take lift down",
+      "stayOnLift": "Stay on the lift",
+      "exitLift": "Exit lift, then follow",
+      "transferLift": "Exit lift, then take"
+    },
     "voice": {
       "label": "Voice guidance",
       "settings": "Voice guidance settings",

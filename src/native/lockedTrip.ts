@@ -18,13 +18,15 @@ export function createLockedTrip(
   const catalog = language === 'he' ? he : en;
   const text: Record<string, string> = {};
   for (const [key, value] of Object.entries(catalog.nav.voice)) text[`nav.voice.${key}`] = value;
+  for (const [key, value] of Object.entries(catalog.nav.watch)) text[`nav.watch.${key}`] = value;
   for (const [key, value] of Object.entries(catalog.nav.android)) {
     if (typeof value === 'string') text[`nav.android.${key}`] = value;
   }
   for (const [key, value] of Object.entries(catalog.nav.android.notification)) text[`nav.android.notification.${key}`] = value;
   const knownOpenings = new Set(route.stats.operatingStatus?.liveOpeningEdgeIds);
   return {
-    id: crypto.randomUUID(), path, steps: route.steps, stops, voice, language, blocked: false, expiresAt, text,
+    id: crypto.randomUUID(), path, steps: route.steps, legKinds: route.legs.map(leg => leg.kind),
+    stops, voice, language, blocked: false, expiresAt, text,
     unclearLegs: route.legs.map(leg => {
       const edge = edges.get(leg.edgeId);
       return !edge || !!(edge.synthetic || edge.custom || edge.offPiste) || knownOpenings.has(edge.routeStartParentId ?? edge.id);

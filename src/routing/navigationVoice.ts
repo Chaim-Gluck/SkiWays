@@ -32,25 +32,29 @@ export function isUsableVoiceSample(sample: VoiceSample, now: number, visibleSin
   return true;
 }
 
-function spokenName(value: string | undefined): string {
+export function plainStepName(value: string | undefined): string {
   // DisplayStep names may be wrapped in bidi isolates for on-screen Hebrew.
   return value?.replace(/[\u2066-\u2069]/g, '').trim() ?? '';
 }
 
-function stepAction(step: DisplayStep, uncertain: boolean): TextRef {
+export function stepAction(step: DisplayStep, uncertain: boolean): TextRef {
   if (uncertain) return { key: 'nav.voice.checkMap' };
-  const name = spokenName(step.name);
+  const name = plainStepName(step.name);
   if (step.kind === 'lift') {
     if (step.alreadyOnLift) return { key: 'nav.voice.stayOnLift' };
     const lift = name ? 'lift' : 'unnamedLift';
     return { key: `nav.voice.${lift}${step.isDownload ? 'Down' : ''}`, params: { name } };
   }
   if (step.kind === 'piste') {
-    const ref = spokenName(step.ref);
+    const ref = plainStepName(step.ref);
     const piste = ref && name && ref.toLowerCase() !== name.toLowerCase() ? `${ref}, ${name}` : ref || name;
     return { key: piste ? 'nav.voice.piste' : 'nav.voice.unnamedPiste', params: { piste } };
   }
   return { key: 'nav.voice.connector' };
+}
+
+export function maneuverLeadM(speed: number): number {
+  return Math.min(200, Math.max(45, speed * 9));
 }
 
 export function voiceCueAt(sample: VoiceSample, lastCue = -1, trigger: 'progress' | 'preview-jump' = 'progress'): VoiceCue | null {
@@ -68,7 +72,7 @@ export function voiceCueAt(sample: VoiceSample, lastCue = -1, trigger: 'progress
     ? position.speed : current.kind === 'piste' ? 10 : 4;
   // Leave time to hear the cue before the junction. Don't guess a direction inside GPS noise
   // or ask for a last-second turn after a missed update.
-  const leadM = Math.min(200, Math.max(45, speed * 9));
+  const leadM = maneuverLeadM(speed);
   const tooLateM = Math.max(12, position.accuracy, speed * 3);
   if (next && (jumped || distToNextM <= leadM)) {
     if (!jumped && (next.fromLeg <= lastCue || distToNextM <= tooLateM)) return null;

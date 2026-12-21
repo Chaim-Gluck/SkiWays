@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="connecting">מתחבר לטלפון…</string>
+    <string name="disconnected">הטלפון מנותק</string>
+    <string name="phone_needed">יש לעדכן את SkiWays בטלפון המקושר ולהשאיר את ה-Bluetooth פעיל.</string>
+    <string name="idle">יש להתחיל מסלול בטלפון.</string>
+    <string name="waiting">ממתין להנחיות מהטלפון.</string>
+    <string name="off_route">סטייה מהמסלול. יש לבדוק בטלפון לאחר עצירה.</string>
+    <string name="review">ההנחיות הושהו. יש לבדוק בטלפון לאחר עצירה.</string>
+    <string name="arrived">הגעת ליעד</string>
+    <string name="preview">הדמיית מסלול</string>
+    <string name="turn_alerts">התראות פנייה של SkiWays</string>
+    <string name="navigation_channel">ניווט פעיל ב-SkiWays</string>
+    <string name="ongoing_navigation">הניווט פעיל בטלפון</string>
+    <string name="ongoing_preview">ההדמיה פועלת בטלפון</string>
+    <string name="enable_turn_alerts">הפעלת התראות פנייה</string>
+    <string name="meters">%1$s\u00A0מ׳</string>
+    <string name="kilometers">%1$s ק״מ</string>
+    <string name="left">פנייה שמאלה</string>
+    <string name="right">פנייה ימינה</string>
+    <string name="straight">המשך ישר</string>
+    <string name="ahead">המשך המסלול</string>
+    <string name="lift">עלייה לרכבל</string>
+    <string name="riding">נסיעה ברכבל</string>
+    <string name="lift_exit">יציאה מהרכבל בתחנה</string>
+    <string name="finish">היעד בהמשך</string>
+    <string name="check">יש לבדוק את המסלול</string>
+    <string name="maneuver_and_difficulty">%1$s. %2$s.</string>
+    <string name="piste_green">מסלול ירוק</string>
+    <string name="piste_blue">מסלול כחול</string>
+    <string name="piste_red">מסלול אדום</string>
+    <string name="piste_black">מסלול שחור</string>
+    <string name="piste_unknown">מסלול ללא דירוג</string>
+</resources>

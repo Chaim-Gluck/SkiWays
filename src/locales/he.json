@@ -323,6 +323,14 @@
         "arrived": "הגעת ליעד"
       }
     },
+    "watch": {
+      "followPiste": "להמשיך במסלול",
+      "takeLift": "לעלות ברכבל",
+      "takeLiftDown": "לרדת ברכבל",
+      "stayOnLift": "להישאר ברכבל",
+      "exitLift": "לצאת מהרכבל ולהמשיך",
+      "transferLift": "לצאת מהרכבל ולעבור אל"
+    },
     "voice": {
       "label": "הנחיה קולית",
       "settings": "הגדרות הנחיה קולית",

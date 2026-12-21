@@ -139,6 +139,43 @@ Set the public web origin to the existing SkiWays site for share links and the o
 Madonna status API. The debug APK is written to
 `android\app\build\outputs\apk\debug\app-debug.apk`.
 
+### Wear OS companion
+
+On a paired Wear OS watch (Wear OS 3 or later), open SkiWays on the watch and start
+navigation or Preview on the phone. The watch shows the next instruction and
+distance in the language selected on the phone for that session. For named or
+numbered pistes and named lifts, the action and terrain appear on separate rows.
+The icon badge uses
+the upcoming piste's difficulty color, not the current piste's. While riding a lift,
+the distance is to its station; an exit icon appears near the station. The layout
+scales to the available watch face. Visible guidance can vibrate directly; allow
+notifications on the watch for turn alerts while the display is asleep.
+Alerts require a nearby connected phone and respect the watch's notification and
+Do Not Disturb settings. With watch notifications enabled, live navigation and
+playing Preview use a silent Wear OS Ongoing Activity. If the watch returns to its
+face, tap the SkiWays indicator to reopen guidance. This does not force the display
+awake, and turn alerts don't require the guidance screen to stay open. The watch
+clears expired instructions and does not plan
+routes or use its own GPS. The watch uses the same SkiWays launcher icon as the
+phone. Only the instruction and the state needed to display it are sent, not
+coordinates or a trip history.
+
+The watch's check-map warning counts down to the actual uncertain segment, not
+the end of the grouped run. It appears as you approach the segment or are on it.
+If the final connector leads into a known lift, the boarding alert can still
+vibrate while the watch shows the connector warning.
+
+Run `npm run android:sync` before building the phone APK. This refreshes both
+the embedded web app that sends the watch labels and the native navigation engine;
+rebuilding just the engine leaves older labels in the phone APK. Then build a matching test pair from `android\` with
+`.\gradlew.bat -PwearSideBySide :app:assembleDebug :wear:assembleDebug`. Install
+the phone APK on the phone and the Wear APK on the watch. This test pair uses the
+same separate package ID and debug certificate on both devices, so it can coexist
+with the installed Play phone app. Start the route in **SkiWays Watch Test**, not
+the Play phone app. For Play distribution, build `:app:bundleRelease` and
+`:wear:bundleRelease` without `wearSideBySide`; upload under the same SkiWays app
+with the respective mobile and Wear OS form factors.
+
 ### Local Cervinia status pilot
 
 With `npm run dev`, select **Zermatt - Cervinia**, then **This resort → Status (DEV)**.

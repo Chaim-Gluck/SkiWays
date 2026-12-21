@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="android_wear_capabilities">
+        <item>skiways_watch_turn_alerts_v2</item>
+        <item>skiways_watch_ongoing_v1</item>
+    </string-array>
+</resources>

@@ -1,0 +1,33 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace = 'com.skiways.wear'
+    compileSdk = rootProject.ext.compileSdkVersion
+    sourceSets.main.res.srcDir rootProject.file('shared-res')
+
+    defaultConfig {
+        applicationId 'com.skiways.app'
+        minSdkVersion 30
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 10008
+        versionName '1.1.6'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildTypes {
+        debug {
+            if (project.hasProperty('wearSideBySide')) applicationIdSuffix '.wearbeta'
+        }
+    }
+}
+
+dependencies {
+    implementation "androidx.core:core:$androidxCoreVersion"
+    implementation 'androidx.wear:wear-ongoing:1.1.1'
+    implementation "com.google.android.gms:play-services-wearable:$playServicesWearableVersion"
+    testImplementation "junit:junit:$junitVersion"
+}
