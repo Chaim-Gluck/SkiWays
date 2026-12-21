@@ -90,6 +90,9 @@ downloads static resort data and third-party map resources. Shared links include
 point in their URL query, so the hosting service and the service used to send the link can
 receive those coordinates.
 
+The [SkiWays Privacy Policy](public/privacy.html) is served at `/privacy.html` and is
+also available under **More → About → Privacy Policy**.
+
 ## Getting started
 Use a supported **Node.js LTS** release (22.12 or newer) and npm.
 

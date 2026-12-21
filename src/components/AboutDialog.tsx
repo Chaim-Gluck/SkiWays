@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
@@ -24,32 +26,45 @@ interface Props {
 
 export function AboutDialog({ open, onClose, dir }: Props) {
   const { t } = useTranslation();
+  const [showPrivacy, setShowPrivacy] = useState(false);
+  const close = () => {
+    setShowPrivacy(false);
+    onClose();
+  };
   // The name IS the link, so the credit reads as one phrase instead of a name followed by a
   // separate "GitHub" hop. Where the name sits in that phrase differs by language, so the
   // catalogue places it via the slot character and we only split on it - never at a fixed offset.
   const credit = t('app.about.credit', { name: SHIELD_SLOT }).split(SHIELD_SLOT);
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth slotProps={{ paper: { dir } }}>
+    <Dialog open={open} onClose={close} maxWidth={showPrivacy ? 'sm' : 'xs'} fullWidth slotProps={{ paper: { dir } }}>
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         <Logo className="logo-mark" />
       </DialogTitle>
       <DialogContent>
-        <Stack spacing={1.5}>
-          <Typography variant="body2">{t('app.about.what')}</Typography>
-          <Typography variant="body2" color="text.secondary">{t('app.about.data')}</Typography>
-          <Typography variant="body2" color="text.secondary">
-            {credit[0]}
-            {/* dir="ltr" isolates the Latin name inside Hebrew prose, so the year that follows it
-                still flows RTL and a Hebrew reader meets the name before the year. */}
-            <Link href={PROFILE_URL} target="_blank" rel="noopener noreferrer" dir="ltr">
-              {AUTHOR}
-            </Link>
-            {credit[1]}
-          </Typography>
-        </Stack>
+        {showPrivacy ? (
+          <Box component="iframe" title={t('app.about.privacy')}
+            src={`${import.meta.env.BASE_URL}privacy.html${dir === 'rtl' ? '#hebrew' : ''}`}
+            sx={{ display: 'block', width: '100%', height: 'min(60dvh, 36rem)', border: 0 }} />
+        ) : (
+          <Stack spacing={1.5}>
+            <Typography variant="body2">{t('app.about.what')}</Typography>
+            <Typography variant="body2" color="text.secondary">{t('app.about.data')}</Typography>
+            <Typography variant="body2" color="text.secondary">
+              {credit[0]}
+              {/* dir="ltr" keeps the Latin name and following year in order in Hebrew. */}
+              <Link href={PROFILE_URL} target="_blank" rel="noopener noreferrer" dir="ltr">
+                {AUTHOR}
+              </Link>
+              {credit[1]}
+            </Typography>
+            <Button onClick={() => setShowPrivacy(true)} sx={{ alignSelf: 'flex-start' }}>
+              {t('app.about.privacy')}
+            </Button>
+          </Stack>
+        )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>{t('common.close')}</Button>
+        <Button onClick={close}>{t('common.close')}</Button>
       </DialogActions>
     </Dialog>
   );
