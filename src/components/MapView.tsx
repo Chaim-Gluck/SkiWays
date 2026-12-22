@@ -556,7 +556,7 @@ export function MapView({
 
   const [base, setBase] = useState<BaseMap>('standard');
   const [is3D, setIs3D] = useState(false);
-  const [enhancedBrowseDepth, setEnhancedBrowseDepth] = useState(false);
+  const [enhancedBrowseDepth, setEnhancedBrowseDepth] = useState(true);
   // Bumped when the map settles after a terrain change, so the follow camera can re-frame once the
   // DEM has actually raised the ground under it.
   const [terrainSeq, setTerrainSeq] = useState(0);
@@ -1260,8 +1260,8 @@ export function MapView({
   }, [base, loaded]);
 
 
-  const canTryBrowseDepth = import.meta.env.DEV && is3D && base === 'standard' && !navigationActive && !following && !globalView;
-  const terrainExaggeration = canTryBrowseDepth && enhancedBrowseDepth ? 1.4 : 1;
+  const canAdjustBrowseDepth = is3D && base === 'standard' && !navigationActive && !following && !globalView;
+  const terrainExaggeration = canAdjustBrowseDepth && enhancedBrowseDepth ? 1.4 : 1;
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !loaded) return;
@@ -1279,7 +1279,7 @@ export function MapView({
     return () => { map.off('idle', onIdle); };
   }, [is3D, loaded, terrainExaggeration]);
 
-  // Changing the trial's depth must not reset pitch or the user's framing.
+  // Changing terrain depth must not reset pitch or the user's framing.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !loaded) return;
@@ -1548,11 +1548,11 @@ export function MapView({
                 <ToggleButton value="3d" sx={{ px: 1.25, py: 0.25 }}>3D</ToggleButton>
               </ToggleButtonGroup>
             </Box>
-            {canTryBrowseDepth && (
+            {canAdjustBrowseDepth && (
               <Box sx={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-                <Typography variant="caption">{t('layers.terrainDepthTrial')}</Typography>
+                <Typography variant="caption">{t('layers.terrainDepth')}</Typography>
                 <ToggleButtonGroup exclusive size="small" value={enhancedBrowseDepth ? 'enhanced' : 'true'}
-                  aria-label={t('layers.terrainDepthTrial')}
+                  aria-label={t('layers.terrainDepth')}
                   onChange={(_, value) => {
                     if (value === 'true' || value === 'enhanced') setEnhancedBrowseDepth(value === 'enhanced');
                   }}>

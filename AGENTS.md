@@ -2453,6 +2453,9 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
     and it was the heaviest thing in the state a user reported rendering **black** on both a phone
     and a desktop. It is now explicitly `'none'` in **both** branches of the effect. Two siblings
     from the same investigation, and the order they were found in is the lesson:
+    - **Free 3D browsing on Map defaults to 1.4×** with a 1.0× fallback in Layers. This is
+      visual only: Topo, Satellite, the global view, location following, and navigation
+      retain 1.0×. The terrain source and 3D zoom cap stay the same.
     - **Zoom is capped at `MAX_ZOOM_3D` (16) while terrain is on**, restored to 22 on the way out.
       The `dem` source stops at `maxzoom: 15`, so every level past it meshes and drapes at a detail
       the elevation data cannot supply - the cap removes no relief a user could ever have seen. The
