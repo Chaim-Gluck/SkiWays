@@ -148,6 +148,8 @@ body:lang(he) {
   font: 700 12px/1 system-ui, sans-serif;
 }
 .maplibregl-marker.waypoint-marker { pointer-events: none; }
+.waypoint-marker--clockwise { background: #b6420b; }
+.waypoint-marker--counterclockwise { background: #096644; }
 .map-canvas { position: absolute; inset: 0; }
 
 /* Live-location puck (Phase 1): heading arrow when a compass heading is known, else a dot. */

@@ -31,16 +31,16 @@
     "timezone": "Europe/Rome",
     "infoUrl": "https://www.dolomitisuperski.com/en/"
   },
-  "generatedAt": "2026-09-07T20:35:16.152Z",
+  "generatedAt": "2026-12-22T21:37:57.730Z",
   "stats": {
     "resortId": "sella-ronda",
-    "nodeCount": 1894,
-    "edgeCount": 5030,
-    "pisteEdges": 1704,
+    "nodeCount": 1898,
+    "edgeCount": 5039,
+    "pisteEdges": 1709,
     "liftEdges": 383,
-    "connectorEdges": 2943,
+    "connectorEdges": 2947,
     "meaningfulPoints": 813,
-    "reachableFromLifts": 1879,
+    "reachableFromLifts": 1883,
     "unreachableNodes": 15,
     "warningsByCode": {
       "coincident_nodes_unified": 1,

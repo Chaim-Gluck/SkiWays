@@ -386,7 +386,7 @@ function repairPotholeElevations(
       const a = nodes.get(seg.from);
       const b = nodes.get(seg.to);
       if (!a || !b) continue;
-      const dist = haversineM({ lon: a.lon, lat: a.lat }, { lon: b.lon, lat: b.lat });
+      const dist = haversineM(a, b);
       link(seg.from, seg.to, dist);
       link(seg.to, seg.from, dist);
     }
@@ -755,6 +755,7 @@ export function buildResortGraph(
         dropM: drop,
         liftType: lift.liftType,
         liftName: lift.name,
+        liftWayId: lift.wayId,
         isDownload: false,
         openingHours: lift.openingHours,
         rideSeconds: ride,
@@ -772,6 +773,7 @@ export function buildResortGraph(
           dropM: -drop,
           liftType: lift.liftType,
           liftName: lift.name,
+          liftWayId: lift.wayId,
           isDownload: true,
           openingHours: lift.openingHours,
           rideSeconds: ride,
@@ -820,7 +822,8 @@ export function buildResortGraph(
     const ascendingLiftBase = new Set<string>();
     for (const e of edges) if (e.kind === 'lift' && e.dropM > 0) ascendingLiftBase.add(e.from);
     const deadEnds = [...nodes.values()].filter(
-      (n) => descInSnap.has(n.id) && !descOutSnap.has(n.id) && n.ele != null && !ascendingLiftBase.has(n.id),
+      (n): n is CanonNode & { ele: number } =>
+        descInSnap.has(n.id) && !descOutSnap.has(n.id) && n.ele != null && !ascendingLiftBase.has(n.id),
     );
     // Stations that have a terminal BUILDING. The link we are about to draw out of one of these
     // runs through the station, not over snow, so its vertical is stairs (see `stationAccess`).
@@ -1134,7 +1137,7 @@ export function buildResortGraph(
   for (const a of nodeList) {
     if (a.ele == null) continue;
 
-    const near: { b: CanonNode; h: number; dz: number }[] = [];
+    const near: { b: CanonNode; bEle: number; h: number; dz: number }[] = [];
     for (const nb of plGrid.neighbors(a.lon, a.lat)) {
       const b = nb.nodeId ? nodes.get(nb.nodeId) : undefined;
       if (!b || b.id === a.id || b.ele == null) continue;
@@ -1143,7 +1146,7 @@ export function buildResortGraph(
       const h = haversineM({ lon: a.lon, lat: a.lat, ele: a.ele }, { lon: b.lon, lat: b.lat, ele: b.ele });
       if (h <= c.Hmerge || h > c.plateauRadius) continue;
       if (!isHub(a) && !isHub(b)) continue;
-      near.push({ b, h, dz });
+      near.push({ b, bEle: b.ele, h, dz });
     }
     if (!near.length) continue;
     near.sort((x, y) => x.h - y.h);
@@ -1153,7 +1156,7 @@ export function buildResortGraph(
     // b (or back) with a short detour along mapped runs, the plateau is already connected and a
     // shortcut would just invent off-piste terrain - that's how parallel runs and switchbacks
     // would get wrongly bridged.
-    for (const { b, h, dz } of near.slice(0, c.plateauK)) {
+    for (const { b, bEle, h, dz } of near.slice(0, c.plateauK)) {
       if (localReach(a.id, budget).has(b.id) && localReach(b.id, budget).has(a.id)) continue;
       let added = false;
       for (const [from, to] of [[a.id, b.id], [b.id, a.id]] as const) {
@@ -1185,7 +1188,7 @@ export function buildResortGraph(
       plateauLinks++;
       if (dbgPlateau) {
         console.log(
-          `plateau: ${a.id}@${Math.round(a.ele)} <-> ${b.id}@${Math.round(b.ele)}  ` +
+          `plateau: ${a.id}@${Math.round(a.ele)} <-> ${b.id}@${Math.round(bEle)}  ` +
             `${h.toFixed(1)}m dz=${dz.toFixed(1)}m  ` +
             `hub=${isHub(a) ? 'a' : ''}${isHub(b) ? 'b' : ''} ` +
             `lon=${a.lon.toFixed(5)} lat=${a.lat.toFixed(5)}`,

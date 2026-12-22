@@ -68,7 +68,8 @@ export function routeForNavigation(
   const checked = checkRouteAvailability(graph, prefs, route, closedKeys, start);
   if (!checked.allowed) return null;
   const rebuilt = buildRoute(new GraphIndex(graph), checked.edges, prefs, start, route.objective, route.id);
-  return { ...rebuilt, labels: route.labels, waypoints: route.waypoints };
+  return { ...rebuilt, labels: route.labels, waypoints: route.waypoints, fixedDescentStart: route.fixedDescentStart,
+    signedCircuit: route.signedCircuit };
 }
 
 /** Find up to `k` diverse longest lift-free runs across the resort, within the user's level. */

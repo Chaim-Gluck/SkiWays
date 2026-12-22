@@ -501,8 +501,11 @@
     "position": "#{{index}} of {{total}} longest",
     "descent": "{{distance}} descent",
     "inferredWarning": "Uses an app-added bridge (dotted magenta) - verify it's actually skiable",
-    "toStart": "To start",
-    "toEnd": "To end"
+    "skiThisRun": "Ski this run",
+    "descentOnly": "Descent only",
+    "approachDescription": "Add a route from your current location to {{name}}, then continue down this run.",
+    "runUnavailable": "The selected descent is no longer available with the current conditions or preferences.",
+    "rerouteUnavailable": "Automatic rerouting is unavailable for this selected descent."
   },
   "closed": {
     "intro": "Statuses are assumed open. Pick a lift or run below, or use ⊘ on a route step, and routes will avoid it.",
@@ -589,7 +592,6 @@
       "linkColorFlat": "flat",
       "linkDirBoth": "both ways",
       "linkAdded": "Added a {{color}} link ({{direction}}). Press \"Find routes\" to use it.",
-      "longestDestSet": "Destination set to the start of the longest run ({{name}}). Pick your start point A (or tap \"My location\"), then press Find routes.",
       "closedMarked": "Marked \"{{label}}\" closed - routes will avoid it. Reopen it in the \"Closed today\" panel."
     },
     "resort": "Resort",
@@ -656,6 +658,24 @@
       "tabIconic": "Iconic",
       "tabStats": "Stats",
       "iconicHeading": "Iconic routes",
+      "iconicLoading": "Loading iconic routes…",
+      "iconicError": "Couldn't load the iconic routes for this resort.",
+      "iconicOverview": "Select a direction to highlight its numbered landmarks, starting in Selva.",
+      "iconicNavigationUnavailable": "Navigation is not available until the routes between these landmarks are confirmed against the official signage.",
+      "iconicNoRoute": "No complete signed route is available with your current settings, closures, and known lift hours.",
+      "iconicNoReroute": "Automatic rerouting is unavailable on this signed route.",
+      "iconicUsePreset": "Use the Iconic tab to recalculate this signed route.",
+      "iconicEntry": "Choose where to join the loop",
+      "iconicLoopOnly": "Plan from this entry",
+      "iconicHoursNote": "The loop returns to this entry. Check the resort's current lift status before setting out.",
+      "iconicWaypoint": "Landmark {{number}}: {{name}}",
+      "iconicDirection": {
+        "clockwise": "Clockwise · Orange",
+        "counterclockwise": "Counterclockwise · Green"
+      },
+      "iconicGuide": "Route guide",
+      "iconicMap": "Official winter map",
+      "iconicOsmRoute": "Mapped route",
       "iconicSoon": "Coming soon",
       "iconicBlurb": "Ski a resort's own signposted routes - for example the Sella Ronda both ways, a valley traverse or a famous descent - planned leg by leg under your own preferences, and told the latest you can set off and still finish before the lifts stop.",
       "liftsHeading": "Lifts ({{n}})",
@@ -734,6 +754,16 @@
       "noSegment": "No route for section {{number}}. Check the points, closures and routing preferences.",
       "pickEvery": "Choose a point for every stop."
     },
+    "approach": {
+      "pinHint": "Tap a piste or station to choose where to start.",
+      "title": "Guide me to the start?",
+      "guide": "Guide me to the start",
+      "toStart": "To the start: {{name}}",
+      "noFix": "Could not get an accurate current location.",
+      "noMatch": "Could not identify your position on a mapped run or at a station.",
+      "noRoute": "No suitable route from your current location to the start.",
+      "mainUnavailable": "The selected route is not available after the approach."
+    },
     "startPoint": {
       "choose": "Choose your starting point",
       "confirmLift": "Choose a lift direction only if you're already riding that lift.",
@@ -803,6 +833,7 @@
     "liftUp": "Take {{name}} ({{liftType}}) up",
     "liftDown": "Take {{name}} ({{liftType}}) down",
     "traverse": "Traverse",
+    "walk": "Walk along the pedestrian connection",
     "liftUpBadge": "Take {{badge}} {{name}} up",
     "liftDownBadge": "Take {{badge}} {{name}} down",
     "liftUpBadgeOnly": "Take {{badge}} up",

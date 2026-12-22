@@ -223,7 +223,8 @@ export function edgeCost(edge: GraphEdge, prefs: Preferences, arrival: Date, obj
   // not a climb on snow and is not charged as one. See `GraphEdge.stationAccess` for why this is
   // gated on the lift having a building at all. The horizontal term still applies, which prices
   // walking through the station at flat-traverse pace.
-  const climbSeconds = edge.stationAccess === 'building' ? 0 : ascentM * CLIMB_SECONDS_PER_M;
+  const walking = edge.connectorKind === 'walking';
+  const climbSeconds = edge.stationAccess === 'building' || walking ? 0 : ascentM * CLIMB_SECONDS_PER_M;
   // Price a connector by the gradient it actually has, not by the label it was given.
   //
   // The pipeline picks `connectorKind` from *direction* alone (`oneWayDown ? 'skiable_down' :
@@ -238,9 +239,8 @@ export function edgeCost(edge: GraphEdge, prefs: Preferences, arrival: Date, obj
   // to be flat" — is therefore costed as skiing. Direction semantics are untouched: a bidirectional
   // link stays bidirectional, and going up it still pays `climbSeconds`.
   const grade = distanceM > 0 ? -edge.dropM / distanceM : 0; // > 0 descending
-  const skiable = edge.connectorKind === 'skiable_down' || grade >= DEFAULT_GRAPH_CONSTANTS.flatGradeMax;
+  const skiable = !walking && (edge.connectorKind === 'skiable_down' || grade >= DEFAULT_GRAPH_CONSTANTS.flatGradeMax);
   const pace = skiable ? prefs.speeds.fallbackSkiSpeed : prefs.speeds.flatTraverseSpeed;
   const seconds = distanceM / (pace * skiMult) + climbSeconds;
   return { allowed: true, seconds, distanceM, descentM, ascentM, weight: seconds * penalty, warnings };
 }
-

@@ -204,6 +204,7 @@ const SHORT_CONNECTOR_M = 40;
 function stepKeyForEdge(e: GraphEdge): string {
   if (e.kind === 'piste') return `piste|${e.pisteRef ?? e.pisteName ?? ''}|${e.color ?? ''}`;
   if (e.kind === 'lift') return `lift|${e.liftName ?? ''}|${e.isDownload ? 'd' : 'u'}`;
+  if (e.connectorKind === 'walking') return 'walk';
   return 'conn';
 }
 
@@ -235,7 +236,8 @@ function stepLabelForEdge(e: GraphEdge): { label: TextRef; short: TextRef; badge
       : { key: e.isDownload ? 'step.liftDownBadgeOnly' : 'step.liftUpBadgeOnly', params: { badge: SHIELD_SLOT } };
     return { label: { key, params }, short: { key, params }, badge };
   }
-  return { label: { key: 'step.traverse' }, short: { key: 'step.traverse' }, badge: { key: 'step.traverse' } };
+  const key = e.connectorKind === 'walking' ? 'step.walk' : 'step.traverse';
+  return { label: { key }, short: { key }, badge: { key } };
 }
 
 function closureForEdge(e: GraphEdge): { key: string | null; label: TextRef | null } {
@@ -278,7 +280,7 @@ function sameRunMissingName(cur: DisplayStep, curKey: string, e: GraphEdge): boo
 function bridgesSameRun(edges: GraphEdge[], i: number, cur: DisplayStep, curKey: string): boolean {
   if (edges[i].kind !== 'connector' || cur.kind !== 'piste') return false;
   let j = i;
-  while (j < edges.length && edges[j].kind === 'connector') j++;
+  while (j < edges.length && edges[j].kind === 'connector' && edges[j].connectorKind !== 'walking') j++;
   const next = edges[j];
   if (!next || next.kind !== 'piste') return false;
   return stepKeyForEdge(next) === curKey || sameRunMissingName(cur, curKey, next);
@@ -295,7 +297,8 @@ function groupSteps(edges: GraphEdge[], legs: RouteLeg[]): DisplayStep[] {
   let curKey = '';
 
   edges.forEach((e, i) => {
-    const shortConnector = e.kind === 'connector' && e.lengthM < SHORT_CONNECTOR_M;
+    const shortConnector = e.kind === 'connector' && e.connectorKind !== 'walking'
+      && curKey !== 'walk' && e.lengthM < SHORT_CONNECTOR_M;
     const key = stepKeyForEdge(e);
     const adoptName = !!cur && sameRunMissingName(cur, curKey, e) && pisteId(e) !== '';
     const merge =

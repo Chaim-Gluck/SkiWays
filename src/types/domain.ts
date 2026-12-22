@@ -65,7 +65,7 @@ export const AERIAL_LIFT_TYPES: ReadonlySet<LiftType> = new Set<LiftType>([
 export type EdgeKind = 'piste' | 'lift' | 'connector';
 
 /** Sub-classification for inferred connector edges. */
-export type ConnectorKind = 'skiable_down' | 'flat_traverse';
+export type ConnectorKind = 'skiable_down' | 'flat_traverse' | 'walking';
 
 /** Role a node plays, used for building the meaningful-points picker list. */
 export type NodeKind = 'lift_station' | 'piste_endpoint' | 'junction' | 'poi';
@@ -174,6 +174,8 @@ export interface GraphEdge {
   liftName?: string;
   /** True if this lift edge carries skiers downhill (download). */
   isDownload?: boolean;
+  /** OSM way that provides this lift service, including its boarding and download edges. */
+  liftWayId?: number;
   /** Raw OSM opening_hours string when present. */
   openingHours?: string;
   /**
@@ -524,6 +526,10 @@ export interface Route {
   id: string;
   /** Required pass-through points, in order, at the end of the indicated leg. */
   waypoints?: { nodeId: string; afterLeg: number }[];
+  /** First leg of an exact selected descent, after any optional approach. */
+  fixedDescentStart?: number;
+  /** Do not replace a signed route with an unconstrained destination search. */
+  signedCircuit?: string;
   objective: RouteObjective;
   /** Objective badge KEYS to show on the card (e.g. ["fastest", "fewest_lifts"] when deduped). */
   labels?: RouteLabel[];

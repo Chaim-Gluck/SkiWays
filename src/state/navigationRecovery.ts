@@ -21,6 +21,7 @@ export interface SavedNavigation {
   stops: SavedNavigationPoint[];
   passed: number;
   requiresLiveReport: boolean;
+  fixedDescent?: { graphVersion: string; edgeIds: string[] };
 }
 
 export function isNavigationRecent(trip: SavedNavigation, now: number): boolean {
@@ -46,7 +47,11 @@ function isSavedTrip(value: unknown): value is SavedNavigation {
     && typeof value.savedAt === 'number' && isSavedPoint(value.from) && isSavedPoint(value.to)
     && Array.isArray(value.stops) && value.stops.every(isSavedPoint)
     && typeof value.passed === 'number' && Number.isInteger(value.passed)
-    && value.passed >= 0 && value.passed <= value.stops.length && typeof value.requiresLiveReport === 'boolean';
+    && value.passed >= 0 && value.passed <= value.stops.length && typeof value.requiresLiveReport === 'boolean'
+    && (value.fixedDescent === undefined || (isRecord(value.fixedDescent)
+      && typeof value.fixedDescent.graphVersion === 'string'
+      && Array.isArray(value.fixedDescent.edgeIds) && value.fixedDescent.edgeIds.length > 0
+      && value.fixedDescent.edgeIds.every(id => typeof id === 'string' && id.length > 0)));
 }
 
 export function loadSavedNavigation(storage?: Storage, now = Date.now()): SavedNavigation | null {

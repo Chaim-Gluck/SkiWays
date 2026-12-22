@@ -20,6 +20,41 @@
       "bidirectional": true
     }
   ],
+  "reviewedLiftApproaches": [
+    {
+      "wayId": 135176800,
+      "fromOsmNode": 263479375,
+      "liftWayId": 24310198,
+      "why": "The Dolomiti Superski 2026-27 Green circuit and OSM relation 1819422 use Sass Bece piste into the chairlift base. The last mapped 38 m end on the chairlift's exact boarding node. Keep the mapped ascent and difficulty instead of relying on the inferred shortcut."
+    }
+  ],
+  "reviewedPassages": [
+    {
+      "id": "costabella",
+      "mode": "walk",
+      "fromOsmNode": 366190498,
+      "toOsmNode": 335763982,
+      "ways": [1149687828, 41994634, 32558662, 32558661],
+      "maxLengthM": 120,
+      "why": "Orange relation 1819421 and skier report confirm the pedestrian approach, stairs and overpass from the Ciampinoi-Costabella piste to the chairlift."
+    },
+    {
+      "id": "lupo-bianco",
+      "mode": "piste",
+      "fromOsmNode": 365172777,
+      "toOsmNode": 263479369,
+      "ways": [32479026, 32479027],
+      "maxLengthM": 140,
+      "why": "Green relation 1819422 follows this underpass from the 3-Tre run-out to the Gherdecia gondola; preserve its distinct exit portal and signed direction."
+    }
+  ],
+  "reviewedPisteStarts": [
+    {
+      "wayId": 30002733,
+      "fromOsmNode": 330275557,
+      "why": "Green relation 1819422 follows this way from the exact Ciampinoi 5 exit. Keep the final graph split on the original line in the signed direction; do not use the separately inferred shortcut."
+    }
+  ],
   "_comment_elevation": "DEM under-sample fixes found via `npm run check:elevation` (cross-check vs Terrarium DEM) and confirmed on the topo map. Each pair was a piste reversed because our SRTM sample read the true top too low: (1) n312683471/n1180399118 near 2900 m — n1180399118 (~2925) is the top, run skis n1180399118->n312683471; (2) n1352350593/n269039752 near 2360 m — n1352350593 (~2370) is the top, run skis n1352350593->n269039752; (3) n1011618218/n269039125 near 1510 m — n1011618218 (~1523) is the top, run skis n1011618218->n269039125.",
   "setNodeElevation": [
     {

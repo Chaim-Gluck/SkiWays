@@ -22,6 +22,8 @@ import { dropInertFragments } from './lib/inertFragments';
 import { linkLiftBaseSkiIns } from './lib/liftSkiIn';
 import { tidyStationAccessLinks } from './lib/stationAccess';
 import { preserveMappedStationExits } from './lib/mappedStationExit';
+import { preserveMappedLiftApproaches, preserveMappedPisteStarts } from './lib/mappedLiftApproach';
+import { preserveMappedPassages } from './lib/mappedPassage';
 import { weldCoincidentNodes } from './lib/weldCoincident';
 import { markSpineDuplicates } from './lib/spineDuplicates';
 import { dropTraversesAlongSurfaceLifts } from './lib/surfaceLiftParallel';
@@ -298,6 +300,21 @@ async function buildResort(resort: Resort, opts: { refresh: boolean; ttlDays: nu
   graph = stationExits.graph;
   for (const e of stationExits.corrected) console.log(`  mapped station exit: w${e.srcWayId} (${e.id}) ${e.from} -> ${e.to}`);
   for (const candidate of stationExits.review) console.warn(`  mapped station exit: ${candidate}`);
+
+  const approaches = preserveMappedLiftApproaches(graph, pistes, ov?.reviewedLiftApproaches ?? [], DEFAULT_GRAPH_CONSTANTS);
+  graph = approaches.graph;
+  for (const edge of approaches.added) console.log(`  mapped lift approach: w${edge.srcWayId} ${edge.from} -> ${edge.to}`);
+  for (const candidate of approaches.review) console.warn(`  mapped lift approach: ${candidate}`);
+
+  const pisteStarts = preserveMappedPisteStarts(graph, pistes, ov?.reviewedPisteStarts ?? [], DEFAULT_GRAPH_CONSTANTS);
+  graph = pisteStarts.graph;
+  for (const edge of pisteStarts.added) console.log(`  mapped piste start: w${edge.srcWayId} ${edge.from} -> ${edge.to}`);
+  for (const candidate of pisteStarts.review) console.warn(`  mapped piste start: ${candidate}`);
+
+  const passages = preserveMappedPassages(graph, pistes, osm.pistes, ov?.reviewedPassages ?? [], DEFAULT_GRAPH_CONSTANTS);
+  graph = passages.graph;
+  for (const edge of passages.added) console.log(`  mapped passage: w${edge.srcWayId} ${edge.from} -> ${edge.to}`);
+  for (const candidate of passages.review) console.warn(`  mapped passage: ${candidate}`);
 
   const report = validateGraph(graph);
   printReport(report);

@@ -11,7 +11,6 @@ import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import CloseIcon from '@mui/icons-material/Close';
 import DownhillSkiingIcon from '@mui/icons-material/DownhillSkiing';
-import MyLocationIcon from '@mui/icons-material/MyLocation';
 import { tr } from '../utils/text';
 
 interface Props {
@@ -21,7 +20,6 @@ interface Props {
   onNext: () => void;
   onDetails: () => void;
   onDismiss: () => void;
-  onNavigateStart: () => void;
   onSki: () => void;
   bottom: number | string;
 }
@@ -33,7 +31,7 @@ interface Props {
  * anonymous highlight — the user can see a line but not which of the three it is, how long it is,
  * or where it ends. Keeping the identity on screen is the whole point of jumping to the map.
  */
-export function LongestPreview({ runs, index, onPrev, onNext, onDetails, onDismiss, onNavigateStart, onSki, bottom }: Props) {
+export function LongestPreview({ runs, index, onPrev, onNext, onDetails, onDismiss, onSki, bottom }: Props) {
   const { t } = useTranslation();
   const { rtl } = useLanguage();
   const run = runs[index];
@@ -88,10 +86,6 @@ export function LongestPreview({ runs, index, onPrev, onNext, onDetails, onDismi
         </Typography>
       )}
 
-      {/* Both journeys belong here, and "to the start" is usually the FIRST one a skier needs: you
-          are somewhere else on the mountain and have to reach the top of the run before you can ski
-          it. "To end" stays the primary action because it is the one that replays this exact chain
-          rather than re-planning. */}
       <Box sx={{ display: 'flex', gap: 1, mt: 1, flexWrap: 'wrap' }}>
         <Button
           variant="outlined"
@@ -102,20 +96,12 @@ export function LongestPreview({ runs, index, onPrev, onNext, onDetails, onDismi
           {t('preview.details')}
         </Button>
         <Button
-          variant="outlined"
-          startIcon={<MyLocationIcon />}
-          onClick={onNavigateStart}
-          sx={{ flex: 1, minWidth: 120, textTransform: 'none', fontWeight: 700 }}
-        >
-          {t('longest.toStart')}
-        </Button>
-        <Button
           variant="contained"
           startIcon={<DownhillSkiingIcon />}
           onClick={onSki}
           sx={{ flex: 1, minWidth: 120, textTransform: 'none', fontWeight: 700 }}
         >
-          {t('longest.toEnd')}
+          {t('longest.skiThisRun')}
         </Button>
       </Box>
     </Paper>

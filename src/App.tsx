@@ -48,7 +48,6 @@ import DarkModeIcon from '@mui/icons-material/DarkMode';
 import Box from '@mui/material/Box';
 import Paper from '@mui/material/Paper';
 import Fab from '@mui/material/Fab';
-import Chip from '@mui/material/Chip';
 import EmojiEventsIcon from '@mui/icons-material/EmojiEvents';
 import StarIcon from '@mui/icons-material/Star';
 import BarChartIcon from '@mui/icons-material/BarChart';
@@ -91,6 +90,8 @@ import { PreviewPrompt, type PreviewReason } from './components/PreviewPrompt';
 import { distance3dM, haversineM, projectOnPolyline } from './utils/geo';
 import { findLongestRuns, routeForEdges, routeForNavigation, type PlanResult, type LongestRun } from './routing/plan';
 import { graphWithPisteStops, planItinerary } from './routing/itinerary';
+import { planWithApproach, resolveApproachCandidate, resolveApproachOrigin } from './routing/approach';
+import { planIconicRoute } from './routing/iconicRoute';
 import { findRouteStart, graphWithRouteStart, type EdgeStart, type StartCandidate, type TapDistancePx } from './routing/routeStart';
 import { planResumedNavigation, resumeFixIssue } from './routing/resumeNavigation';
 import { closedRemainingEdges, heldClosureEdges } from './routing/routeAvailability';
@@ -128,8 +129,11 @@ import { CustomLinkPanel, type LinkColor, type LinkDirection } from './component
 import { ClosedPanel } from './components/ClosedPanel';
 import { LongestRunPanel } from './components/LongestRunPanel';
 import { ResortStatsPanel } from './components/ResortStatsPanel';
+import { IconicRoutesPanel } from './components/IconicRoutesPanel';
+import type { IconicRouteOverview } from './data/iconicRoutes';
 
 type ResortTab = 'longest' | 'iconic' | 'stats' | 'statusPilot';
+const EMPTY_ROUTE_FEATURES: RouteFeatureCollection = { type: 'FeatureCollection', features: [] };
 import { RoutePreview } from './components/RoutePreview';
 import { LongestPreview } from './components/LongestPreview';
 import { Logo } from './components/Logo';
@@ -334,10 +338,23 @@ export default function App() {
    */
   const [status, setStatus] = useState<StatusState>({ kind: 'loadingResorts' });
   const [focusGeometry, setFocusGeometry] = useState<[number, number][] | null>(null);
+  const [iconicSelection, setIconicSelection] = useState<{ resortId: string; name: string; route: IconicRouteOverview } | null>(null);
+  const [iconicStart, setIconicStart] = useState<{
+    route: IconicRouteOverview;
+    entry: string;
+    locating?: boolean;
+    error?: string;
+  } | null>(null);
+  const [approachPin, setApproachPin] = useState<{
+    owner: 'iconic' | 'longest';
+    restorePanel: boolean;
+    choices?: StartCandidate[];
+  } | null>(null);
   const [fitRequest, setFitRequest] = useState<{ coords: [number, number][]; seq: number } | null>(null);
   const fitSeq = useRef(0);
   const [longestRuns, setLongestRuns] = useState<(LongestRun & { startName: string; endName: string })[] | null>(null);
   const [longestIdx, setLongestIdx] = useState(0);
+  const [longestApproach, setLongestApproach] = useState<'offer' | 'locating' | 'noFix' | 'noMatch' | 'noRoute' | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
   const [openSection, setOpenSection] = useState<string>('plan');
 
@@ -430,6 +447,9 @@ export default function App() {
     setLongestRuns(null);
     setLongestIdx(0);
     setFocusGeometry(null);
+    setIconicSelection(null);
+    setIconicStart(null);
+    setApproachPin(null);
     setFromNodeId(null);
     setEdgeStart(null);
     setStartChoices([]);
@@ -712,8 +732,22 @@ export default function App() {
   };
 
   const selected: Route | undefined = plan?.routes[selectedRoute];
+  const iconicMapPreview = !navRoute && !globalView && openSection === 'longest' && visibleResortTab === 'iconic'
+    && iconicSelection?.resortId === resortId ? iconicSelection : null;
+  const iconicMarkers = useMemo(() => iconicMapPreview?.route.waypoints.map(({ lon, lat, name }, index) => ({
+    lon, lat, number: index + 1, iconic: { name, direction: iconicMapPreview.route.direction },
+  })), [iconicMapPreview]);
+
+  const selectIconicPreview = (name: string, route: IconicRouteOverview, revealMap: boolean) => {
+    setIconicSelection({ resortId, name, route });
+    setGlobalView(false);
+    setFollowing(false);
+    setFitRequest({ seq: ++fitSeq.current, coords: route.waypoints.map(({ lon, lat }) => [lon, lat]) });
+    if (revealMap && isMobile) setPanelOpen(false);
+  };
+
   const routeFC: RouteFeatureCollection = useMemo(() => {
-    if (!selected) return { type: 'FeatureCollection', features: [] };
+    if (!selected) return EMPTY_ROUTE_FEATURES;
     return {
       type: 'FeatureCollection',
       features: selected.legs
@@ -1016,8 +1050,11 @@ export default function App() {
     }
     const context = planningContext('now');
     const openingUnverified = selected.stats.operatingStatus?.liveOpeningEdgeIds?.some(id => !context.openEvidence.open.has(id));
+    const closedKeys = selected.fixedDescentStart !== undefined || selected.signedCircuit
+      ? [...context.closedKeys, ...unsupportedOpenings(context.openEvidence.open).map(id => `edge:${id}`)]
+      : context.closedKeys;
     const current = openingUnverified ? null
-      : routeForNavigation(plannerGraph, prefs, selected, context.closedKeys, new Date(context.at));
+      : routeForNavigation(plannerGraph, prefs, selected, closedKeys, new Date(context.at));
     if (!current) {
       notify(t('statusTrial.routeChanged'), 'warning');
       setPlan(null);
@@ -1134,6 +1171,14 @@ export default function App() {
     setFocusGeometry(null);
   }, [closedKeys]);
   const rerouteFromHere = () => {
+    if (navRoute?.signedCircuit) {
+      notify(t('app.resort.iconicNoReroute'), 'warning');
+      return;
+    }
+    if (navRoute?.fixedDescentStart !== undefined) {
+      notify(t('longest.rerouteUnavailable'), 'warning');
+      return;
+    }
     if (onStartingLift) {
       notify(t('app.startPoint.waitForStation'), 'warning');
       return;
@@ -1180,6 +1225,12 @@ export default function App() {
   };
 
   const rememberNavigation = (route: Route) => {
+    if (route.signedCircuit) {
+      // Generic recovery would re-plan the remaining waypoints without the signposted ways.
+      recovery.current = null;
+      clearSavedNavigation();
+      return;
+    }
     const first = route.legs[0];
     const last = route.legs.at(-1);
     if (!first || !last) return;
@@ -1203,6 +1254,10 @@ export default function App() {
     const trip: SavedNavigation = {
       resortId, savedAt: Date.now(), from, to, stops: stops.filter(stop => stop !== null), passed: 0,
       requiresLiveReport: statusTrial.enabled,
+      ...(route.fixedDescentStart !== undefined && effectiveGraph ? { fixedDescent: {
+        graphVersion: effectiveGraph.generatedAt,
+        edgeIds: route.legs.slice(route.fixedDescentStart).map(leg => leg.edgeId),
+      } } : {}),
     };
     const stored = saveNavigation(trip);
     recovery.current = { trip, route, offset: 0, stored };
@@ -1262,7 +1317,10 @@ export default function App() {
       setResumeError('liveUnavailable');
       return;
     }
-    const resumed = planResumedNavigation(effectiveGraph, resumeOffer, position, prefs, context.closedKeys, new Date(context.at));
+    const safeClosedKeys = resumeOffer.fixedDescent
+      ? [...context.closedKeys, ...unsupportedOpenings(context.openEvidence.open).map(id => `edge:${id}`)]
+      : context.closedKeys;
+    const resumed = planResumedNavigation(effectiveGraph, resumeOffer, position, prefs, safeClosedKeys, new Date(context.at));
     if (resumed.error) {
       live.stop();
       setResumeError(resumed.error);
@@ -1449,26 +1507,6 @@ export default function App() {
     else notify(t('app.startPoint.noMatch'), 'warning');
   }, [effectiveGraph, chooseEdgePoint, chooseStartNode, chooseDestination, notify, t]);
 
-  const handleMapClick = useCallback(
-    (p: LonLat, tapDistancePx: TapDistancePx) => {
-      if (linkPinMode) {
-        const label = `📍 map point`;
-        if (linkPinMode === 'from') setLinkFrom({ kind: 'point', lon: p.lon, lat: p.lat, label });
-        else setLinkTo({ kind: 'point', lon: p.lon, lat: p.lat, label });
-        setLinkPinMode(null);
-        setLinksOpen(true); // restore the dialog we closed to reveal the map
-        if (isMobile) setPanelOpen(true); // restore the sheet we minimised for the same reason
-        return;
-      }
-      if (!pinMode || !effectiveGraph) return;
-      startRequest.current++;
-      pickPointAt(pinMode, p, 32, { tapDistancePx });
-      setPinMode(null);
-      if (isMobile) setPanelOpen(true);
-    },
-    [pinMode, linkPinMode, effectiveGraph, isMobile, pickPointAt],
-  );
-
   // Enter map-pin mode; on mobile also minimise the sheet so the map is tappable.
   const enterPinMode = (which: PointTarget) => {
     startRequest.current++;
@@ -1511,6 +1549,10 @@ export default function App() {
   };
 
   const doPlan = (fromId: string | null = fromNodeId, toId: string | null = toNodeId, stops = viaStops) => {
+    if (selected?.signedCircuit) {
+      notify(t('app.resort.iconicUsePreset'), 'info');
+      return;
+    }
     if (!fromId || !toId) {
       notify(t('app.notice.pickBoth'), 'warning');
       return;
@@ -1854,41 +1896,265 @@ export default function App() {
   };
 
   const currentLongest = longestRuns && longestRuns.length ? longestRuns[longestIdx] : null;
+  const iconicInputs = useRef({ prefs, signature: statusTrial.signature });
+  iconicInputs.current = { prefs, signature: statusTrial.signature };
+  const approachInputs = useRef({ run: currentLongest, prefs, signature: statusTrial.signature });
+  approachInputs.current = { run: currentLongest, prefs, signature: statusTrial.signature };
+  useEffect(() => {
+    setLongestApproach(null);
+    setApproachPin(pin => pin?.owner === 'longest' ? null : pin);
+  }, [currentLongest, prefs, statusTrial.signature, effectiveGraph]);
 
-  const navigateToLongestStart = () => {
-    if (!currentLongest) return;
-    setToNodeId(currentLongest.startNodeId);
-    setToCustom(currentLongest.startName);
-    setFocusGeometry(null);
-    notify(t('app.notice.longestDestSet', { name: currentLongest.startName }));
-  };
-
-  const navigateToLongestEnd = () => {
-    if (!currentLongest || !effectiveGraph) return;
+  const planSelectedDescent = (
+    run: NonNullable<typeof currentLongest>, graph: ResortGraph, from: string, anchor?: EdgeStart,
+    originLabel = t('app.point.myLocation'),
+  ) => {
     const context = planningContext('now');
-    const openingUnverified = currentLongest.operatingStatus?.liveOpeningEdgeIds?.some(id => !context.openEvidence.open.has(id));
-    const replay = openingUnverified ? null
-      : routeForEdges(effectiveGraph, prefs, currentLongest.edges, 'longest-run', context.closedKeys, new Date(context.at));
-    if (!replay) {
-      setLongestRuns(null);
-      setFocusGeometry(null);
-      notify(t('statusTrial.routeChanged'), 'warning');
+    const closedKeys = [...context.closedKeys, ...unsupportedOpenings(context.openEvidence.open).map(id => `edge:${id}`)];
+    const result = planWithApproach(graph, { resortId, prefs, closedKeys }, from, run.startNodeId,
+      new Date(context.at), at => {
+        const replay = routeForEdges(graph, prefs, run.edges, 'longest-run', closedKeys, at);
+        return replay ? { routes: [{ ...replay, fixedDescentStart: 0 }] }
+          : { routes: [], error: { key: 'longest.runUnavailable' } };
+      });
+    const planned = result.routes[0];
+    if (!planned) {
+      if (result.error?.key === 'app.approach.noRoute') setLongestApproach('noRoute');
+      else {
+        setLongestApproach(null);
+        notify(result.error ? tr(t, result.error) : t('longest.runUnavailable'), 'warning');
+      }
       return;
     }
-    // You're at the top and want to ski THIS run — show the exact longest run as the route
-    // (not a fresh A→B search that would find different options).
-    chooseStartNode(currentLongest.startNodeId, currentLongest.startName);
-    setToNodeId(currentLongest.endNodeId);
-    setToCustom(currentLongest.endName);
+    startRequest.current++;
+    setLongestApproach(null);
+    setStartChoices([]);
+    setPinMode(null);
+    setFromNodeId(from);
+    setFromCustom(from === run.startNodeId ? run.startName : originLabel);
+    setEdgeStart(anchor ?? null);
+    setViaStops(from === run.startNodeId ? []
+      : [{ id: `via-${++startSequence.current}`, nodeId: run.startNodeId, label: run.startName }]);
+    setToNodeId(run.endNodeId);
+    setToCustom(run.endName);
+    setFinishAnchor(null);
+    setTimingMode('now');
     setFocusGeometry(null);
-    const route = stampRoute(replay, context);
+    const edges = new Map(graph.edges.map(edge => [edge.id, edge]));
+    const route = stampRoute(planned, context, edges);
     planStatusSignature.current = context.signature;
     setPlan({ routes: [route] });
     setPlanTimingMode('now');
     setSelectedRoute(0);
     setSelectedRange(null);
+    setPreviewDismissed(false);
     setPanelOpen(false);
     setOpenSection('routes');
+    fitSeq.current += 1;
+    setFitRequest({ seq: fitSeq.current, coords: route.legs.flatMap(leg =>
+      edges.get(leg.edgeId)?.geometry.map(({ lon, lat }) => [lon, lat] as [number, number]) ?? []) });
+  };
+
+  const skiSelectedDescent = () => {
+    if (!effectiveGraph || !currentLongest) return;
+    setApproachPin(null);
+    setIconicStart(null);
+    const position = live.position;
+    const now = Date.now();
+    if (position && !resumeFixIssue(position, now - 10_000, now)) {
+      const { node } = findRouteStart(effectiveGraph, { ...position, ele: null }, Math.max(12, position.accuracy));
+      if (node?.id === currentLongest.startNodeId) {
+        planSelectedDescent(currentLongest, effectiveGraph, currentLongest.startNodeId);
+        return;
+      }
+    }
+    setLongestApproach('offer');
+  };
+
+  const guideToDescent = () => {
+    if (!effectiveGraph || !currentLongest) return;
+    if (!('geolocation' in navigator)) {
+      setLongestApproach('noFix');
+      return;
+    }
+    const request = ++startRequest.current;
+    const run = currentLongest;
+    const inputs = approachInputs.current;
+    const stillCurrent = () => graphForStart.current === effectiveGraph && startRequest.current === request
+      && approachInputs.current.run === inputs.run && approachInputs.current.prefs === inputs.prefs
+      && approachInputs.current.signature === inputs.signature;
+    setApproachPin(null);
+    setLongestApproach('locating');
+    navigator.geolocation.getCurrentPosition(({ coords, timestamp }) => {
+      if (!stillCurrent()) return;
+      const now = Date.now();
+      const fix = { lon: coords.longitude, lat: coords.latitude, accuracy: coords.accuracy,
+        heading: coords.heading, speed: coords.speed, ts: timestamp };
+      if (resumeFixIssue(fix, now - 10_000, now)) {
+        setLongestApproach('noFix');
+        return;
+      }
+      const origin = resolveApproachOrigin(effectiveGraph, fix, `route-start-${++startSequence.current}`);
+      if (!origin) {
+        setLongestApproach('noMatch');
+        return;
+      }
+      planSelectedDescent(run, origin.graph, origin.from, origin.anchor);
+    }, () => { if (stillCurrent()) setLongestApproach('noFix'); }, { timeout: 5000, enableHighAccuracy: true });
+  };
+
+  const planSelectedCircuit = (
+    selection: NonNullable<typeof iconicStart>, graph: ResortGraph, from: string, anchor?: EdgeStart,
+    originLabel = t('app.point.myLocation'),
+  ) => {
+    const context = planningContext('now');
+    const closedKeys = [...context.closedKeys, ...unsupportedOpenings(context.openEvidence.open).map(id => `edge:${id}`)];
+    const result = planIconicRoute(graph, selection.route, selection.entry, from, prefs, closedKeys, new Date(context.at));
+    if (!result.routes.length) {
+      setIconicStart({ ...selection, locating: false, error: result.error?.key ?? 'app.resort.iconicNoRoute' });
+      return;
+    }
+    const edges = new Map(graph.edges.map(edge => [edge.id, edge]));
+    const routes = result.routes.map(route => stampRoute(route, context, edges));
+    const label = (id: string) => selection.route.waypoints.find(point => point.nodeId === id)?.name;
+    startRequest.current++;
+    setIconicStart(null);
+    setStartChoices([]);
+    setPinMode(null);
+    setFromNodeId(from);
+    setFromCustom(from === selection.entry ? label(from) ?? null : originLabel);
+    setEdgeStart(anchor ?? null);
+    setViaStops((routes[0].waypoints ?? []).map(({ nodeId }) =>
+      ({ id: `via-${++startSequence.current}` as const, nodeId, label: label(nodeId) })));
+    setToNodeId(selection.entry);
+    setToCustom(label(selection.entry) ?? null);
+    setFinishAnchor(null);
+    setFocusGeometry(null);
+    setTimingMode('now');
+    planStatusSignature.current = context.signature;
+    setPlan({ routes });
+    setPlanTimingMode('now');
+    setSelectedRoute(0);
+    setSelectedRange(null);
+    setPreviewDismissed(false);
+    setPanelOpen(false);
+    setOpenSection('routes');
+    setFitRequest({ seq: ++fitSeq.current, coords: routes[0].legs.flatMap(leg =>
+      edges.get(leg.edgeId)?.geometry.map(({ lon, lat }) => [lon, lat] as [number, number]) ?? []) });
+  };
+
+  const planIconicFromLocation = () => {
+    if (!iconicStart || !effectiveGraph) return;
+    const selection = iconicStart;
+    const showError = (error: string) => setIconicStart({ ...selection, locating: false, error });
+    if (!('geolocation' in navigator)) {
+      showError('app.approach.noFix');
+      return;
+    }
+    const request = ++startRequest.current;
+    const signature = statusTrial.signature;
+    const stillCurrent = () => graphForStart.current === effectiveGraph && startRequest.current === request;
+    setApproachPin(null);
+    setIconicStart({ ...selection, locating: true, error: undefined });
+    navigator.geolocation.getCurrentPosition(({ coords, timestamp }) => {
+      if (!stillCurrent()) return;
+      if (iconicInputs.current.prefs !== prefs || iconicInputs.current.signature !== signature) {
+        showError('statusTrial.routeChanged');
+        return;
+      }
+      const now = Date.now();
+      const fix = { lon: coords.longitude, lat: coords.latitude, accuracy: coords.accuracy,
+        heading: coords.heading, speed: coords.speed, ts: timestamp };
+      if (resumeFixIssue(fix, now - 10_000, now)) {
+        showError('app.approach.noFix');
+        return;
+      }
+      const origin = resolveApproachOrigin(effectiveGraph, fix, `route-start-${++startSequence.current}`);
+      if (!origin) {
+        showError('app.approach.noMatch');
+        return;
+      }
+      planSelectedCircuit(selection, origin.graph, origin.from, origin.anchor);
+    }, () => { if (stillCurrent()) showError('app.approach.noFix'); }, { timeout: 5000, enableHighAccuracy: true });
+  };
+
+  const enterApproachPinMode = (owner: NonNullable<typeof approachPin>['owner']) => {
+    if (!effectiveGraph) return;
+    startRequest.current++;
+    setPinMode(null);
+    setLinkPinMode(null);
+    setStartChoices([]);
+    setFollowing(false);
+    if (globalView) setGlobalView(false);
+    if (owner === 'iconic') setIconicStart(selection => selection && { ...selection, error: undefined });
+    else setLongestApproach('offer');
+    setApproachPin({ owner, restorePanel: isMobile && panelOpen });
+    if (isMobile) setPanelOpen(false);
+  };
+
+  const returnFromApproachPin = () => {
+    if (approachPin?.restorePanel) setPanelOpen(true);
+    setApproachPin(null);
+  };
+
+  const planFromApproachPin = (graph: ResortGraph, from: string, originLabel: string, anchor?: EdgeStart) => {
+    const owner = approachPin?.owner;
+    returnFromApproachPin();
+    if (owner === 'iconic' && iconicStart) {
+      planSelectedCircuit(iconicStart, graph, from, anchor, originLabel);
+    } else if (owner === 'longest' && currentLongest) {
+      planSelectedDescent(currentLongest, graph, from, anchor, originLabel);
+    }
+  };
+
+  const planFromApproachCandidate = (candidate: StartCandidate) => {
+    if (!effectiveGraph) return;
+    const origin = resolveApproachCandidate(effectiveGraph, candidate, `route-start-${++startSequence.current}`);
+    if (origin) {
+      planFromApproachPin(origin.graph, origin.from, t('app.startPoint.pinned'), origin.anchor);
+    } else {
+      const owner = approachPin?.owner;
+      returnFromApproachPin();
+      if (owner === 'iconic') setIconicStart(selection => selection && { ...selection, error: 'app.approach.noMatch' });
+      else if (owner === 'longest') setLongestApproach('noMatch');
+    }
+  };
+
+  const selectingApproachPin = !!approachPin && !approachPin.choices;
+
+  const handleMapClick = (point: LonLat, tapDistancePx: TapDistancePx) => {
+    if (selectingApproachPin) {
+      if (!effectiveGraph || globalView) {
+        notify(t('app.approach.noMatch'), 'warning');
+        return;
+      }
+      const { node, candidates } = findRouteStart(effectiveGraph, { ...point, ele: null }, 32, false, tapDistancePx);
+      if (node) {
+        planFromApproachPin(effectiveGraph, node.id, node.name ?? t('app.startPoint.pinned'));
+      } else if (candidates.length === 1) {
+        planFromApproachCandidate(candidates[0]);
+      } else if (candidates.length) {
+        if (approachPin.restorePanel) setPanelOpen(true);
+        setApproachPin({ ...approachPin, restorePanel: false, choices: candidates });
+      } else {
+        notify(t('app.startPoint.noMatch'), 'warning');
+      }
+      return;
+    }
+    if (linkPinMode) {
+      const label = `📍 map point`;
+      if (linkPinMode === 'from') setLinkFrom({ kind: 'point', lon: point.lon, lat: point.lat, label });
+      else setLinkTo({ kind: 'point', lon: point.lon, lat: point.lat, label });
+      setLinkPinMode(null);
+      setLinksOpen(true);
+      if (isMobile) setPanelOpen(true);
+      return;
+    }
+    if (!pinMode || !effectiveGraph) return;
+    startRequest.current++;
+    pickPointAt(pinMode, point, 32, { tapDistancePx });
+    setPinMode(null);
+    if (isMobile) setPanelOpen(true);
   };
 
   const handleStepClick = (routeIndex: number, fromLeg: number, toLeg: number) => {
@@ -1906,7 +2172,14 @@ export default function App() {
     setClosedKeys(next);
     saveClosures(resortId, next);
     // Re-plan so routes immediately avoid (or re-include) the closure.
-    if (fromNodeId && toNodeId) doPlan();
+    if (selected?.fixedDescentStart !== undefined || navRoute?.fixedDescentStart !== undefined
+      || selected?.signedCircuit || navRoute?.signedCircuit) {
+      if (!navRoute) {
+        setPlan(null);
+        setSelectedRange(null);
+        notify(t('statusTrial.routeChanged'), 'warning');
+      }
+    } else if (fromNodeId && toNodeId) doPlan();
   };
 
   const markClosed = (key: string, label: string) => {
@@ -1947,6 +2220,32 @@ export default function App() {
       name: bidiName(edge.liftName || t('step.lift.any')),
     })
     : [edge.pisteRef, edge.pisteName].filter(Boolean).join(' · ') || t('app.startPoint.unnamedPiste');
+  const approachChoices = (owner: NonNullable<typeof approachPin>['owner'], locating: boolean, locate: () => void) => {
+    const choices = approachPin?.owner === owner ? approachPin.choices : undefined;
+    return (
+      <>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
+          <Button variant="outlined" disabled={!effectiveGraph} loading={locating} onClick={locate}>
+            {t('picker.myLocation')}
+          </Button>
+          <Button variant="outlined" disabled={!effectiveGraph || locating} onClick={() => enterApproachPinMode(owner)}>
+            {t('picker.pinOnMap')}
+          </Button>
+        </Box>
+        {!!choices?.length && (
+          <Box sx={{ mt: 1 }}>
+            <Typography variant="body2" sx={{ mb: 0.5 }}>{t('app.startPoint.choose')}</Typography>
+            {choices.map(candidate => (
+              <Button key={candidate.edge.id} variant="outlined" fullWidth disabled={!effectiveGraph || locating}
+                onClick={() => planFromApproachCandidate(candidate)} sx={{ mb: 0.5, textTransform: 'none' }}>
+                {startCandidateLabel(candidate)}
+              </Button>
+            ))}
+          </Box>
+        )}
+      </>
+    );
+  };
   const fromLabel = activeEdgeStart ? startCandidateLabel(activeEdgeStart.candidate)
     : fromCustom ?? (fromNodeId ? nodeLabelFor(fromNodeId) : null);
   const toLabel = toCustom ?? (toNodeId ? nodeLabelFor(toNodeId) : null);
@@ -2427,13 +2726,16 @@ export default function App() {
             open={openSection === 'longest'}
             onToggle={() => toggleSection('longest')}
           >
-            {/* Unlike the Plan card the tab value is NOT `openSection`: nothing outside this card
-                navigates to Iconic or Stats, so the tab is local state. The tabs stay text-only and
+            {/* Unlike the Plan card the tab value is NOT `openSection`: the tab can stay selected
+                while the sheet closes to reveal its map preview. The tabs stay text-only and
                 the header keeps its icon - the Plan card gives its icon up only because its tabs
                 carry the mobile FABs' glyphs, which these have no counterpart for. */}
             <Tabs
               value={visibleResortTab}
-              onChange={(_, v: ResortTab) => setResortTab(v)}
+              onChange={(_, v: ResortTab) => {
+                if (v !== 'iconic') setIconicSelection(null);
+                setResortTab(v);
+              }}
               variant={showStatusPilot ? 'scrollable' : 'fullWidth'}
               sx={{ minHeight: 40, mb: 1.5, borderBottom: 1, borderColor: 'divider',
                     '& .MuiTab-root': { minHeight: 40, py: 0.5, textTransform: 'none', fontWeight: 600,
@@ -2478,8 +2780,7 @@ export default function App() {
               // The button is named "Show on map", so on mobile it has to actually reveal the map.
               if (isMobile) setPanelOpen(false);
             }}
-            onNavigateStart={navigateToLongestStart}
-            onNavigateEnd={navigateToLongestEnd}
+            onSki={skiSelectedDescent}
             onClear={() => {
               setLongestRuns(null);
               setLongestIdx(0);
@@ -2490,14 +2791,17 @@ export default function App() {
           </Box>
 
           <Box role="tabpanel" id="resort-panel-iconic" aria-labelledby="resort-tab-iconic" hidden={visibleResortTab !== 'iconic'}>
-          {visibleResortTab === 'iconic' && (
-            <Box className="panel">
-              <Typography variant="subtitle2">{t('app.resort.iconicHeading')}</Typography>
-              <Chip label={t('app.resort.iconicSoon')} size="small" color="primary" variant="outlined" sx={{ my: 1 }} />
-              {/* Enabled rather than a disabled tab: a disabled tab cannot say why it is empty. */}
-              <Typography variant="body2" color="text.secondary">{t('app.resort.iconicBlurb')}</Typography>
-            </Box>
-          )}
+            {visibleResortTab === 'iconic' && (
+              <IconicRoutesPanel key={resortId} resortId={resortId} selectedId={iconicMapPreview?.route.id}
+                onSelect={selectIconicPreview} onClear={() => setIconicSelection(null)}
+                onSki={route => {
+                  if (route.routing) {
+                    setApproachPin(null);
+                    setLongestApproach(null);
+                    setIconicStart({ route, entry: route.routing.entryNodes[0] });
+                  }
+                }} />
+            )}
           </Box>
 
           <Box role="tabpanel" id="resort-panel-stats" aria-labelledby="resort-tab-stats" hidden={visibleResortTab !== 'stats'}>
@@ -2583,14 +2887,15 @@ export default function App() {
             center={center}
             zoom={deepLinkActive && deepLink.zoom != null ? deepLink.zoom : 12}
             geo={effectiveGeo}
-            routeFC={routeFC}
+            routeFC={iconicMapPreview ? EMPTY_ROUTE_FEATURES : routeFC}
             selectedRange={selectedRange}
-            from={focusGeometry ? null : pointFor(fromNodeId)}
-            to={focusGeometry ? null : pointFor(toNodeId)}
-            waypoints={focusGeometry ? undefined : viaMarkers}
+            from={focusGeometry || iconicMapPreview ? null : pointFor(fromNodeId)}
+            to={focusGeometry || iconicMapPreview ? null : pointFor(toNodeId)}
+            waypoints={focusGeometry || iconicMapPreview ? undefined : viaMarkers}
+            iconicWaypoints={iconicMarkers}
             linkFrom={linkEndPos(linkFrom)}
             linkTo={linkEndPos(linkTo)}
-            focusGeometry={focusGeometry}
+            focusGeometry={iconicMapPreview ? null : focusGeometry}
             closedGeometry={closedGeometry}
             fitRequest={fitRequest}
             onMapClick={handleMapClick}
@@ -2616,7 +2921,7 @@ export default function App() {
               {t('app.globalHint')}
             </div>
           )}
-          {liveStatusUnavailable && !globalView && !navRoute && !pinMode && !linkPinMode && (
+          {liveStatusUnavailable && !globalView && !navRoute && !pinMode && !linkPinMode && !selectingApproachPin && (
             <Alert severity="warning" dir={dir} data-testid="live-status-map-warning"
               style={{ left: '50%', transform: 'translateX(-50%)' }}
               sx={{ position: 'absolute', top: 12, zIndex: 4, maxWidth: 'calc(100% - 112px)', py: 0, pointerEvents: 'none' }}>
@@ -2626,6 +2931,15 @@ export default function App() {
           {pinMode && <div className="pin-hint" dir={dir}>{t('app.pinHintPoint', { which: pinMode === 'from' ? t('app.plan.from')
             : pinMode === 'to' ? t('app.plan.to') : t('app.waypoints.stop', { number: viaStops.findIndex(stop => stop.id === pinMode) + 1 }) })}</div>}
           {linkPinMode && <div className="pin-hint" dir={dir}>{t('app.pinHintLink', { which: linkPinMode === 'from' ? t('app.link.fromWord') : t('app.link.toWord') })}</div>}
+          {selectingApproachPin && (
+            <Paper className="pin-hint" dir={dir} sx={{
+              zIndex: 7, maxWidth: 'calc(100% - 104px)', width: 'max-content',
+              pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 1,
+            }}>
+              <span role="status">{t('app.approach.pinHint')}</span>
+              <Button size="small" color="inherit" onClick={returnFromApproachPin}>{t('common.cancel')}</Button>
+            </Paper>
+          )}
           {/* Positioned with an inline style, not `sx`: the RTL emotion plugin rewrites left/right in
               generated CSS whatever the container's dir is, and these buttons must stay put in
               Hebrew — MapLibre's own controls (its stylesheet, which the plugin never sees) do.
@@ -2735,9 +3049,12 @@ export default function App() {
                 onExit={exitNav}
                 onReroute={rerouteFromHere}
                 routeWarning={navRestrictionNotice}
-                waypointLabel={nextWaypoint ? t('app.waypoints.next', { name: nodeLabelFor(nextWaypoint.nodeId) }) : undefined}
-                canReroute={!!userPos && posAtResort && !onStartingLift}
-                rerouteUnavailable={onStartingLift ? t('app.startPoint.waitForStation') : undefined}
+                waypointLabel={nextWaypoint ? t(navRoute.fixedDescentStart !== undefined ? 'app.approach.toStart' : 'app.waypoints.next',
+                  { name: nodeLabelFor(nextWaypoint.nodeId) }) : undefined}
+                canReroute={!!userPos && posAtResort && !onStartingLift && !navRoute.signedCircuit && navRoute.fixedDescentStart === undefined}
+                rerouteUnavailable={navRoute.signedCircuit ? t('app.resort.iconicNoReroute')
+                  : navRoute.fixedDescentStart !== undefined ? t('longest.rerouteUnavailable')
+                  : onStartingLift ? t('app.startPoint.waitForStation') : undefined}
                 statusNotice={navRoute.stats.operatingStatus?.liveOpeningEdgeIds?.length && !navNeedsReview
                   ? navRoute.stats.operatingStatus.notice : statusTrial.enabled ? statusTrial.navNotice : undefined}
                 onRefreshStatus={statusTrial.enabled ? statusTrial.refresh : undefined}
@@ -2753,7 +3070,24 @@ export default function App() {
               />
             </div>
           )}
-          {plan && plan.routes.length > 0 && !navRoute && !previewDismissed && (!isMobile || !panelOpen) && (
+          {iconicMapPreview && isMobile && !panelOpen && (
+            <Paper elevation={8} dir={dir} sx={{
+              position: 'absolute', left: '50%', transform: 'translateX(-50%)', zIndex: 6,
+              bottom: 'calc(64px + env(safe-area-inset-bottom, 0px))',
+              width: 'min(560px, 94%)', px: 1.25, py: 0.5, borderRadius: 3,
+              display: 'flex', alignItems: 'center', gap: 0.5,
+            }}>
+              <Typography variant="body2" sx={{ flex: 1, fontWeight: 700 }}>
+                <bdi>{iconicMapPreview.name}</bdi>
+                {' · '}{t(`app.resort.iconicDirection.${iconicMapPreview.route.direction}`)}
+              </Typography>
+              <Button size="small" onClick={() => setPanelOpen(true)}>{t('preview.details')}</Button>
+              <IconButton size="small" onClick={() => setIconicSelection(null)} aria-label={t('common.dismiss')}>
+                <CloseIcon fontSize="small" />
+              </IconButton>
+            </Paper>
+          )}
+          {plan && plan.routes.length > 0 && !iconicMapPreview && !navRoute && !previewDismissed && (!isMobile || !panelOpen) && (
             <div dir={dir}>
               <RoutePreview
                 routes={plan.routes}
@@ -2766,7 +3100,7 @@ export default function App() {
               />
             </div>
           )}
-          {longestRuns && longestRuns.length > 0 && currentLongest && focusGeometry && !navRoute && !plan
+          {longestRuns && longestRuns.length > 0 && currentLongest && focusGeometry && !iconicMapPreview && !navRoute && !plan
             && !longestDismissed && (!isMobile || !panelOpen) && (
             <div dir={dir}>
               <LongestPreview
@@ -2782,16 +3116,7 @@ export default function App() {
                   setLongestDismissed(true);
                   setFocusGeometry(null);
                 }}
-                onNavigateStart={() => {
-                  navigateToLongestStart();
-                  // Unlike "To end", this only fills in the destination — it does not plan. From the
-                  // floating card the sheet is closed, so without this the user gets a toast and no
-                  // way to continue; hand them the planner with the destination already set.
-                  // (`mobileTab` is derived from `openSection`, so this selects the Plan tab too.)
-                  setOpenSection('plan');
-                  if (isMobile) setPanelOpen(true);
-                }}
-                onSki={navigateToLongestEnd}
+                onSki={skiSelectedDescent}
                 bottom={isMobile ? 'calc(64px + env(safe-area-inset-bottom, 0px))' : 16}
               />
             </div>
@@ -2969,6 +3294,62 @@ export default function App() {
           </DialogActions>
         </Dialog>
       )}
+      <Dialog open={!!iconicStart && !selectingApproachPin} onClose={() => {
+        startRequest.current++; setApproachPin(null); setIconicStart(null);
+      }}
+        aria-labelledby="iconic-start-title" maxWidth="xs" fullWidth sx={mapCenteredSx(isMobile)} slotProps={{ paper: { dir } }}>
+        <DialogTitle id="iconic-start-title">{t('app.resort.iconicEntry')}</DialogTitle>
+        <DialogContent>
+          {iconicStart && <>
+            <FormControl sx={{ mt: 1 }} fullWidth size="small">
+              <InputLabel id="iconic-entry-label">{t('app.resort.iconicEntry')}</InputLabel>
+              <Select labelId="iconic-entry-label" label={t('app.resort.iconicEntry')} value={iconicStart.entry}
+                disabled={iconicStart.locating}
+                onChange={event => {
+                  setApproachPin(null);
+                  setIconicStart({ ...iconicStart, entry: event.target.value, error: undefined });
+                }}>
+                {iconicStart.route.routing?.entryNodes.map(id => (
+                  <MenuItem key={id} value={id}><bdi>{iconicStart.route.waypoints.find(p => p.nodeId === id)?.name}</bdi></MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{t('app.resort.iconicHoursNote')}</Typography>
+            <Typography variant="subtitle2" sx={{ mt: 2 }}>{t('app.approach.guide')}</Typography>
+            {approachChoices('iconic', !!iconicStart.locating, planIconicFromLocation)}
+            {iconicStart.error && <Alert severity="warning" sx={{ mt: 1 }}>{t(iconicStart.error)}</Alert>}
+          </>}
+        </DialogContent>
+        <DialogActions sx={{ flexWrap: 'wrap' }}>
+          <Button onClick={() => { startRequest.current++; setApproachPin(null); setIconicStart(null); }}>{t('common.cancel')}</Button>
+          <Button variant="contained" disabled={!effectiveGraph || iconicStart?.locating} onClick={() => {
+            setApproachPin(null);
+            if (iconicStart && effectiveGraph) planSelectedCircuit(iconicStart, effectiveGraph, iconicStart.entry);
+          }}>{t('app.resort.iconicLoopOnly')}</Button>
+        </DialogActions>
+      </Dialog>
+      <Dialog
+        open={!!longestApproach && !!currentLongest && !selectingApproachPin}
+        onClose={() => { startRequest.current++; setApproachPin(null); setLongestApproach(null); }}
+        aria-labelledby="longest-approach-title" maxWidth="xs" fullWidth sx={mapCenteredSx(isMobile)}
+        slotProps={{ paper: { dir } }}
+      >
+        <DialogTitle id="longest-approach-title">{t('app.approach.title')}</DialogTitle>
+        <DialogContent>
+          <Typography>{t('longest.approachDescription', { name: currentLongest?.startName })}</Typography>
+          {approachChoices('longest', longestApproach === 'locating', guideToDescent)}
+          {longestApproach && longestApproach !== 'offer' && longestApproach !== 'locating' && (
+            <Alert severity="warning" sx={{ mt: 1 }}>{t(`app.approach.${longestApproach}`)}</Alert>
+          )}
+        </DialogContent>
+        <DialogActions sx={{ flexWrap: 'wrap' }}>
+          <Button onClick={() => { startRequest.current++; setApproachPin(null); setLongestApproach(null); }}>{t('common.cancel')}</Button>
+          <Button variant="contained" disabled={longestApproach === 'locating'} onClick={() => {
+            setApproachPin(null);
+            if (effectiveGraph && currentLongest) planSelectedDescent(currentLongest, effectiveGraph, currentLongest.startNodeId);
+          }}>{t('longest.descentOnly')}</Button>
+        </DialogActions>
+      </Dialog>
       <Dialog
         open={startChoices.length > 0} onClose={() => setStartChoices([])}
         aria-labelledby="route-start-choice" maxWidth="xs" fullWidth sx={mapCenteredSx(isMobile)}

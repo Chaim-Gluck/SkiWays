@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import { DEFAULT_PREFERENCES } from '../src/config/defaults';
 import { graphWithPisteStops, planItinerary } from '../src/routing/itinerary';
 import { buildRoutePath, snapToRoute } from '../src/routing/navigation';
-import { routeForNavigation } from '../src/routing/plan';
+import { routeForEdges, routeForNavigation } from '../src/routing/plan';
+import { planWithApproach } from '../src/routing/approach';
 import { findRouteStart } from '../src/routing/routeStart';
 import type { GraphEdge, GraphNode, ResortGraph, RouteRequest } from '../src/types/domain';
 
@@ -56,6 +57,47 @@ test('an itinerary can return to its start and GPS snapping can stay within the 
   const path = buildRoutePath(route, id => graph.edges.find(edge => edge.id === id)?.geometry.map(({ lon, lat }) => [lon, lat]));
   assert.equal(snapToRoute(path, top.point.lon, top.point.lat, 0, 0)?.leg, 0);
   assert.equal(snapToRoute(path, top.point.lon, top.point.lat, 1)?.leg, 1);
+});
+
+test('a constrained loop uses only the approved options in each direction and still honors ability and closures', () => {
+  const easier = { ...piste, id: 'easier', color: 'green' as const, pisteName: 'Easy' };
+  const harder = { ...piste, id: 'harder', color: 'red' as const, pisteName: 'Red' };
+  const shortcut = { ...piste, id: 'unverified', color: 'green' as const, lengthM: 25 };
+  const signed = { ...graph, edges: [easier, harder, shortcut, lift] };
+  const options = { ...request, toNodeId: top.id, prefs: { ...request.prefs, maxDifficulty: 'blue' as const } };
+  const approved = [new Set([easier.id, harder.id]), new Set([lift.id])];
+  const result = planItinerary(signed, options, [bottom.id], now, approved);
+  assert.deepEqual(result.routes.map(route => route.legs.map(leg => leg.edgeId)), [[easier.id, lift.id]]);
+  assert.deepEqual(result.routes[0].waypoints, [{ nodeId: bottom.id, afterLeg: 0 }]);
+  const unavailable = planItinerary(signed, { ...options, closedKeys: [`edge:${easier.id}`] }, [bottom.id], now, approved);
+  assert.equal(unavailable.routes.length, 0);
+  assert.equal(unavailable.error?.params?.count, 1);
+});
+
+test('the approach joins the exact descent once and skips the prefix at the entry', () => {
+  const main = (arrival: Date) => {
+    const replay = routeForEdges(graph, request.prefs, [piste], 'selected-run', [], arrival);
+    assert(replay);
+    return { routes: [{ ...replay, fixedDescentStart: 0 }] };
+  };
+  const combined = planWithApproach(graph, request, bottom.id, top.id, now, main).routes[0];
+  assert(combined);
+  assert.deepEqual(combined.legs.map(leg => leg.edgeId), [lift.id, piste.id]);
+  assert.deepEqual(combined.waypoints, [{ nodeId: top.id, afterLeg: 0 }]);
+  assert.equal(routeForNavigation(graph, request.prefs, combined, [], now)?.fixedDescentStart, 1);
+  assert.equal(planWithApproach(graph, request, top.id, top.id, now, main).routes[0].legs.length, 1);
+  assert.equal(planWithApproach(graph, { ...request, closedKeys: ['edge:lift'] }, bottom.id, top.id, now, main).error?.key,
+    'app.approach.noRoute');
+});
+
+test('the approach consumes time before checking the loop’s lifts', () => {
+  const closesSoon = { ...lift, openingHours: '08:30-11:01' };
+  const timed = { ...graph, edges: [piste, closesSoon] };
+  const at = new Date(2026, 11, 16, 11, 0, 30);
+  const result = planWithApproach(timed, request, top.id, bottom.id, at, arrival =>
+    planItinerary(timed, { ...request, fromNodeId: bottom.id, toNodeId: top.id }, [], arrival, [new Set([lift.id])]));
+  assert.equal(result.routes.length, 0);
+  assert.equal(result.error?.key, 'app.waypoints.noSegment');
 });
 
 test('the Fortini loop keeps distinct returns via pistes 50 and 54', () => {

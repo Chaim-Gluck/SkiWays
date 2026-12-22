@@ -1,4 +1,5 @@
 import type { ResortGraph } from '../types/domain';
+import { parseIconicRoutes } from './iconicRoutes';
 
 export interface ResortIndexEntry {
   id: string;
@@ -61,4 +62,14 @@ export async function loadResortGeo(id: string): Promise<GeoFeatureCollection> {
   const res = await fetch(`${base}resorts/${id}/geo.json?v=${await dataVersion()}`);
   if (!res.ok) throw new Error(`Failed to load geo for ${id} (${res.status})`);
   return res.json();
+}
+
+export async function loadIconicRoutes(id: string, signal: AbortSignal) {
+  const res = await fetch(`${base}resorts/${encodeURIComponent(id)}/iconic-routes.json`, {
+    signal, headers: { Accept: 'application/json' }, cache: 'no-cache',
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Failed to load iconic routes for ${id} (${res.status})`);
+  const data: unknown = await res.json();
+  return parseIconicRoutes(data, id);
 }

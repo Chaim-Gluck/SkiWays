@@ -3,6 +3,7 @@ import { polylineLength3dM, projectOnPolyline } from '../utils/geo';
 import { planRoutes, routeForEdges, routeTerrainKey, type PlanResult } from './plan';
 import { makeRouteComparator } from './ranking';
 import type { EdgeStart } from './routeStart';
+import { resolveClosedEdgeIds } from './closures';
 
 /** Split only the selected directed piste, keeping its restrictions on every piece. */
 export function graphWithPisteStops(graph: ResortGraph, stops: readonly EdgeStart[]): ResortGraph | null {
@@ -59,8 +60,12 @@ export function graphWithPisteStops(graph: ResortGraph, stops: readonly EdgeStar
 
 export function planItinerary(
   graph: ResortGraph, request: RouteRequest, via: readonly string[], now = new Date(),
+  allowedBySegment?: readonly ReadonlySet<string>[],
 ): PlanResult {
-  if (!via.length) return planRoutes(graph, request, now);
+  if (allowedBySegment && allowedBySegment.length !== via.length + 1) {
+    return { routes: [], error: { key: 'app.waypoints.invalid' } };
+  }
+  if (!via.length && !allowedBySegment) return planRoutes(graph, request, now);
   const points = [request.fromNodeId, ...via, request.toNodeId];
   const arriveBy = request.timing.mode === 'arrive_by';
   const target = request.timing.time ? new Date(request.timing.time) : null;
@@ -70,6 +75,7 @@ export function planItinerary(
   const objective = mode === 'longest' ? 'longest_ab' : mode === 'fewest_lifts' || mode === 'preferred' ? mode : 'fastest';
   const compare = makeRouteComparator(objective, request.prefs);
   const edgeIndex = new Map(graph.edges.map(edge => [edge.id, edge]));
+  const closed = allowedBySegment ? resolveClosedEdgeIds(graph, request.closedKeys ?? []) : null;
   interface Candidate {
     timeMs: number;
     sections: GraphEdge[][];
@@ -85,13 +91,18 @@ export function planItinerary(
       continue;
     }
     if (from === to) return { routes: [], error: { key: 'app.waypoints.invalid' } };
+    const allowed = allowedBySegment?.[segment];
+    if (allowedBySegment && !allowed) return { routes: [], error: { key: 'app.waypoints.invalid' } };
+    const segmentGraph = allowed && closed
+      ? { ...graph, edges: graph.edges.filter(edge => allowed.has(edge.id) && !closed.has(edge.id)) }
+      : graph;
     const expanded: (Candidate & { route: Route })[] = [];
     const segmentOptions = new Map<number, Route[]>();
     for (const candidate of candidates) {
       const time = new Date(candidate.timeMs);
       let options = segmentOptions.get(time.getTime());
       if (!options) {
-        options = planRoutes(graph, {
+        options = planRoutes(segmentGraph, {
           ...request, fromNodeId: from, toNodeId: to,
           timing: arriveBy ? { mode: 'arrive_by', time: time.toISOString() } : { mode: 'now' },
         }, time).routes;

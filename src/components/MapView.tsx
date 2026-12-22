@@ -467,6 +467,11 @@ function ensureResortFlagImages(map: maplibregl.Map, resorts: ResortIndexEntry[]
   }
 }
 
+type MapWaypoint = LonLat & {
+  number: number;
+  iconic?: { name: string; direction: 'clockwise' | 'counterclockwise' };
+};
+
 interface MapViewProps {
   center: LonLat;
   zoom: number;
@@ -475,7 +480,8 @@ interface MapViewProps {
   selectedRange: [number, number] | null;
   from: LonLat | null;
   to: LonLat | null;
-  waypoints?: (LonLat & { number: number })[];
+  waypoints?: MapWaypoint[];
+  iconicWaypoints?: MapWaypoint[];
   linkFrom: LonLat | null;
   linkTo: LonLat | null;
   focusGeometry: [number, number][] | null;
@@ -528,7 +534,8 @@ interface MapViewProps {
 }
 
 export function MapView({
-  center, zoom, geo, routeFC, selectedRange, from, to, waypoints, linkFrom, linkTo, focusGeometry, closedGeometry, fitRequest, onMapClick, previewSkipBoundary,
+  center, zoom, geo, routeFC, selectedRange, from, to, waypoints, iconicWaypoints,
+  linkFrom, linkTo, focusGeometry, closedGeometry, fitRequest, onMapClick, previewSkipBoundary,
   userPosition, following, nav, navLabel, navHeadingUp, resorts, selectedResortId, onSelectResort, positionSimulated = false,
   globalView = false, onEnterGlobalView, resortFrameSeq = 0, allowOffPiste = false,
 }: MapViewProps) {
@@ -1194,16 +1201,23 @@ export function MapView({
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !markersVisible || !waypoints?.length) return;
-    const markers = waypoints.map(({ lon, lat, number }) => {
+    if (!map || globalView) return;
+    const points = iconicWaypoints ?? (markersVisible ? waypoints : undefined);
+    const markers = points?.map(({ lon, lat, number, iconic }) => {
       const element = document.createElement('span');
       element.className = 'waypoint-marker';
       element.textContent = String(number);
-      element.setAttribute('aria-label', t('app.waypoints.stop', { number }));
+      if (iconic) {
+        element.classList.add(`waypoint-marker--${iconic.direction}`);
+        element.setAttribute('role', 'img');
+        element.setAttribute('aria-label', t('app.resort.iconicWaypoint', { number, name: iconic.name }));
+      } else {
+        element.setAttribute('aria-label', t('app.waypoints.stop', { number }));
+      }
       return new maplibregl.Marker({ element, ...MARKER_ALWAYS_VISIBLE }).setLngLat([lon, lat]).addTo(map);
     });
-    return () => { for (const marker of markers) marker.remove(); };
-  }, [waypoints, markersVisible, t]);
+    return () => { markers?.forEach(marker => marker.remove()); };
+  }, [waypoints, iconicWaypoints, markersVisible, globalView, t]);
 
   // Base-map switch: toggle visibility of the base layers. Topo and satellite are rasters baked into
   // BASE_STYLE; the standard base is Liberty, a vector style spliced in on first use, so this effect

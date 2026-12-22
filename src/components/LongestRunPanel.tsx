@@ -11,7 +11,6 @@ import IconButton from '@mui/material/IconButton';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import MapIcon from '@mui/icons-material/Map';
-import MyLocationIcon from '@mui/icons-material/MyLocation';
 import DownhillSkiingIcon from '@mui/icons-material/DownhillSkiing';
 import ClearIcon from '@mui/icons-material/Clear';
 import type { RouteStats } from '../types/domain';
@@ -39,8 +38,7 @@ interface Props {
   onShowOnMap: () => void;
   /** Drops both the results and the map highlight - see App's `clearLongest`. */
   onClear: () => void;
-  onNavigateStart: () => void;
-  onNavigateEnd: () => void;
+  onSki: () => void;
 }
 
 export function LongestRunPanel({
@@ -53,8 +51,7 @@ export function LongestRunPanel({
   onNext,
   onShowOnMap,
   onClear,
-  onNavigateStart,
-  onNavigateEnd,
+  onSki,
 }: Props) {
   const { t } = useTranslation();
   const { rtl } = useLanguage();
@@ -116,8 +113,7 @@ export function LongestRunPanel({
           )}
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
             <Button size="small" variant="outlined" startIcon={<MapIcon />} onClick={onShowOnMap}>{t('common.showOnMap')}</Button>
-            <Button size="small" variant="outlined" startIcon={<MyLocationIcon />} onClick={onNavigateStart}>{t('longest.toStart')}</Button>
-            <Button size="small" variant="outlined" startIcon={<DownhillSkiingIcon />} onClick={onNavigateEnd}>{t('longest.toEnd')}</Button>
+            <Button size="small" variant="contained" startIcon={<DownhillSkiingIcon />} onClick={onSki}>{t('longest.skiThisRun')}</Button>
             {/* Finding the longest runs paints them on the map, so there has to be a way to take
                 them off again - otherwise the highlight outlives the question that produced it. */}
             <Button size="small" color="inherit" startIcon={<ClearIcon />} onClick={onClear} sx={{ color: 'text.secondary' }}>{t('common.clear')}</Button>

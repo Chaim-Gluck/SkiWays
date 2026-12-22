@@ -71,3 +71,17 @@ test('recovery starts at the fresh location, skips passed stops, and honors clos
   const moved = { ...trip, to: { ...trip.to, lon: 10.01 } };
   assert.equal(planResumedNavigation(graph, moved, fix, DEFAULT_PREFERENCES, [], at).error, 'pointsChanged');
 });
+
+test('a saved longest descent resumes only on its exact remaining edge, never on a substitute', () => {
+  const fixed: SavedNavigation = {
+    ...trip, to: saveNavigationPoint(bottom.id, bottom.point), passed: 0, stops: [],
+    fixedDescent: { graphVersion: graph.generatedAt, edgeIds: [piste.id] },
+  };
+  const resumed = planResumedNavigation(graph, fixed, fix, DEFAULT_PREFERENCES, [], at);
+  assert(!resumed.error);
+  assert.equal(resumed.result.routes[0].fixedDescentStart, 0);
+  assert.deepEqual(resumed.result.routes[0].legs.map(leg => leg.edgeId), ['resumed-descent-start:piste']);
+  const otherGraph = { ...graph, edges: [...graph.edges, { ...piste, id: 'other' }] };
+  assert(planResumedNavigation(otherGraph, fixed, fix, DEFAULT_PREFERENCES, [], at).error);
+  assert.equal(planResumedNavigation(graph, fixed, fix, DEFAULT_PREFERENCES, ['edge:piste'], at).error, 'noRoute');
+});

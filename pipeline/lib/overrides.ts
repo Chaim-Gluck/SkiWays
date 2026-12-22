@@ -5,8 +5,14 @@ import path from 'node:path';
 import type { GeoPoint, GraphEdge, LiftType, ResortGraph } from '../../src/types/domain';
 import { haversineM, polylineLength3dM } from '../../src/utils/geo';
 import { DEFAULT_GRAPH_CONSTANTS } from '../../src/config/graphConstants';
+import type { ReviewedLiftApproach, ReviewedPisteStart } from './mappedLiftApproach';
+import type { ReviewedPassage } from './mappedPassage';
 
 export interface Overrides {
+  /** Documented short sections of existing piste that lead to an exact lift boarding point. */
+  reviewedLiftApproaches?: ReviewedLiftApproach[];
+  reviewedPisteStarts?: ReviewedPisteStart[];
+  reviewedPassages?: ReviewedPassage[];
   /** Groups of node ids to force-merge into a single node. */
   mergeNodes?: string[][];
   /**

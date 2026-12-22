@@ -79,7 +79,7 @@ public/resorts/<id>/     compiled datasets: graph.json, geo.json, meta.json (+ i
   junction | poi).
 - **GraphEdge:** `from`/`to`, `kind` (piste | lift | connector), `geometry` (polyline),
   `lengthM`, `dropM`, optional `color` (green/blue/red/black/unknown), `connectorKind`
-  (skiable_down | flat_traverse), lift metadata, `synthetic` (inferred/rescue/snap/custom),
+  (skiable_down | flat_traverse | walking), lift metadata, `synthetic` (inferred/rescue/snap/custom),
   `custom` (user-added), `area` (from an OSM area=yes polygon).
 - **ResortGraph:** nodes + edges. **GraphIndex** builds fast out-edge/adjacency maps.
 - **Preferences:** `maxDifficulty`, `preferredColors`, allowed lift types, `preferSkiing`,
@@ -1771,8 +1771,9 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
   every resort's #1 longest run through `routeForEdges`→`buildRoute` yields **no zero-cost legs**
   under poling on *or* off, i.e. `edgeCost` already accepts every poling edge and simply charges
   flat pace or `CLIMB_SECONDS_PER_M`. So the "Longest, then navigate it" consistency worry is
-  answered by **replaying the chain**, which `navigateToLongestEnd` does (`routeForEdges` over the
-  run's own edges), not by teaching the cost model a new preference. Poling changes the answer in
+  answered by **replaying the chain**, which `planSelectedDescent` does (`routeForEdges` over the
+  run's own edges), not by teaching the cost model a new preference. An optional approach does
+  not replace any edge of the selected descent. Poling changes the answer in
   only 3 of 18 resorts: madonna 8.94↔7.40 km, paradiski 18.48↔13.52, ischgl 10.60↔8.64.
 - **Longest** = max-km **lift-free** descent A→B, exact via a DAG longest-path (`longestStreak.ts`);
   only falls back to a lift if B is otherwise unreachable. The resort-wide "Longest runs" card is the
@@ -2010,6 +2011,7 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
     note. That is not filler: it tells the user the resort's signposted circuits are a planned
     feature and stops the question being asked, and it reserves the slot so adding the feature is
     not another card. Do this only where the feature is genuinely designed (see the backlog section).
+    Sellaronda now shows both signed directions as an overview; resorts without data keep the note.
   - **Debug-ish numbers belong in a tab, not loose under the panel.** The node/edge counts were a
     desktop-only line under all the cards, invisible on mobile. They are now the **Stats** tab, which
     also made them reachable on a phone for the first time. `src/utils/resortStats.ts` derives them
@@ -2728,7 +2730,12 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
 
 ### Iconic routes (Sella Ronda clockwise/anti-clockwise, and friends)
 A third routing mode beside "A → B" and "longest run": follow a resort's **signposted iconic line**.
-Designed, not built. Model it as `waypoints[] + loop: boolean` - a circuit (Sella Ronda) is the
+The Iconic tab loads optional hand-curated `public/resorts/<id>/iconic-routes.json` separately
+from generated map data. Sellaronda Orange and Green also include reviewed routing IDs, signed
+lift directions, and entry nodes. Replays use the existing planner with strict way ID filters;
+neither an inferred link nor an unconstrained reroute can stand in for the circuit.
+Preset recovery is not available until it can preserve those same constraints.
+Model it as `waypoints[] + loop: boolean` - a circuit (Sella Ronda) is the
 `loop: true` case, and most resorts' iconic line is a point-to-point descent, which is why the
 feature is **not** named "circuits". The design decisions that matter:
 - **A circuit is DATA, not routing code** — which is what keeps it inside the "never add per-resort
@@ -2736,9 +2743,10 @@ feature is **not** named "circuits". The design decisions that matter:
   four passes: Pordoi, Sella, Gardena, Campolongo) and plan each consecutive pair with the **existing**
   `planRoutes`. That inherits closures, `maxDifficulty`, lift-type gating and the off-piste opt-out
   for free, because every leg still goes through `edgeCost`.
-- **Anti-clockwise is the same ring reversed**, and joining at a different valley is a **rotation** of
-  the ring — so one dataset serves every variant. Note the two directions are **not symmetric** (pistes
-  are one-way, so the reverse uses genuinely different terrain) and must be validated independently.
+- **Each signposted direction has its own ordered checkpoints and terrain.** The passes may be in
+  reverse order, but the lifts and pistes are not. Validate each direction independently. Choosing a
+  verified entry rotates its direction's ring. An optional approach to that entry is part of the same
+  navigation and consumes time before the loop starts.
 - **Solving A → A directly cannot work** — it returns the trivial empty route. The waypoints are
   precisely what makes the cycle well-posed.
 - **Anchor waypoints by COORDINATE, not node id.** Coordinates survive an OSM refresh; ids can move if
@@ -2750,9 +2758,9 @@ feature is **not** named "circuits". The design decisions that matter:
   skis — the routing equivalent of inventing terrain. Only ever add a circuit that is officially
   signposted, and record the `source` in the data file. Auto-detection is legitimate only in *reverse*,
   as a validator that our planned line matches the published one.
-- **Known gap: waypoints under-constrain the route.** Between two passes several legal ways exist and
-  the planner takes the fastest, which need not be the signposted one. Add an optional `via` hint
-  (a named piste/lift) **only** where validation shows divergence — don't pre-emptively over-specify.
+- **Waypoints alone under-constrain the route.** Between two checkpoints use verified
+  alternatives and let the existing planner rank those options for the skier. A closed or
+  unsuitable leg must not fall back to unverified terrain.
 - **Report feasibility per leg, honestly.** If the skier's `maxDifficulty` can't do leg 3, say so;
   never silently substitute or drop it. Same discipline as badge reconciliation.
 - **The feature that makes it worth building: "latest start time."** A circuit is time-critical and
