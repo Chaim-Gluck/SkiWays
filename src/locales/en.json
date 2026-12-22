@@ -528,6 +528,7 @@
     "show": "Show map layers",
     "collapse": "Collapse map layers",
     "toggle3d": "Toggle 3D terrain",
+    "terrainDepthTrial": "Terrain depth (trial)",
     "base": {
       "standard": "Map",
       "topo": "Topo",

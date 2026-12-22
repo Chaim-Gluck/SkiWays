@@ -2936,6 +2936,7 @@ export default function App() {
             positionSimulated={previewMode && !!(simPos || previewReading?.position)}
             previewSkipBoundary={previewSkipBoundary}
             following={following && posAtResort}
+            navigationActive={!!navRoute}
             nav={!navNeedsReview ? navData?.render ?? null : null}
             navLabel={navData && !navData.offRoute && !navNeedsReview ? navRunChip(navData.step?.current) : null}
             navHeadingUp

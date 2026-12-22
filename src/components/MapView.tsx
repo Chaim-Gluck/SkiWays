@@ -508,6 +508,7 @@ interface MapViewProps {
   onMapClick?: (p: LonLat, distancePx: (point: LonLat) => number) => void;
   userPosition: LivePosition | null;
   following: boolean;
+  navigationActive: boolean;
   nav: NavRender | null;
   /**
    * The current run's name and colour, drawn as a pill under the nav arrow. Comes from
@@ -536,7 +537,7 @@ interface MapViewProps {
 export function MapView({
   center, zoom, geo, routeFC, selectedRange, from, to, waypoints, iconicWaypoints,
   linkFrom, linkTo, focusGeometry, closedGeometry, fitRequest, onMapClick, previewSkipBoundary,
-  userPosition, following, nav, navLabel, navHeadingUp, resorts, selectedResortId, onSelectResort, positionSimulated = false,
+  userPosition, following, navigationActive, nav, navLabel, navHeadingUp, resorts, selectedResortId, onSelectResort, positionSimulated = false,
   globalView = false, onEnterGlobalView, resortFrameSeq = 0, allowOffPiste = false,
 }: MapViewProps) {
   const { t } = useTranslation();
@@ -555,6 +556,7 @@ export function MapView({
 
   const [base, setBase] = useState<BaseMap>('standard');
   const [is3D, setIs3D] = useState(false);
+  const [enhancedBrowseDepth, setEnhancedBrowseDepth] = useState(false);
   // Bumped when the map settles after a terrain change, so the follow camera can re-frame once the
   // DEM has actually raised the ground under it.
   const [terrainSeq, setTerrainSeq] = useState(0);
@@ -1258,22 +1260,31 @@ export function MapView({
   }, [base, loaded]);
 
 
-  // 3D terrain toggle: DEM-based terrain + pitched camera + sky.
+  const canTryBrowseDepth = import.meta.env.DEV && is3D && base === 'standard' && !navigationActive && !following && !globalView;
+  const terrainExaggeration = canTryBrowseDepth && enhancedBrowseDepth ? 1.4 : 1;
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !loaded) return;
+    const terrain = map.getTerrain();
     if (is3D) {
-      // Exaggeration is 1.0, deliberately. The camera's altitude comes from the ZOOM, not from the
-      // terrain, so inflating the mountain eats the clearance between the two: measured at nav zoom
-      // 17.5 over Madonna the camera sits 2410 m up with the ground at 2134 m, and 1.4x lifted every
-      // slope ahead straight through it.
-      map.setTerrain({ source: 'dem', exaggeration: 1 });
-      // Hillshade goes OFF in 3D, which reads backwards until you notice it is the same DEM being
-      // paid for twice: once to displace the mesh, once to shade a raster layer draped over that
-      // mesh. The relief is already visible in the geometry, so the second pass buys nothing and
-      // costs a full render of every DEM tile every frame. It is the heaviest thing in the state
-      // the user reported going black.
-      map.setLayoutProperty('hillshade', 'visibility', 'none');
+      if (terrain?.source === 'dem' && terrain.exaggeration === terrainExaggeration) return;
+      map.setTerrain({ source: 'dem', exaggeration: terrainExaggeration });
+    } else {
+      if (!terrain) return;
+      map.setTerrain(null);
+    }
+    // Let the follow camera reframe after the new elevation surface is ready.
+    const onIdle = () => setTerrainSeq((s) => s + 1);
+    map.once('idle', onIdle);
+    return () => { map.off('idle', onIdle); };
+  }, [is3D, loaded, terrainExaggeration]);
+
+  // Changing the trial's depth must not reset pitch or the user's framing.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loaded) return;
+    map.setLayoutProperty('hillshade', 'visibility', 'none');
+    if (is3D) {
       // Past the DEM source's own `maxzoom` there is no more terrain to resolve, so zooming further
       // is pure cost - MapLibre keeps meshing and draping at a detail the elevation data cannot
       // supply. Capping is therefore free: it removes no relief the user could have seen, and it
@@ -1291,17 +1302,9 @@ export function MapView({
       } catch { /* sky is cosmetic */ }
       map.easeTo({ pitch: NAV_PITCH_3D, duration: 600 });
     } else {
-      map.setTerrain(null);
-      map.setLayoutProperty('hillshade', 'visibility', 'none');
       map.setMaxZoom(MAX_ZOOM_2D);
       map.easeTo({ pitch: 0, duration: 600 });
     }
-    // Terrain arrives ASYNCHRONOUSLY - `setTerrain` only names the source, and the ground does not
-    // actually rise until the DEM tiles load. The camera keeps its own altitude while it does, so
-    // by the time the terrain is in place the view has drifted off the point it was framing, which
-    // during navigation means losing the skier. Re-frame once the map settles; the follow effect
-    // owns the framing (centre, bearing and lookahead offset), so this only has to poke it.
-    map.once('idle', () => setTerrainSeq((s) => s + 1));
   }, [is3D, loaded]);
 
   // Overlay toggles: pistes/connectors and lifts. This effect is the single owner of visibility for
@@ -1545,6 +1548,19 @@ export function MapView({
                 <ToggleButton value="3d" sx={{ px: 1.25, py: 0.25 }}>3D</ToggleButton>
               </ToggleButtonGroup>
             </Box>
+            {canTryBrowseDepth && (
+              <Box sx={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+                <Typography variant="caption">{t('layers.terrainDepthTrial')}</Typography>
+                <ToggleButtonGroup exclusive size="small" value={enhancedBrowseDepth ? 'enhanced' : 'true'}
+                  aria-label={t('layers.terrainDepthTrial')}
+                  onChange={(_, value) => {
+                    if (value === 'true' || value === 'enhanced') setEnhancedBrowseDepth(value === 'enhanced');
+                  }}>
+                  <ToggleButton value="true" sx={{ px: 1.25, py: 0.25 }}>1.0×</ToggleButton>
+                  <ToggleButton value="enhanced" sx={{ px: 1.25, py: 0.25 }}>1.4×</ToggleButton>
+                </ToggleButtonGroup>
+              </Box>
+            )}
             <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.25 }}>
               {([['pistes', showPistes, setShowPistes], ['lifts', showLifts, setShowLifts], ['areas', showAreas, setShowAreas], ['offPiste', showOffPiste, setShowOffPiste], ['labels', showLabels, setShowLabels]] as const).map(
                 ([key, checked, setter]) => (
