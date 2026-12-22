@@ -91,7 +91,8 @@ import { distance3dM, haversineM, projectOnPolyline } from './utils/geo';
 import { findLongestRuns, routeForEdges, routeForNavigation, type PlanResult, type LongestRun } from './routing/plan';
 import { graphWithPisteStops, planItinerary } from './routing/itinerary';
 import { planWithApproach, resolveApproachCandidate, resolveApproachOrigin } from './routing/approach';
-import { planIconicRoute } from './routing/iconicRoute';
+import { planIconicRoute, planNearestIconicRoute } from './routing/iconicRoute';
+import { descentPlanSections, descentPlanStops, unchangedDescentSections } from './routing/descentPlanStops';
 import { findRouteStart, graphWithRouteStart, type EdgeStart, type StartCandidate, type TapDistancePx } from './routing/routeStart';
 import { planResumedNavigation, resumeFixIssue } from './routing/resumeNavigation';
 import { closedRemainingEdges, heldClosureEdges } from './routing/routeAvailability';
@@ -289,6 +290,7 @@ export default function App() {
   const [toCustom, setToCustom] = useState<string | null>(null);
   const [finishAnchor, setFinishAnchor] = useState<EdgeStart | null>(null);
   const [viaStops, setViaStops] = useState<ViaStop[]>([]);
+  const descentSections = useRef(new Map<string, ReadonlySet<string>>());
   const [pinMode, setPinMode] = useState<PointTarget | null>(null);
   const [edgeStart, setEdgeStart] = useState<EdgeStart | null>(null);
   const [startChoices, setStartChoices] = useState<StartCandidate[]>([]);
@@ -341,7 +343,7 @@ export default function App() {
   const [iconicSelection, setIconicSelection] = useState<{ resortId: string; name: string; route: IconicRouteOverview } | null>(null);
   const [iconicStart, setIconicStart] = useState<{
     route: IconicRouteOverview;
-    entry: string;
+    entry: string | null;
     locating?: boolean;
     error?: string;
   } | null>(null);
@@ -457,6 +459,7 @@ export default function App() {
     setToNodeId(null);
     setFinishAnchor(null);
     setViaStops([]);
+    descentSections.current.clear();
     setPinMode(null);
     setCustomEdges(loadCustomEdges(resortId));
     setCustomNodes(loadCustomNodes(resortId));
@@ -1147,6 +1150,7 @@ export default function App() {
    * so there is never a stale route highlight left behind for this to clean up.
    */
   const clearPlan = () => {
+    descentSections.current.clear();
     setFromNodeId(null);
     setEdgeStart(null);
     setStartChoices([]);
@@ -1329,6 +1333,7 @@ export default function App() {
     const edges = new Map(resumed.graph.edges.map(edge => [edge.id, edge]));
     const routes = resumed.result.routes.map(route => stampRoute(route, context, edges));
     const route = routes[0];
+    descentSections.current.clear();
     const offset = resumeOffer.stops.length - (route.waypoints?.length ?? 0);
     const trip = { ...resumeOffer, savedAt: context.at, passed: offset };
     const stored = saveNavigation(trip);
@@ -1568,17 +1573,26 @@ export default function App() {
       notify(t('app.waypoints.pickEvery'), 'warning');
       return;
     }
-    const result = planItinerary(plannerGraph, {
-      resortId,
-      fromNodeId: fromId,
-      toNodeId: toId,
-      timing:
-        mode === 'arrive_by'
+    const now = new Date(context.at);
+    const exact = mode === 'now' && selected?.fixedDescentStart !== undefined
+      && selected.legs[0]?.fromNodeId === fromId && selected.legs.at(-1)?.toNodeId === toId
+      && stops === viaStops ? selected : undefined;
+    const constraints = unchangedDescentSections(descentSections.current, [fromId, ...via, toId]);
+    const closedKeys = exact || constraints ? [...context.closedKeys,
+      ...unsupportedOpenings(context.openEvidence.open).map(id => `edge:${id}`)] : context.closedKeys;
+    const replay = exact && routeForNavigation(plannerGraph, prefs, exact, closedKeys, now);
+    const result: PlanResult = exact
+      ? replay ? { routes: [replay] } : { routes: [], error: { key: 'longest.runUnavailable' } }
+      : planItinerary(plannerGraph, {
+        resortId,
+        fromNodeId: fromId,
+        toNodeId: toId,
+        timing: mode === 'arrive_by'
           ? { mode: 'arrive_by', time: new Date(arriveTime).toISOString() }
           : { mode: 'now' },
-      prefs,
-      closedKeys: context.closedKeys,
-    }, via, new Date(context.at));
+        prefs,
+        closedKeys,
+      }, via, now, constraints);
     result.routes = result.routes.map(route => stampRoute(route, context));
     planStatusSignature.current = context.signature;
     if (context.hasOperatorClosures && result.error?.key === 'plan.error.noneClosures') {
@@ -1933,8 +1947,13 @@ export default function App() {
     setFromNodeId(from);
     setFromCustom(from === run.startNodeId ? run.startName : originLabel);
     setEdgeStart(anchor ?? null);
-    setViaStops(from === run.startNodeId ? []
-      : [{ id: `via-${++startSequence.current}`, nodeId: run.startNodeId, label: run.startName }]);
+    const junctions = descentPlanStops(graph, planned);
+    descentSections.current = descentPlanSections(planned, junctions);
+    setViaStops(junctions.map(nodeId => ({
+      id: `via-${++startSequence.current}`,
+      nodeId,
+      label: nodeId === run.startNodeId ? run.startName : nodeLabelFor(nodeId),
+    })));
     setToNodeId(run.endNodeId);
     setToCustom(run.endName);
     setFinishAnchor(null);
@@ -1948,8 +1967,8 @@ export default function App() {
     setSelectedRoute(0);
     setSelectedRange(null);
     setPreviewDismissed(false);
-    setPanelOpen(false);
-    setOpenSection('routes');
+    setPanelOpen(true);
+    setOpenSection('plan');
     fitSeq.current += 1;
     setFitRequest({ seq: fitSeq.current, coords: route.legs.flatMap(leg =>
       edges.get(leg.edgeId)?.geometry.map(({ lon, lat }) => [lon, lat] as [number, number]) ?? []) });
@@ -2009,26 +2028,35 @@ export default function App() {
   ) => {
     const context = planningContext('now');
     const closedKeys = [...context.closedKeys, ...unsupportedOpenings(context.openEvidence.open).map(id => `edge:${id}`)];
-    const result = planIconicRoute(graph, selection.route, selection.entry, from, prefs, closedKeys, new Date(context.at));
+    const now = new Date(context.at);
+    const split = selection.entry === null && anchor && effectiveGraph ? graphWithPisteStops(effectiveGraph, [anchor]) : null;
+    const direct = split ? planNearestIconicRoute(split, selection.route, from, prefs, closedKeys, now, true) : null;
+    const joinsAtPin = !!direct?.routes.length;
+    const result = joinsAtPin ? direct! : selection.entry === null
+      ? planNearestIconicRoute(graph, selection.route, from, prefs, closedKeys, now)
+      : planIconicRoute(graph, selection.route, selection.entry, from, prefs, closedKeys, now);
     if (!result.routes.length) {
       setIconicStart({ ...selection, locating: false, error: result.error?.key ?? 'app.resort.iconicNoRoute' });
       return;
     }
-    const edges = new Map(graph.edges.map(edge => [edge.id, edge]));
+    const entry = result.routes[0].legs.at(-1)!.toNodeId;
+    const edges = new Map((joinsAtPin ? split! : graph).edges.map(edge => [edge.id, edge]));
     const routes = result.routes.map(route => stampRoute(route, context, edges));
-    const label = (id: string) => selection.route.waypoints.find(point => point.nodeId === id)?.name;
+    const label = (id: string) => selection.route.waypoints.find(point => point.nodeId === id)?.name
+      ?? (id === from && anchor ? originLabel : nodeLabelFor(id));
+    descentSections.current.clear();
     startRequest.current++;
     setIconicStart(null);
     setStartChoices([]);
     setPinMode(null);
     setFromNodeId(from);
-    setFromCustom(from === selection.entry ? label(from) ?? null : originLabel);
+    setFromCustom(from === entry ? label(from) : originLabel);
     setEdgeStart(anchor ?? null);
     setViaStops((routes[0].waypoints ?? []).map(({ nodeId }) =>
       ({ id: `via-${++startSequence.current}` as const, nodeId, label: label(nodeId) })));
-    setToNodeId(selection.entry);
-    setToCustom(label(selection.entry) ?? null);
-    setFinishAnchor(null);
+    setToNodeId(entry);
+    setToCustom(label(entry));
+    setFinishAnchor(joinsAtPin ? anchor ?? null : null);
     setFocusGeometry(null);
     setTimingMode('now');
     planStatusSignature.current = context.signature;
@@ -2525,6 +2553,11 @@ export default function App() {
           <Box role="tabpanel" id="plan-panel-plan" aria-labelledby="plan-tab-plan" hidden={planTab !== 'plan'}>
           {planTab === 'plan' && (
           <div className="panel">
+            {selected?.fixedDescentStart !== undefined && (
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                {t('longest.editJunctions')}
+              </Typography>
+            )}
             {fromNodeId && (
               <Button size="small" disabled={!!navRoute || startingOnLift}
                 onClick={() => applyPointOrder([{ nodeId: null }, ...orderedPoints])} sx={{ mb: 0.5 }}>
@@ -2798,7 +2831,7 @@ export default function App() {
                   if (route.routing) {
                     setApproachPin(null);
                     setLongestApproach(null);
-                    setIconicStart({ route, entry: route.routing.entryNodes[0] });
+                    setIconicStart({ route, entry: null });
                   }
                 }} />
             )}
@@ -3302,19 +3335,23 @@ export default function App() {
         <DialogContent>
           {iconicStart && <>
             <FormControl sx={{ mt: 1 }} fullWidth size="small">
-              <InputLabel id="iconic-entry-label">{t('app.resort.iconicEntry')}</InputLabel>
-              <Select labelId="iconic-entry-label" label={t('app.resort.iconicEntry')} value={iconicStart.entry}
+              <InputLabel id="iconic-entry-label" shrink>{t('app.resort.iconicEntry')}</InputLabel>
+              <Select labelId="iconic-entry-label" label={t('app.resort.iconicEntry')} value={iconicStart.entry ?? ''}
+                displayEmpty
                 disabled={iconicStart.locating}
                 onChange={event => {
                   setApproachPin(null);
-                  setIconicStart({ ...iconicStart, entry: event.target.value, error: undefined });
+                  setIconicStart({ ...iconicStart, entry: event.target.value || null, error: undefined });
                 }}>
+                <MenuItem value="">{t('app.resort.iconicNearestEntry')}</MenuItem>
                 {iconicStart.route.routing?.entryNodes.map(id => (
                   <MenuItem key={id} value={id}><bdi>{iconicStart.route.waypoints.find(p => p.nodeId === id)?.name}</bdi></MenuItem>
                 ))}
               </Select>
             </FormControl>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{t('app.resort.iconicHoursNote')}</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+              {t(iconicStart.entry === null ? 'app.resort.iconicNearestHint' : 'app.resort.iconicHoursNote')}
+            </Typography>
             <Typography variant="subtitle2" sx={{ mt: 2 }}>{t('app.approach.guide')}</Typography>
             {approachChoices('iconic', !!iconicStart.locating, planIconicFromLocation)}
             {iconicStart.error && <Alert severity="warning" sx={{ mt: 1 }}>{t(iconicStart.error)}</Alert>}
@@ -3322,9 +3359,9 @@ export default function App() {
         </DialogContent>
         <DialogActions sx={{ flexWrap: 'wrap' }}>
           <Button onClick={() => { startRequest.current++; setApproachPin(null); setIconicStart(null); }}>{t('common.cancel')}</Button>
-          <Button variant="contained" disabled={!effectiveGraph || iconicStart?.locating} onClick={() => {
+          <Button variant="contained" disabled={!effectiveGraph || !iconicStart?.entry || iconicStart.locating} onClick={() => {
             setApproachPin(null);
-            if (iconicStart && effectiveGraph) planSelectedCircuit(iconicStart, effectiveGraph, iconicStart.entry);
+            if (iconicStart?.entry && effectiveGraph) planSelectedCircuit(iconicStart, effectiveGraph, iconicStart.entry);
           }}>{t('app.resort.iconicLoopOnly')}</Button>
         </DialogActions>
       </Dialog>

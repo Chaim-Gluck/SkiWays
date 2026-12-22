@@ -6,7 +6,8 @@ import { normalizeLift } from '../pipeline/lib/normalize';
 import { DEFAULT_GRAPH_CONSTANTS } from '../src/config/graphConstants';
 import { DEFAULT_PREFERENCES } from '../src/config/defaults';
 import { parseIconicRoutes } from '../src/data/iconicRoutes';
-import { planIconicRoute } from '../src/routing/iconicRoute';
+import { planIconicRoute, planNearestIconicRoute } from '../src/routing/iconicRoute';
+import { graphWithPisteStops } from '../src/routing/itinerary';
 import { routeForNavigation } from '../src/routing/plan';
 import type { ResortGraph } from '../src/types/domain';
 import { haversineM } from '../src/utils/geo';
@@ -79,6 +80,7 @@ test('both signed circuits return to every offered entry without unsigned terrai
     const now = new Date('2026-12-22T08:30:00+01:00');
     for (const preset of routes) {
       assert(preset.routing);
+      assert.deepEqual(preset.routing.entryNodes, preset.waypoints.map(point => point.nodeId));
       for (const entry of preset.routing.entryNodes) {
         const { routes: options } = planIconicRoute(graph, preset, entry, entry, DEFAULT_PREFERENCES, [], now);
         assert(options.length, `${preset.id} cannot start at ${entry}`);
@@ -111,4 +113,29 @@ test('both signed circuits return to every offered entry without unsigned terrai
     assert.equal(viaApproach.legs[0].fromNodeId, 'n335763982');
     assert.equal(viaApproach.waypoints?.[0].nodeId, orangeEntry);
     assert.equal(viaApproach.legs.at(-1)?.toNodeId, orangeEntry);
+});
+
+test('automatic joining starts at an unlisted signed station or at a pin already on the loop', () => {
+    const { routes: [orange] } = parseIconicRoutes(data, resortId);
+    const graph: ResortGraph = JSON.parse(readFileSync(new URL('graph.json', dir), 'utf8'));
+    const now = new Date('2026-12-22T08:30:00+01:00');
+    const costabella = 'n335763982';
+    assert(!orange.routing?.entryNodes.includes(costabella));
+    const local = planNearestIconicRoute(graph, orange, costabella, DEFAULT_PREFERENCES, [], now).routes[0];
+    assert(local);
+    assert.equal(local.legs[0].fromNodeId, costabella);
+    assert.equal(local.legs.at(-1)?.toNodeId, costabella);
+    assert.equal(local.waypoints?.length, orange.waypoints.length);
+    assert.equal(planNearestIconicRoute(graph, orange, costabella, DEFAULT_PREFERENCES, ['lift:Portados'], now).routes.length, 0);
+
+    const edge = graph.edges.find(edge => edge.srcWayId === 135176793 && edge.kind === 'piste'
+      && !edge.area && !edge.synthetic && edge.geometry.length > 6);
+    assert(edge);
+    const pinned = graphWithPisteStops(graph, [{ nodeId: 'pin', candidate: { edge, point: edge.geometry[3] } }]);
+    assert(pinned);
+    const fromPin = planNearestIconicRoute(pinned, orange, 'pin', DEFAULT_PREFERENCES, [], now, true).routes[0];
+    assert(fromPin);
+    assert.equal(fromPin.legs[0].fromNodeId, 'pin');
+    assert.equal(fromPin.legs.at(-1)?.toNodeId, 'pin');
+    assert(routeForNavigation(pinned, DEFAULT_PREFERENCES, fromPin, [], now));
 });

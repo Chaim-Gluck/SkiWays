@@ -60,7 +60,7 @@ export function graphWithPisteStops(graph: ResortGraph, stops: readonly EdgeStar
 
 export function planItinerary(
   graph: ResortGraph, request: RouteRequest, via: readonly string[], now = new Date(),
-  allowedBySegment?: readonly ReadonlySet<string>[],
+  allowedBySegment?: readonly (ReadonlySet<string> | null)[],
 ): PlanResult {
   if (allowedBySegment && allowedBySegment.length !== via.length + 1) {
     return { routes: [], error: { key: 'app.waypoints.invalid' } };
@@ -92,7 +92,7 @@ export function planItinerary(
     }
     if (from === to) return { routes: [], error: { key: 'app.waypoints.invalid' } };
     const allowed = allowedBySegment?.[segment];
-    if (allowedBySegment && !allowed) return { routes: [], error: { key: 'app.waypoints.invalid' } };
+    if (allowedBySegment && allowed === undefined) return { routes: [], error: { key: 'app.waypoints.invalid' } };
     const segmentGraph = allowed && closed
       ? { ...graph, edges: graph.edges.filter(edge => allowed.has(edge.id) && !closed.has(edge.id)) }
       : graph;

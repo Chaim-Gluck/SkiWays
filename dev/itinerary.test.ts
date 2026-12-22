@@ -4,8 +4,9 @@ import { test } from 'node:test';
 import { DEFAULT_PREFERENCES } from '../src/config/defaults';
 import { graphWithPisteStops, planItinerary } from '../src/routing/itinerary';
 import { buildRoutePath, snapToRoute } from '../src/routing/navigation';
-import { routeForEdges, routeForNavigation } from '../src/routing/plan';
+import { findLongestRuns, planRoutes, routeForEdges, routeForNavigation } from '../src/routing/plan';
 import { planWithApproach } from '../src/routing/approach';
+import { descentPlanSections, descentPlanStops, unchangedDescentSections } from '../src/routing/descentPlanStops';
 import { findRouteStart } from '../src/routing/routeStart';
 import type { GraphEdge, GraphNode, ResortGraph, RouteRequest } from '../src/types/domain';
 
@@ -88,6 +89,65 @@ test('the approach joins the exact descent once and skips the prefix at the entr
   assert.equal(planWithApproach(graph, request, top.id, top.id, now, main).routes[0].legs.length, 1);
   assert.equal(planWithApproach(graph, { ...request, closedKeys: ['edge:lift'] }, bottom.id, top.id, now, main).error?.key,
     'app.approach.noRoute');
+});
+
+test('a longest descent exports junctions and piste transitions that can be edited with the waypoint planner', () => {
+  const junction = { id: 'junction', kind: 'junction', point: { lon: 10, lat: 46.0045, ele: 1450 } } satisfies GraphNode;
+  const fragment = { id: 'split', kind: 'junction', point: { lon: 10, lat: 46.003, ele: 1380 } } satisfies GraphNode;
+  const transition = { id: 'transition', kind: 'junction', point: { lon: 10, lat: 46.0015, ele: 1300 } } satisfies GraphNode;
+  const detour = { id: 'detour', kind: 'junction', point: { lon: 10.001, lat: 46.002, ele: 1350 } } satisfies GraphNode;
+  const runEdge = (id: string, a: GraphNode, b: GraphNode, pisteRef: string): GraphEdge => ({
+    ...piste, id, from: a.id, to: b.id, geometry: [a.point, b.point], lengthM: 200,
+    dropM: b.point.ele! - a.point.ele!, pisteRef,
+  });
+  const chain = [
+    runEdge('a', top, junction, '1'), runEdge('b', junction, fragment, '1'),
+    runEdge('c', fragment, transition, '1'), runEdge('d', transition, bottom, '2'),
+  ];
+  const withBranches = { ...graph, nodes: [...graph.nodes, junction, fragment, transition, detour],
+    edges: [...chain, lift, runEdge('alternate', junction, detour, '3'), runEdge('return', detour, transition, '3')] };
+  const main = (arrival: Date) => {
+    const replay = routeForEdges(withBranches, request.prefs, chain, 'selected-run', [], arrival);
+    assert(replay);
+    return { routes: [{ ...replay, fixedDescentStart: 0 }] };
+  };
+  const exact = main(now).routes[0];
+  const stops = descentPlanStops(withBranches, exact);
+  assert.deepEqual(stops, [junction.id, fragment.id, transition.id]);
+  assert.deepEqual(exact.legs.map(leg => leg.edgeId), chain.map(edge => edge.id));
+  const approached = planWithApproach(withBranches, request, bottom.id, top.id, now, main).routes[0];
+  assert(approached);
+  assert.deepEqual(descentPlanStops(withBranches, approached), [top.id, junction.id, fragment.id, transition.id]);
+  const editedStops = [junction.id, detour.id, transition.id];
+  const constraints = unchangedDescentSections(descentPlanSections(exact, stops), [top.id, ...editedStops, bottom.id]);
+  assert.deepEqual(constraints, [new Set(['a']), null, null, new Set(['d'])]);
+  const edited = planItinerary(withBranches, request, editedStops, now, constraints).routes[0];
+  assert(edited);
+  assert.deepEqual(edited.legs.map(leg => leg.edgeId), ['a', 'alternate', 'return', 'd']);
+});
+
+test('Madonna keeps the branch of piste 60 via the junction with 71 instead of taking 64', () => {
+  const madonna: ResortGraph = JSON.parse(readFileSync(
+    new URL('../public/resorts/madonna-di-campiglio/graph.json', import.meta.url), 'utf8',
+  ));
+  const run = findLongestRuns(madonna, DEFAULT_PREFERENCES, 1)[0];
+  assert(run);
+  const exact = routeForEdges(madonna, DEFAULT_PREFERENCES, run.edges, 'longest-run', [], now);
+  assert(exact);
+  const descent = { ...exact, fixedDescentStart: 0 };
+  const stops = descentPlanStops(madonna, descent);
+  const fork = 'n2661416352', junction = 'n583063801', downstream = 'n529913545';
+  const between = stops.slice(stops.indexOf(fork) + 1, stops.indexOf(downstream));
+  assert(between.includes(junction));
+  const request: RouteRequest = { resortId: madonna.resortId, fromNodeId: fork, toNodeId: downstream,
+    timing: { mode: 'now' }, prefs: { ...DEFAULT_PREFERENCES, routeType: 'fastest' } };
+  const edges = new Map(madonna.edges.map(edge => [edge.id, edge]));
+  const uses64 = (route: typeof exact) => route.legs.some(leg => edges.get(leg.edgeId)?.pisteRef === '64');
+  assert(planRoutes(madonna, request, now).routes.some(uses64));
+  const allowed = unchangedDescentSections(descentPlanSections(descent, stops), [fork, ...between, downstream]);
+  const edited = planItinerary(madonna, request, between, now, allowed).routes;
+  assert(edited.length);
+  assert(edited.every(route => !uses64(route) && route.waypoints?.some(stop => stop.nodeId === junction)));
 });
 
 test('the approach consumes time before checking the loop’s lifts', () => {

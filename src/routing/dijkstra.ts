@@ -47,6 +47,42 @@ export interface PathResult {
   totalSeconds: number;
 }
 
+/** Reuse one search to consider join points in order of actual approach time. */
+export function* fastestPathsTo(
+  index: GraphIndex, start: string, destinations: ReadonlySet<string>, prefs: Preferences, at: Date,
+  closed: ReadonlySet<string>,
+): Generator<PathResult & { destination: string }> {
+  const pending = new Set(destinations);
+  const times = new Map([[start, 0]]);
+  const previous = new Map<string, GraphEdge>();
+  const heap = new MinHeap<{ node: string; seconds: number }>();
+  heap.push(0, { node: start, seconds: 0 });
+  while (heap.size > 0 && pending.size > 0) {
+    const { node, seconds } = heap.pop()!;
+    if (times.get(node) !== seconds) continue;
+    if (pending.delete(node)) {
+      const edges: GraphEdge[] = [];
+      for (let id = node; id !== start;) {
+        const edge = previous.get(id)!;
+        edges.push(edge);
+        id = edge.from;
+      }
+      yield { destination: node, edges: edges.reverse(), totalSeconds: seconds };
+    }
+    const arrival = new Date(at.getTime() + seconds * 1000);
+    for (const edge of index.outEdges(node)) {
+      if (closed.has(edge.id)) continue;
+      const cost = edgeCost(edge, prefs, arrival);
+      if (!cost.allowed || !Number.isFinite(cost.seconds) || cost.seconds < 0) continue;
+      const next = seconds + cost.seconds;
+      if (next >= (times.get(edge.to) ?? Infinity)) continue;
+      times.set(edge.to, next);
+      previous.set(edge.to, edge);
+      heap.push(next, { node: edge.to, seconds: next });
+    }
+  }
+}
+
 /**
  * Time-dependent shortest path. Priority = accumulated weighted cost (with optional
  * per-edge penalties for alternative-route generation). Real elapsed seconds are tracked
