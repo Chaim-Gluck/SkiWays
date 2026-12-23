@@ -12,10 +12,11 @@
         android:orientation="vertical"
         android:gravity="center">
         <TextView
-            android:id="@+id/mode"
+            android:id="@+id/app_title"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:gravity="center"
+            android:text="@string/app_name"
             android:textColor="#B7C9DF"
             android:includeFontPadding="false" />
         <ImageView

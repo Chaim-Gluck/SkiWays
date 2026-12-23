@@ -9,8 +9,8 @@ android {
         applicationId 'com.skiways.app'
         minSdkVersion 30
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 10008
-        versionName '1.1.6'
+        versionCode 10009
+        versionName '1.1.7'
     }
 
     compileOptions {

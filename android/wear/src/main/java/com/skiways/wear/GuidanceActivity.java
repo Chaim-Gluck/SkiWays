@@ -38,7 +38,7 @@ public final class GuidanceActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable poll = this::pollPhone;
     private final Runnable expire = this::showDisconnected;
-    private TextView mode;
+    private TextView appTitle;
     private ImageView symbol;
     private TextView distance;
     private TextView instruction;
@@ -54,7 +54,7 @@ public final class GuidanceActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         setContentView(R.layout.guidance);
-        mode = findViewById(R.id.mode);
+        appTitle = findViewById(R.id.app_title);
         symbol = findViewById(R.id.symbol);
         distance = findViewById(R.id.distance);
         instruction = findViewById(R.id.instruction);
@@ -80,7 +80,7 @@ public final class GuidanceActivity extends Activity {
         Log.d(TAG, "Guidance screen resumed");
         resumed = true;
         TurnAlertService.setGuidanceVisible(true);
-        showStatus(false, R.string.connecting);
+        showStatus(R.string.connecting);
         refreshAlertSettings();
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             && !getPreferences(MODE_PRIVATE).getBoolean("asked-for-turn-alerts", false)) {
@@ -97,7 +97,7 @@ public final class GuidanceActivity extends Activity {
         TurnAlertService.setGuidanceVisible(false);
         requestId++;
         handler.removeCallbacksAndMessages(null);
-        showStatus(false, R.string.connecting);
+        showStatus(R.string.connecting);
         super.onPause();
     }
 
@@ -165,7 +165,6 @@ public final class GuidanceActivity extends Activity {
             labels = reading.localized(this);
         }
         refreshAlertSettings();
-        boolean preview = reading.preview();
         String state = reading.state();
         if (!state.equals("guiding")) {
             int message = switch (state) {
@@ -176,11 +175,10 @@ public final class GuidanceActivity extends Activity {
                 case "arrived" -> R.string.arrived;
                 default -> throw new JSONException("Unknown guidance state");
             };
-            showStatus(preview, message);
+            showStatus(message);
             return state.equals("idle");
         }
         int meters = reading.meters();
-        setMode(preview);
         setIcon(reading.icon(), reading.pisteColor());
         NumberFormat number = NumberFormat.getNumberInstance(labels.getResources().getConfiguration().getLocales().get(0));
         number.setMaximumFractionDigits(1);
@@ -244,12 +242,6 @@ public final class GuidanceActivity extends Activity {
         symbol.setVisibility(View.VISIBLE);
     }
 
-    private void setMode(boolean preview) {
-        mode.setText(labels.getString(preview ? R.string.preview : R.string.app_name));
-        mode.setBackgroundResource(preview ? R.drawable.preview_badge : 0);
-        mode.setTextColor(preview ? 0xFFFFC050 : 0xFFB7C9DF);
-    }
-
     private void scaleGuidance(View viewport) {
         int diameter = Math.min(viewport.getWidth() - viewport.getPaddingLeft() - viewport.getPaddingRight(),
             viewport.getHeight() - viewport.getPaddingTop() - viewport.getPaddingBottom());
@@ -259,9 +251,9 @@ public final class GuidanceActivity extends Activity {
         int side = Math.round(diameter * .13f);
         int vertical = Math.round(diameter * .08f);
         findViewById(R.id.guidance_content).setPadding(side, vertical, side, vertical + Math.round(diameter * .06f));
-        int badgePadding = Math.round(diameter * .045f);
-        int badgeInset = Math.round(diameter * .014f);
-        mode.setPadding(badgePadding, badgeInset, badgePadding, badgeInset);
+        int titlePadding = Math.round(diameter * .045f);
+        int titleInset = Math.round(diameter * .014f);
+        appTitle.setPadding(titlePadding, titleInset, titlePadding, titleInset);
         LinearLayout.LayoutParams icon = (LinearLayout.LayoutParams) symbol.getLayoutParams();
         icon.width = icon.height = Math.round(diameter * .26f);
         icon.topMargin = icon.bottomMargin = Math.round(diameter * .034f);
@@ -272,7 +264,7 @@ public final class GuidanceActivity extends Activity {
         instruction.setPadding(0, textGap, 0, 0);
         terrain.setPadding(0, Math.round(diameter * .009f), 0, 0);
         float dp = diameter / getResources().getDisplayMetrics().density;
-        mode.setTextSize(TypedValue.COMPLEX_UNIT_SP, dp * .056f);
+        appTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, dp * .056f);
         distance.setTextSize(TypedValue.COMPLEX_UNIT_SP, dp * .138f);
         instruction.setTextSize(TypedValue.COMPLEX_UNIT_SP, dp * .061f);
         terrain.setTextSize(TypedValue.COMPLEX_UNIT_SP, dp * .069f);
@@ -280,13 +272,12 @@ public final class GuidanceActivity extends Activity {
     }
 
     private void showDisconnected() {
-        showStatus(false, R.string.disconnected);
+        showStatus(R.string.disconnected);
         instruction.setText(labels.getString(R.string.disconnected) + "\n" + labels.getString(R.string.phone_needed));
     }
 
-    private void showStatus(boolean preview, int message) {
+    private void showStatus(int message) {
         handler.removeCallbacks(expire);
-        setMode(preview);
         symbol.setVisibility(View.GONE);
         distance.setVisibility(View.GONE);
         terrain.setVisibility(View.GONE);

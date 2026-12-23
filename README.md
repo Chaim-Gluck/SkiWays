@@ -154,7 +154,9 @@ the distance is to its station; an exit icon appears near the station. The layou
 scales to the available watch face. Visible guidance can vibrate directly; allow
 notifications on the watch for turn alerts while the display is asleep.
 Alerts require a nearby connected phone and respect the watch's notification and
-Do Not Disturb settings. With watch notifications enabled, live navigation and
+Do Not Disturb settings. The open watch app uses the same SkiWays header for
+live navigation and Preview; the phone and watch notifications still identify
+Preview. With watch notifications enabled, live navigation and
 playing Preview use a silent Wear OS Ongoing Activity. If the watch returns to its
 face, tap the SkiWays indicator to reopen guidance. This does not force the display
 awake, and turn alerts don't require the guidance screen to stay open. The watch
