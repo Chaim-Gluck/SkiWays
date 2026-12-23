@@ -556,7 +556,6 @@ export function MapView({
 
   const [base, setBase] = useState<BaseMap>('standard');
   const [is3D, setIs3D] = useState(false);
-  const [enhancedBrowseDepth, setEnhancedBrowseDepth] = useState(true);
   // Bumped when the map settles after a terrain change, so the follow camera can re-frame once the
   // DEM has actually raised the ground under it.
   const [terrainSeq, setTerrainSeq] = useState(0);
@@ -1260,8 +1259,7 @@ export function MapView({
   }, [base, loaded]);
 
 
-  const canAdjustBrowseDepth = is3D && base === 'standard' && !navigationActive && !following && !globalView;
-  const terrainExaggeration = canAdjustBrowseDepth && enhancedBrowseDepth ? 1.4 : 1;
+  const terrainExaggeration = is3D && base === 'standard' && !navigationActive && !following && !globalView ? 1.5 : 1;
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !loaded) return;
@@ -1548,19 +1546,6 @@ export function MapView({
                 <ToggleButton value="3d" sx={{ px: 1.25, py: 0.25 }}>3D</ToggleButton>
               </ToggleButtonGroup>
             </Box>
-            {canAdjustBrowseDepth && (
-              <Box sx={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-                <Typography variant="caption">{t('layers.terrainDepth')}</Typography>
-                <ToggleButtonGroup exclusive size="small" value={enhancedBrowseDepth ? 'enhanced' : 'true'}
-                  aria-label={t('layers.terrainDepth')}
-                  onChange={(_, value) => {
-                    if (value === 'true' || value === 'enhanced') setEnhancedBrowseDepth(value === 'enhanced');
-                  }}>
-                  <ToggleButton value="true" sx={{ px: 1.25, py: 0.25 }}>1.0×</ToggleButton>
-                  <ToggleButton value="enhanced" sx={{ px: 1.25, py: 0.25 }}>1.4×</ToggleButton>
-                </ToggleButtonGroup>
-              </Box>
-            )}
             <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.25 }}>
               {([['pistes', showPistes, setShowPistes], ['lifts', showLifts, setShowLifts], ['areas', showAreas, setShowAreas], ['offPiste', showOffPiste, setShowOffPiste], ['labels', showLabels, setShowLabels]] as const).map(
                 ([key, checked, setter]) => (
