@@ -2831,7 +2831,7 @@ export default function App() {
                   if (route.routing) {
                     setApproachPin(null);
                     setLongestApproach(null);
-                    setIconicStart({ route, entry: null });
+                    setIconicStart({ route, entry: route.loop ? null : route.routing.entryNodes[0] });
                   }
                 }} />
             )}
@@ -3113,7 +3113,7 @@ export default function App() {
             }}>
               <Typography variant="body2" sx={{ flex: 1, fontWeight: 700 }}>
                 <bdi>{iconicMapPreview.name}</bdi>
-                {' · '}{t(`app.resort.iconicDirection.${iconicMapPreview.route.direction}`)}
+                {' · '}{iconicMapPreview.route.name ?? t(`app.resort.iconicDirection.${iconicMapPreview.route.direction}`)}
               </Typography>
               <Button size="small" onClick={() => setPanelOpen(true)}>{t('preview.details')}</Button>
               <IconButton size="small" onClick={() => setIconicSelection(null)} aria-label={t('common.dismiss')}>
@@ -3332,10 +3332,12 @@ export default function App() {
         startRequest.current++; setApproachPin(null); setIconicStart(null);
       }}
         aria-labelledby="iconic-start-title" maxWidth="xs" fullWidth sx={mapCenteredSx(isMobile)} slotProps={{ paper: { dir } }}>
-        <DialogTitle id="iconic-start-title">{t('app.resort.iconicEntry')}</DialogTitle>
+        <DialogTitle id="iconic-start-title">
+          {t(iconicStart?.route.loop === false ? 'app.resort.iconicDescentStart' : 'app.resort.iconicEntry')}
+        </DialogTitle>
         <DialogContent>
           {iconicStart && <>
-            <FormControl sx={{ mt: 1 }} fullWidth size="small">
+            {iconicStart.route.loop && <FormControl sx={{ mt: 1 }} fullWidth size="small">
               <InputLabel id="iconic-entry-label" shrink>{t('app.resort.iconicEntry')}</InputLabel>
               <Select labelId="iconic-entry-label" label={t('app.resort.iconicEntry')} value={iconicStart.entry ?? ''}
                 displayEmpty
@@ -3349,9 +3351,13 @@ export default function App() {
                   <MenuItem key={id} value={id}><bdi>{iconicStart.route.waypoints.find(p => p.nodeId === id)?.name}</bdi></MenuItem>
                 ))}
               </Select>
-            </FormControl>
+            </FormControl>}
             <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-              {t(iconicStart.entry === null ? 'app.resort.iconicNearestHint' : 'app.resort.iconicHoursNote')}
+              {iconicStart.route.loop
+                ? t(iconicStart.entry === null ? 'app.resort.iconicNearestHint' : 'app.resort.iconicHoursNote')
+                : t('app.resort.iconicDescentHint', {
+                  start: iconicStart.route.waypoints[0].name, finish: iconicStart.route.waypoints.at(-1)?.name,
+                })}
             </Typography>
             <Typography variant="subtitle2" sx={{ mt: 2 }}>{t('app.approach.guide')}</Typography>
             {approachChoices('iconic', !!iconicStart.locating, planIconicFromLocation)}
@@ -3363,7 +3369,7 @@ export default function App() {
           <Button variant="contained" disabled={!effectiveGraph || !iconicStart?.entry || iconicStart.locating} onClick={() => {
             setApproachPin(null);
             if (iconicStart?.entry && effectiveGraph) planSelectedCircuit(iconicStart, effectiveGraph, iconicStart.entry);
-          }}>{t('app.resort.iconicLoopOnly')}</Button>
+          }}>{t(iconicStart?.route.loop === false ? 'app.resort.iconicDescentOnly' : 'app.resort.iconicLoopOnly')}</Button>
         </DialogActions>
       </Dialog>
       <Dialog

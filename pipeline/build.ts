@@ -20,10 +20,11 @@ import { pruneRedundantArms } from './lib/pruneArms';
 import { dropOutOfAreaSpill } from './lib/bboxSpill';
 import { dropInertFragments } from './lib/inertFragments';
 import { linkLiftBaseSkiIns } from './lib/liftSkiIn';
-import { tidyStationAccessLinks } from './lib/stationAccess';
+import { dropReviewedSnapShortcuts, tidyStationAccessLinks } from './lib/stationAccess';
 import { preserveMappedStationExits } from './lib/mappedStationExit';
 import { preserveMappedLiftApproaches, preserveMappedPisteStarts } from './lib/mappedLiftApproach';
 import { preserveMappedPassages } from './lib/mappedPassage';
+import { preserveMappedPisteJunctions } from './lib/mappedPisteJunction';
 import { weldCoincidentNodes } from './lib/weldCoincident';
 import { markSpineDuplicates } from './lib/spineDuplicates';
 import { dropTraversesAlongSurfaceLifts } from './lib/surfaceLiftParallel';
@@ -304,6 +305,8 @@ async function buildResort(resort: Resort, opts: { refresh: boolean; ttlDays: nu
   const approaches = preserveMappedLiftApproaches(graph, pistes, ov?.reviewedLiftApproaches ?? [], DEFAULT_GRAPH_CONSTANTS);
   graph = approaches.graph;
   for (const edge of approaches.added) console.log(`  mapped lift approach: w${edge.srcWayId} ${edge.from} -> ${edge.to}`);
+  for (const edge of approaches.corrected) console.log(`  one-way mapped lift approach: w${edge.srcWayId} (${edge.id}) ${edge.from} -> ${edge.to}`);
+  if (approaches.removed.length) console.log(`  one-way mapped lift approaches: dropped ${approaches.removed.length} competing edge(s)`);
   for (const candidate of approaches.review) console.warn(`  mapped lift approach: ${candidate}`);
 
   const pisteStarts = preserveMappedPisteStarts(graph, pistes, ov?.reviewedPisteStarts ?? [], DEFAULT_GRAPH_CONSTANTS);
@@ -315,6 +318,18 @@ async function buildResort(resort: Resort, opts: { refresh: boolean; ttlDays: nu
   graph = passages.graph;
   for (const edge of passages.added) console.log(`  mapped passage: w${edge.srcWayId} ${edge.from} -> ${edge.to}`);
   for (const candidate of passages.review) console.warn(`  mapped passage: ${candidate}`);
+
+  const junctions = preserveMappedPisteJunctions(graph, osm.pistes, ov?.reviewedPisteJunctions ?? [], DEFAULT_GRAPH_CONSTANTS);
+  graph = junctions.graph;
+  for (const { wayId, from, to, removed } of junctions.applied) {
+    console.log(`  mapped piste junction: w${wayId} ${from} -> ${to}; dropped ${removed} competing edge(s)`);
+  }
+  for (const candidate of junctions.review) console.warn(`  mapped piste junction: ${candidate}`);
+
+  const snapShortcuts = dropReviewedSnapShortcuts(graph, ov?.reviewedSnapShortcutRemovals ?? []);
+  graph = snapShortcuts.graph;
+  for (const edge of snapShortcuts.dropped) console.log(`  removed reviewed snap shortcut: ${edge.from} -> ${edge.to}`);
+  for (const candidate of snapShortcuts.review) console.warn(`  reviewed snap shortcut: ${candidate}`);
 
   const report = validateGraph(graph);
   printReport(report);

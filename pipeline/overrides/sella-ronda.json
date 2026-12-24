@@ -91,8 +91,8 @@
   ],
   "acceptedDeadEnds": [
     {
-      "nodes": ["n1180399118", "n6541128593"],
-      "why": "Top of the DISMANTLED Sass del Mul t-bar on the Fedaia side (n1180399118 = '65 Sass del Mul (top)', 2925 m). OSM tags all three Fedaia lifts abandoned=yes as a TOP-LEVEL key beside a live aerialway type - w1054631063 gondola 'Fedaia-Pian dei Fiacconi', w1054631065 chair_lift 'Fedaia-Sass del Mul', w1054631066 t-bar 'Sass del Mul' - which is why they used to import as ordinary rideable lifts (fixed generically in overpass.ts, see AGENTS). With them gone this top can still be skied AWAY from (a 399 m red and the 297 m black 'Sass del Mul' both descend from it) but can no longer be reached, because the only lift that ever served it no longer physically exists. That is correct output, not a defect: a synthetic link here would deliver a skier to a lift that was torn down. These are the ONLY 2 nodes the lifecycle-tag filter stranded across all 5 affected resorts. The honest fix is upstream - if the Fedaia lifts are ever rebuilt and retagged, a refresh picks them up and this entry can be dropped."
+      "nodes": [],
+      "why": "Retired Sass del Mul sign-off: the abandoned Fedaia services (w1054631063, w1054631065, w1054631066) were correctly excluded, leaving the old Sass del Mul piste top reachable only by an invented connection, which was deliberately not added. The 2026-12-15 OSM Bellunese update (changeset 193325096) now takes the groomed route w102260532 through n1180399118 from Punta Rocca and deletes the old Sass del Mul fragment with n6541128593. Neither node needs an audit exemption; the abandoned lifts remain excluded."
     }
   ],
   "acceptedBasins": [

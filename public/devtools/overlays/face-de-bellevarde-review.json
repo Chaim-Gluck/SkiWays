@@ -1,0 +1,40 @@
+{
+  "tignes-val-disere": {
+    "focus": { "bounds": [[6.9501,45.44195],[6.9516,45.44335]] },
+    "notes": "<b>Face de Bellevarde · mapped crossing</b><br><b style=\"color:#1560ff\">Blue:</b> upper Face. Follow <b style=\"color:#307b2c\">green Verte</b> for 21 m, then <b style=\"color:#c12626\">red Fontaine Froide</b> for 68 m into the <b style=\"color:#7038bc\">purple lower Face</b>. The redundant dashed shortcuts have been removed. This crossing is part of the local Iconic preset.<br><a href=\"https://www.valdisere.ski/en/top-picks-face-de-bellevarde\" target=\"_blank\" rel=\"noopener noreferrer\">Operator guide</a> · <a href=\"https://www.openstreetmap.org/copyright\" target=\"_blank\" rel=\"noopener noreferrer\">© OpenStreetMap contributors</a>",
+    "lines": [
+      {
+        "way": 228825845,
+        "color": "#1560ff",
+        "width": 5,
+        "tip": "<b>Upper Face de Bellevarde · mapped black piste</b><br>The named upper line ends on Verte.",
+        "coords": [[6.9507551,45.4431484],[6.9507234,45.442957],[6.9507387,45.4429176]]
+      },
+      {
+        "way": 330486957,
+        "color": "#307b2c",
+        "width": 4,
+        "tip": "<b>Verte · 21 m</b><br>Follow this mapped connector to Fontaine Froide.",
+        "coords": [[6.9507387,45.4429176],[6.9505811,45.4428987],[6.9504822,45.4428627]]
+      },
+      {
+        "way": 211927508,
+        "color": "#c12626",
+        "width": 6,
+        "tip": "<b>Fontaine Froide · 68 m</b><br>Follow the existing red piste into the lower Face.",
+        "coords": [[6.9504822,45.4428627],[6.9505724,45.4427269],[6.9507726,45.4424353],[6.9508578,45.4423281]]
+      },
+      {
+        "way": 342118175,
+        "color": "#7038bc",
+        "width": 5,
+        "tip": "<b>Lower Face de Bellevarde · mapped black piste</b><br>Rejoin the Face at Fontaine Froide.",
+        "coords": [[6.9508578,45.4423281],[6.9512244,45.4423335],[6.9514158,45.4423162],[6.9527969,45.4422359]]
+      }
+    ],
+    "points": [
+      { "at": [6.9507387,45.4429176], "color": "#1560ff", "r": 11, "tag": "Upper Face ends at Verte", "label": "n3491457678 · end of the upper named way." },
+      { "at": [6.9508578,45.4423281], "color": "#7038bc", "r": 11, "tag": "Lower Face starts here", "label": "n3491457674 · mapped start of the lower Face at Fontaine Froide." }
+    ]
+  }
+}

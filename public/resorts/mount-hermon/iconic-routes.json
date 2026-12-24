@@ -1,0 +1,24 @@
+{
+  "resortId": "mount-hermon",
+  "name": "Mount Hermon",
+  "scope": "overview",
+  "winterMap": "https://www.skiresort.com/en/ski-resort/mount-hermon-neve-ativ/trail-map/",
+  "routes": [
+    {
+      "id": "shaked-9",
+      "name": "9 · Shaked (שקד)",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.skiresort.com/fileadmin/_processed_/f4/49/91/1e/3c15368d23.jpg",
+      "routing": {
+        "pisteWays": [33840896],
+        "liftWays": [],
+        "entryNodes": ["n387692263"]
+      },
+      "waypoints": [
+        { "name": "Sion chairlift top", "nodeId": "n387692263", "lon": 35.7804746, "lat": 33.3174421 },
+        { "name": "Shaked finish · Piste 6 junction", "nodeId": "n1104632744", "lon": 35.77625675, "lat": 33.30859815 }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "resortId": "gudauri",
+  "name": "Gudauri",
+  "scope": "overview",
+  "winterMap": "https://mta.ski/en/resorts/gudauri-kobi/maps",
+  "routes": [
+    {
+      "id": "pirveli",
+      "name": "Pirveli",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://mta.ski/en/resorts/gudauri-kobi",
+      "routing": {
+        "pisteWays": [158744076],
+        "liftWays": [],
+        "entryNodes": ["n11711980319"]
+      },
+      "waypoints": [
+        { "name": "Pirveli piste start · chairlift upper station area", "nodeId": "n11711980319", "lon": 44.487143, "lat": 42.4711816 },
+        { "name": "Pirveli chairlift base", "nodeId": "n1708888800", "lon": 44.4851415, "lat": 42.4621305 }
+      ]
+    }
+  ]
+}

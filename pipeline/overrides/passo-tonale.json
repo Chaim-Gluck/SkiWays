@@ -1,4 +1,25 @@
 {
+  "reviewedPisteJunctions": [
+    {
+      "wayId": 225908937,
+      "fromOsmNode": 13103171648,
+      "toOsmNode": 10647087002,
+      "sourceEndOsmNode": 13103171649,
+      "overlappingWayIds": [59204384],
+      "shortcutOsmNodes": [13103171648, 10647087002, 1491470263, 734260654, 5630570203, 5630570204],
+      "shortcutPisteEntry": { "fromOsmNode": 734260654, "wayId": 59204388 },
+      "why": "Pistes 39 and 40 share the same two vertices before the marked junction. Keep the one-way 40 fragment in source order. The mapped w1132928054 reaches both actual gondola stations; retract the inferred shortcuts through the hub and onto 37 below its entrance."
+    }
+  ],
+  "reviewedLiftApproaches": [
+    {
+      "wayId": 206990317,
+      "fromOsmNode": 1778043293,
+      "liftWayId": 52057886,
+      "oneWay": { "bypassFromOsmNodes": [496526570] },
+      "why": "Confirmed one-way from the Pegra bridge exit into the Sozzine chairlift base, matching the mapped way and incline=down. Retract inferred shortcuts from either end of the bridge."
+    }
+  ],
   "setNodeElevation": [
     {
       "node": "n663551016",

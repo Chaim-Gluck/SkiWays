@@ -5,7 +5,7 @@ import type { GeoPoint, GraphEdge, ResortGraph } from '../src/types/domain.ts';
 import { buildEffectiveGraph } from '../src/routing/customGraph.ts';
 import { DEFAULT_PREFERENCES } from '../src/config/defaults.ts';
 import { mergeCurrentClosures } from '../src/routing/closurePolicy.ts';
-import { routeForEdges } from '../src/routing/plan.ts';
+import { planRoutes, routeForEdges } from '../src/routing/plan.ts';
 import type { CerviniaPreview, PilotRow } from '../src/dev/cerviniaStatus.ts';
 import { CERVINIA_REVIEWED_MAPPINGS } from '../src/dev/cerviniaReviewedMappings.ts';
 import {
@@ -329,8 +329,35 @@ test('expanded review covers 17 lift services and 15 complete pistes without ove
   assert.equal(result.reviewedItems.filter(item => item.kind === 'piste').length, 15);
   assert.equal(result.unreviewedCount, 0);
   assert.deepEqual(result.heldItems, []);
-  assert.equal(result.closedEdgeIds.length, 109);
-  assert.equal(result.reviewedItems.reduce((sum, item) => sum + item.edgeIds.length, 0), 109);
+  assert.equal(result.closedEdgeIds.length, 111);
+  assert.equal(result.reviewedItems.reduce((sum, item) => sum + item.edgeIds.length, 0), 111);
+});
+
+test('Plateau Rosa 1 uses only the reviewed one-way inferred connection to 81', () => {
+  const base = 'n563317855', junction = 'n313756200';
+  assert(shipped.edges.some(edge => edge.kind === 'lift' && edge.liftName === 'Plateau Rosa 1' && edge.from === base));
+  for (const [ref, way] of [['84', 30833441], ['87', 44334073]] as const) {
+    assert(shipped.edges.some(edge => edge.pisteRef === ref && edge.srcWayId === way && !edge.synthetic && edge.to === base));
+  }
+  assert(shipped.edges.some(edge => edge.srcWayId === 28561377 && edge.to === junction && !edge.synthetic));
+  assert(shipped.edges.some(edge => edge.srcWayId === 1385736101 && edge.from === junction && !edge.synthetic));
+  const links = shipped.edges.filter(edge => edge.from === base && edge.to === junction);
+  assert.equal(links.length, 1);
+  const [link] = links;
+  assert.equal(link.kind, 'connector');
+  assert.equal(link.synthetic, true);
+  assert.equal(link.srcWayId, undefined);
+  assert.deepEqual(link.geometry.map(({ lon, lat }) => [lon, lat]), [[7.7163004, 45.9364078], [7.716715, 45.936953]]);
+  assert(!shipped.edges.some(edge => edge.from === junction && edge.to === base));
+  assert(!shipped.edges.some(edge => edge.synthetic && edge.from === 'n342765389' && edge.to === junction));
+  const prefs = { ...DEFAULT_PREFERENCES, maxDifficulty: 'red' as const, avoidSyntheticBridges: false };
+  const request = { resortId: shipped.resortId, fromNodeId: base, toNodeId: junction, timing: { mode: 'now' as const }, prefs };
+  const at = new Date(NOW);
+  const { routes } = planRoutes(shipped, request, at);
+  assert(routes.some(route => route.legs.length === 1 && route.legs[0].edgeId === link.id));
+  assert(routeForEdges(shipped, prefs, [link], 'inferred-plateau-rosa', [], at));
+  assert.equal(routeForEdges(shipped, { ...prefs, avoidSyntheticBridges: true }, [link], 'avoid-inferred', [], at), null);
+  assert.equal(routeForEdges(shipped, prefs, [link], 'closed-inferred', [`edge:${link.id}`], at), null);
 });
 
 test('approved Plan Maison aliases select only their reviewed service and all of its directions', () => {

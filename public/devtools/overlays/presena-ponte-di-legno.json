@@ -1,0 +1,80 @@
+{
+  "passo-tonale": {
+    "focus": { "bounds": [[10.5267, 46.2483], [10.5317, 46.2496]] },
+    "notes": "<b>Presena → Ponte di Legno · route review</b><br><a href=\"#10.58085,46.23850,18.1,passo-tonale\">Zoom to the corrected 39 → 40 → 37 junction</a> · <a href=\"#10.5852875,46.2200952,16.5,passo-tonale\">Zoom to the Presena summit</a> · <a href=\"#10.5279,46.2489,17.5,passo-tonale\">Zoom to the Sozzine finish</a><br><b>Upper junction:</b> blue is piste 39, solid amber is the restored one-way stretch on 40, green continues to the black Paradiso (37), and magenta marks the separate mapped approach to the gondola station. The app-added shortcuts are gone.<br><b style=\"color:#1560ff\">Blue summit pin:</b> start of Ghiacciaio Presena (41).<br><b style=\"color:#007f77\">Teal:</b> Pegrà (17) and its bridge.<br><b style=\"color:#c12626\">Red:</b> the corrected one-way 116 m ski-in from the Pegrà bridge to Sozzine.<br><b style=\"color:#7038bc\">Purple pin:</b> Sozzine chairlift base, the finish of the local Iconic preset (about 9.05 km on the mapped line). The <a href=\"https://www.pontedilegnotonale.com/en/events-and-experiences/sport/paradiso-black-run/\" target=\"_blank\" rel=\"noopener noreferrer\">operator describes a single descent</a> to Ponte di Legno but does not specify a station. The separate village gondola is not part of the preset.<br><a href=\"https://www.openstreetmap.org/copyright\" target=\"_blank\" rel=\"noopener noreferrer\">© OpenStreetMap contributors</a>",
+    "lines": [
+      {
+        "way": 265409884,
+        "color": "#007f77",
+        "width": 5,
+        "tip": "<b>Pegrà (17) · final stretch</b><br>The mapped descent reaches the near end of the bridge.",
+        "coords": [[10.5313096,46.2482699],[10.5309605,46.2484318],[10.5305408,46.2485769],[10.5300482,46.2487266],[10.5297124,46.248884],[10.5294539,46.2489894],[10.5291214,46.2490707],[10.5288368,46.249059]]
+      },
+      {
+        "way": 166352059,
+        "color": "#007f77",
+        "width": 6,
+        "tip": "<b>Pegrà bridge · 26 m</b><br>The compiled graph permits this segment in both directions.",
+        "coords": [[10.5288368,46.249059],[10.528594,46.2489022]]
+      },
+      {
+        "way": 206990317,
+        "color": "#c12626",
+        "width": 6,
+        "tip": "<b>Mapped 116 m ski-in · one way toward Sozzine</b><br>The graph now follows the confirmed direction of the <a href=\"https://www.openstreetmap.org/way/206990317\" target=\"_blank\" rel=\"noopener noreferrer\">OSM way</a>: west end of Pegrà bridge → Sozzine chairlift base.",
+        "coords": [[10.528594,46.2489022],[10.528387,46.2488151],[10.5277927,46.2486472],[10.5275092,46.2487608],[10.5272229,46.248783]]
+      },
+      {
+        "way": 59204384,
+        "color": "#1560ff",
+        "width": 5,
+        "tip": "<b>Variante Presena Paradiso (39)</b><br>Mapped final stretch flowing into node n13103171648.",
+        "coords": [[10.5809098,46.2379719],[10.5808107,46.2380267],[10.5807937,46.2381423],[10.580818,46.2382388]]
+      },
+      {
+        "way": 225908937,
+        "color": "#d97706",
+        "width": 6,
+        "tip": "<b>Restored one-way fragment on piste 40 · 13 m</b><br>Uses the mapped line shared by pistes 39 and 40, in the tagged direction on 40.",
+        "coords": [[10.580818,46.2382388],[10.5808076,46.238353]]
+      },
+      {
+        "way": 225908937,
+        "color": "#307b2c",
+        "width": 5,
+        "tip": "<b>Piste 40 · mapped continuation</b><br>From junction n10647087002 toward the Paradiso entrance.",
+        "coords": [[10.5808076,46.238353],[10.5807847,46.2386066]]
+      },
+      {
+        "way": 1143699300,
+        "color": "#307b2c",
+        "width": 5,
+        "tip": "<b>Mapped link from 40 to Paradiso (37)</b><br>Ends at the entrance to the black piste.",
+        "coords": [[10.5807847,46.2386066],[10.5808206,46.238763],[10.580895,46.2389022]]
+      },
+      {
+        "way": 1132928054,
+        "color": "#9d278a",
+        "width": 4,
+        "tip": "<b>Mapped ground approach to the Paradiso gondola</b><br>Ends at the actual gondola station. Ski-through routes branch toward piste 37 instead.",
+        "coords": [[10.5808056,46.238436],[10.5805741,46.2387147],[10.5803812,46.2390552]]
+      },
+      {
+        "way": 59204388,
+        "color": "#222222",
+        "width": 5,
+        "tip": "<b>Paradiso (37)</b><br>First stretch of the black piste.",
+        "coords": [[10.580895,46.2389022],[10.5809277,46.2390173],[10.5809321,46.2392374]]
+      }
+    ],
+    "points": [
+      { "at": [10.5852875,46.2200952], "color": "#1560ff", "r": 13, "tag": "Presena summit", "label": "Presena summit · start of Ghiacciaio Presena (41) · 2,984 m in SkiWays" },
+      { "at": [10.580818,46.2382388], "color": "#1560ff", "r": 10, "tag": "39 joins 40", "label": "The mapped shared stretch continues one way on piste 40." },
+      { "at": [10.580806599999999,46.2383945], "color": "#307b2c", "r": 10, "tag": "Piste 40 junction", "label": "From this node the graph has a mapped continuation to Paradiso." },
+      { "at": [10.580895,46.2389022], "color": "#222222", "r": 10, "tag": "Paradiso (37) starts", "label": "Entrance to the black Paradiso descent." },
+      { "at": [10.528594,46.2489022], "color": "#007f77", "r": 10, "tag": "Pegrà bridge exit", "label": "Start of the one-way ski-in to Sozzine." },
+      { "at": [10.5272229,46.248783], "color": "#7038bc", "r": 13, "tag": "Sozzine · preset finish", "label": "Sozzine chairlift base, where the mapped Pegrà ski-in ends. The operator lists both at 1,309 m." },
+      { "at": [10.5111151,46.2545503], "color": "#595959", "r": 8, "tag": "Gondola base · reference", "label": "Ponte di Legno–Colonia Vigili gondola base. Not a required waypoint for this descent." }
+    ]
+  }
+}

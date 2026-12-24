@@ -98,8 +98,8 @@ test('explicit review accounts for all 169 rows without overlapping closure edge
   assert.equal(result.reviewedItems.filter(item => item.mappedSectionsOnly).length, 14);
   assert.equal(result.reviewedItems.flatMap(item => item.rowIds).length, 151);
   assert.equal(result.unreviewedCount, 18);
-  assert.equal(result.closedEdgeIds.length, 487);
-  assert.equal(result.reviewedItems.reduce((sum, item) => sum + item.edgeIds.length, 0), 487);
+  assert.equal(result.closedEdgeIds.length, 488);
+  assert.equal(result.reviewedItems.reduce((sum, item) => sum + item.edgeIds.length, 0), 488);
   assert.deepEqual(result.closedKeys, result.closedEdgeIds.map(id => `edge:${id}`));
   assert.deepEqual(Object.fromEntries(['activity', 'identity', 'extent', 'unmapped', 'grade'].map(reason =>
     [reason, result.heldItems.filter(item => item.reason === reason).length])), {
@@ -525,12 +525,28 @@ test('Genziana Express can reach open #48 via its reviewed ski-out without enabl
 const MONTAGNOLI_CLOSED = row('2319');
 const NUBE_REPORT = report([NUBE_OPEN, MONTAGNOLI_CLOSED]);
 
+function nubeSkiOut() {
+  const find = (from: string, to: string, way?: number) => {
+    const edge = shipped.edges.find(e => e.from === from && e.to === to && e.srcWayId === way);
+    assert(edge, `Missing Nube ski-out edge ${from} -> ${to}`);
+    return edge;
+  };
+  const feeder = find('n6200882929', 'sn583063783', 1110545466);
+  const shared = find('sn583063783', 'n298177131', 1110545466);
+  const continuation = [
+    find('n298177131', 'n3986751304', 27175940),
+    find('n3986751304', 'n529913573', 27175940),
+    find('n529913573', 'n298177185', 27175940),
+  ];
+  return { feeder, shared, continuation, chain: [find('n583063783', 'sn583063783'), shared, ...continuation] };
+}
+
 test('lift 39 has a signed #76 ski-out while the upstream #81 approach stays closed', () => {
-  const ids = ['e669', 'e668', 'e11', 'e12', 'e13'];
-  const chain = ids.map(id => shipped.edges.find(edge => edge.id === id)!);
+  const { feeder, shared, chain } = nubeSkiOut();
+  const ids = chain.map(edge => edge.id);
   assert.deepEqual(chain.map(edge => edge.pisteRef), [undefined, '76', '76', '76', '76']);
   const [ungraded] = reviewedLocalResort(raw, geo, false);
-  assert.deepEqual(ungraded.edges.filter((edge, i) => edge !== raw.edges[i]).map(edge => edge.id), ['e668']);
+  assert.deepEqual(ungraded.edges.filter((edge, i) => edge !== raw.edges[i]).map(edge => edge.id), [shared.id]);
   const rendered = (ref: string) => localGeo.features.filter(feature => feature.properties.ref === ref);
   assert.equal(rendered('76').length, 4);
   assert.equal(rendered('81').length, 1);
@@ -539,7 +555,7 @@ test('lift 39 has a signed #76 ski-out while the upstream #81 approach stays clo
     assert.deepEqual(edge.geometry, raw.edges.find(e => e.id === ids[i])?.geometry);
   }
   const assessment = assessMadonnaRouting(NUBE_REPORT, shipped, NOW);
-  assert.deepEqual(assessment.closedEdgeIds, ['e667']);
+  assert.deepEqual(assessment.closedEdgeIds, [feeder.id]);
   assert.equal(closedGeometries(shipped, assessment.closedKeys).length, 1);
   const prefs: Preferences = { ...DEFAULT_PREFERENCES, maxDifficulty: 'blue', routeType: 'longest' };
   const planned = planRoutes(shipped, {
@@ -552,7 +568,7 @@ test('lift 39 has a signed #76 ski-out while the upstream #81 approach stays clo
   assert(dryRun(assessment.closedKeys));
   assert.equal(dryRun(assessment.closedKeys, { ...prefs, avoidSyntheticBridges: true }), null);
   assert.equal(dryRun(assessment.closedKeys, { ...prefs, maxDifficulty: 'green' }), null);
-  for (const manual of ['piste:76~Nube d\'argento', 'piste:81~Montagnoli', 'edge:e668']) {
+  for (const manual of ['piste:76~Nube d\'argento', 'piste:81~Montagnoli', `edge:${shared.id}`]) {
     assert.equal(dryRun(mergeCurrentClosures([manual], {
       enabled: true, eligible: true, validUntil: assessment.validUntil, keys: assessment.closedKeys,
     }, 'now', NOW)), null);
@@ -560,6 +576,7 @@ test('lift 39 has a signed #76 ski-out while the upstream #81 approach stays clo
 });
 
 test('the shared start stays restricted on unavailable or partial #76 reports; drift never lifts #81', () => {
+  const { feeder, shared, continuation } = nubeSkiOut();
   for (const rows of [
     [MONTAGNOLI_CLOSED],
     [MONTAGNOLI_CLOSED, { ...NUBE_OPEN, missing: true }],
@@ -568,24 +585,24 @@ test('the shared start stays restricted on unavailable or partial #76 reports; d
     [MONTAGNOLI_CLOSED, NUBE_OPEN, row('2286')],
     [{ ...MONTAGNOLI_CLOSED, rawStatus: 'Aperto', rawCode: '1', note: 'Aperta solo in parte' }, NUBE_OPEN],
   ]) {
-    assert(assessMadonnaRouting(report(rows), shipped, NOW).closedEdgeIds.includes('e668'));
+    assert(assessMadonnaRouting(report(rows), shipped, NOW).closedEdgeIds.includes(shared.id));
   }
   const closed = assessMadonnaRouting(report([row('2286'), {
     ...MONTAGNOLI_CLOSED, rawStatus: 'Aperto', rawCode: '1',
   }]), shipped, NOW);
-  assert.deepEqual(closed.closedEdgeIds, ['e11', 'e12', 'e13', 'e668']);
+  assert.deepEqual(closed.closedEdgeIds, [...continuation, shared].map(edge => edge.id).sort());
   const badGeo = { ...geo, features: geo.features.filter(feature =>
     !(feature.properties.ref === '81' && feature.geometry.type === 'LineString'
       && feature.geometry.coordinates.length === 4)) };
   const [unlabelled] = reviewedLocalResort(raw, badGeo);
-  assert.deepEqual(assessMadonnaRouting(NUBE_REPORT, unlabelled, NOW).closedEdgeIds, ['e667', 'e668']);
-  const brokenContinuation = { ...shipped, edges: shipped.edges.filter(edge => edge.id !== 'e11') };
-  assert.deepEqual(assessMadonnaRouting(NUBE_REPORT, brokenContinuation, NOW).closedEdgeIds, ['e667', 'e668']);
+  assert.deepEqual(assessMadonnaRouting(NUBE_REPORT, unlabelled, NOW).closedEdgeIds, [feeder.id, shared.id].sort());
+  const brokenContinuation = { ...shipped, edges: shipped.edges.filter(edge => edge.id !== continuation[0].id) };
+  assert.deepEqual(assessMadonnaRouting(NUBE_REPORT, brokenContinuation, NOW).closedEdgeIds, [feeder.id, shared.id].sort());
   assert.deepEqual(assessMadonnaRouting(NUBE_REPORT, shipped, Date.parse('2026-11-18T23:00:00Z')).closedKeys, []);
 });
 
 test('a planner split inherits the shared section without clearing the upstream closure', () => {
-  const shared = shipped.edges.find(edge => edge.id === 'e668')!;
+  const { feeder, shared } = nubeSkiOut();
   const a = shared.geometry[1], b = shared.geometry[2];
   const split = buildEffectiveGraph(shipped, [{
     id: 'nube-cut', attachEdgeId: shared.id,
@@ -593,7 +610,7 @@ test('a planner split inherits the shared section without clearing the upstream 
   }], []);
   const descendants = split.edges.filter(edge => edge.sourcePisteLabel?.pisteRef === '81');
   assert.equal(descendants.length, 2);
-  assert.deepEqual(assessMadonnaRouting(NUBE_REPORT, split, NOW).closedEdgeIds, ['e667']);
+  assert.deepEqual(assessMadonnaRouting(NUBE_REPORT, split, NOW).closedEdgeIds, [feeder.id]);
   const unavailable = only('2319', split).closedEdgeIds;
   assert.equal(unavailable.length, 3);
   assert(descendants.every(edge => unavailable.includes(edge.id)));

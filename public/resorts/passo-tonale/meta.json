@@ -17,14 +17,14 @@
     "timezone": "Europe/Rome",
     "infoUrl": "https://www.pontedilegnotonale.com/en/"
   },
-  "generatedAt": "2026-09-07T20:39:15.257Z",
+  "generatedAt": "2026-12-24T11:09:43.173Z",
   "stats": {
     "resortId": "passo-tonale",
     "nodeCount": 199,
-    "edgeCount": 455,
-    "pisteEdges": 204,
+    "edgeCount": 441,
+    "pisteEdges": 203,
     "liftEdges": 36,
-    "connectorEdges": 215,
+    "connectorEdges": 202,
     "meaningfulPoints": 110,
     "reachableFromLifts": 199,
     "unreachableNodes": 0,

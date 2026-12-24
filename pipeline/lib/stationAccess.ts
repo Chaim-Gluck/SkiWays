@@ -107,6 +107,43 @@ export interface StationAccessResult {
   keptStranding: number;
 }
 
+export interface ReviewedSnapShortcutRemoval {
+  anchorOsmNode: number;
+  snappedWayId: number;
+  otherOsmNodes: number[];
+  why: string;
+}
+
+/** Resolve the compiled snap from its source junction and way, not a generated node ID. */
+export function dropReviewedSnapShortcuts(graph: ResortGraph, entries: readonly ReviewedSnapShortcutRemoval[]) {
+  const candidates = new Set<GraphEdge>();
+  const review: string[] = [];
+  for (const { anchorOsmNode, snappedWayId, otherOsmNodes } of entries) {
+    const anchor = `n${anchorOsmNode}`;
+    const onWay = new Set(graph.edges.filter(e => e.srcWayId === snappedWayId && e.kind !== 'lift'
+      && !e.synthetic && !e.custom && !e.area && !e.skeletonArm && !e.spineDuplicate)
+      .flatMap(e => [e.from, e.to]));
+    const snaps = new Set(graph.edges.filter(e => e.kind === 'connector' && e.synthetic === false
+      && !e.custom && e.srcWayId == null && (e.from === anchor || e.to === anchor))
+      .map(e => e.from === anchor ? e.to : e.from).filter(id => id.startsWith('sn') && onWay.has(id)));
+    if (snaps.size !== 1) {
+      review.push(`${anchor} on w${snappedWayId}: reviewed snap no longer resolves uniquely`);
+      continue;
+    }
+    const [snap] = snaps;
+    const neighbours = new Set(otherOsmNodes.map(id => `n${id}`));
+    for (const e of graph.edges) {
+      if (e.kind === 'connector' && e.synthetic && !e.custom && e.srcWayId == null
+        && (e.from === snap && neighbours.has(e.to) || e.to === snap && neighbours.has(e.from))) {
+        candidates.add(e);
+      }
+    }
+  }
+  const result = dropGuarded(graph, [...candidates]);
+  if (result.kept) review.push(`${result.kept} reviewed shortcut(s) still carry lift access`);
+  return { ...result, review };
+}
+
 export function tidyStationAccessLinks(graph: ResortGraph, maxTraverseClimb: number): StationAccessResult {
   const stations = new Set(graph.nodes.filter((n) => n.kind === 'lift_station').map((n) => n.id));
   let keptStranding = 0;

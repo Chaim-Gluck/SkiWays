@@ -112,6 +112,7 @@ function baseStyle(kind){
 // reverts to the overlay's first resort and the camera then points at empty map.
 function parseHash(h){ const m=/^#([-\d.]+),([-\d.]+),([\d.]+)(?:,([\w-]+))?(?:,w(\d+))?$/.exec(h||''); return m?{center:[+m[1],+m[2]],zoom:+m[3],resort:m[4]||null,way:m[5]||null}:null; }
 const hashView = parseHash(location.hash);
+const overlayFromUrl = new URLSearchParams(location.search).get('overlay');
 const map = new maplibregl.Map({ container:'map', style:baseStyle('topo'), center:hashView?hashView.center:[10.28,46.95], zoom:hashView?hashView.zoom:12 });
 map.addControl(new maplibregl.NavigationControl());
 // Debug handle + camera in the URL so a reload keeps the view you were inspecting.
@@ -443,8 +444,8 @@ async function selectOverlay(overlayId){
   el('uihead').onclick=()=>document.getElementById('ui').classList.toggle('collapsed');
 
   await new Promise(res=>map.loaded()?res():map.on('load',res));
-  // default: open the first overlay so the tool is immediately useful
-  if(OVERLAYS.length){ os.value=OVERLAYS[0].id; await selectOverlay(OVERLAYS[0].id); }
+  const initialOverlay=OVERLAYS.find(o=>o.id===overlayFromUrl) || OVERLAYS[0];
+  if(initialOverlay){ os.value=initialOverlay.id; await selectOverlay(initialOverlay.id); }
   else { rs.value=RESORTS[0].id; await loadResort(RESORTS[0].id); }
   // A resort in the hash wins over the overlay's default pick, so a pasted link lands on the
   // dataset it was captured from.

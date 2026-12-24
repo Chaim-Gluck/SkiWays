@@ -1,0 +1,42 @@
+{
+  "resortId": "st-anton-arlberg",
+  "name": "Ski Arlberg",
+  "scope": "overview",
+  "winterMap": "https://www.skiarlberg.at/en/live-info/map-navigation",
+  "routes": [
+    {
+      "id": "fang",
+      "name": "Fang (34)",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.skiresort.com/en/ski-resort/st-anton-st-christoph-stuben-lech-zuers-warth-schroecken-ski-arlberg/test-result/slope-offering/",
+      "routing": {
+        "pisteWays": [100864552, 29709866, 1460164424],
+        "liftWays": [],
+        "entryNodes": ["n1165617377"]
+      },
+      "waypoints": [
+        { "name": "Fang entrance · Kandahar-Kapall junction", "nodeId": "n1165617377", "lon": 10.2533516, "lat": 47.1375684 },
+        { "name": "Fang end · St. Anton, piste 31 junction", "nodeId": "n5347346521", "lon": 10.2657084, "lat": 47.1327068 }
+      ]
+    },
+    {
+      "id": "schindlergrat-valfagehr",
+      "name": "Schindlergrat–Valfagehr",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.skiarlberg.at/en/live-info/map-navigation",
+      "routing": {
+        "pisteWays": [54255149, 25649942, 25649939, 31777039, 552249085],
+        "liftWays": [],
+        "entryNodes": ["n7089439764"]
+      },
+      "waypoints": [
+        { "name": "Schindlergratbahn top · Valfagehrjoch (85)", "nodeId": "n7089439764", "lon": 10.2218774, "lat": 47.1499255 },
+        { "name": "Valfagehrjoch · Ulmer Hütte junction", "nodeId": "n279609372", "lon": 10.2118942, "lat": 47.1487753 },
+        { "name": "Valfagehr (100) · main descent junction", "nodeId": "n279609186", "lon": 10.2070299, "lat": 47.1472274 },
+        { "name": "Rauz · Valfagehr (100) finish", "nodeId": "n4750674556", "lon": 10.1801355, "lat": 47.1381272 }
+      ]
+    }
+  ]
+}

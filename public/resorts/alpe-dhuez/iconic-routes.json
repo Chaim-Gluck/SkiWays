@@ -1,0 +1,49 @@
+{
+  "resortId": "alpe-dhuez",
+  "name": "Alpe d’Huez",
+  "scope": "overview",
+  "winterMap": "https://skipass.alpedhuez.com/en/winter/alpe-dhuez-ski-holidays/piste-map/",
+  "routes": [
+    {
+      "id": "la-fare",
+      "name": "Oz–Vaujany · La Fare",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://skipass.alpedhuez.com/hiver/domaine-skiable/pistes-mythiques/",
+      "routing": { "pisteWays": [23424458], "liftWays": [], "entryNodes": ["n253679968"] },
+      "waypoints": [
+        { "name": "La Fare · marked entrance", "nodeId": "n253679968", "lon": 6.0962089, "lat": 45.1505149 },
+        { "name": "Enversin d'Oz · La Fare finish", "nodeId": "n253684566", "lon": 6.0763111, "lat": 45.1525618 }
+      ]
+    },
+    {
+      "id": "fontfroide",
+      "name": "Auris · Fontfroide",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://skipass.alpedhuez.com/hiver/auris-en-oisans-station/",
+      "routing": { "pisteWays": [23424333], "liftWays": [], "entryNodes": ["n253676651"] },
+      "waypoints": [
+        { "name": "Fontfroide · marked entrance", "nodeId": "n253676651", "lon": 6.0858712, "lat": 45.0677363 },
+        { "name": "Fontfroide · marked piste finish", "nodeId": "n6359372055", "lon": 6.0848263, "lat": 45.0784846 }
+      ]
+    },
+    {
+      "id": "sarenne-alpauris",
+      "name": "Sarenne to Alpauris via Le Gua",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.alpedhuez.com/en/blog/the-sarenne-europes-longest-ski-run-is-in-alpe-dhuez/",
+      "routing": {
+        "pisteWays": [222115162, 334904878, 335328405, 335328406, 702163326, 23257817, 702129057, 335328404],
+        "liftWays": [],
+        "entryNodes": ["n10054762492"]
+      },
+      "waypoints": [
+        { "name": "Pic Blanc · Sarenne piste start", "nodeId": "n10054762492", "lon": 6.1276696, "lat": 45.1250032 },
+        { "name": "Sarenne · Le Gua junction", "nodeId": "n1344325203", "lon": 6.104736024999999, "lat": 45.07886395 },
+        { "name": "Alpauris chairlift base", "nodeId": "n253668046", "lon": 6.0830547500000005, "lat": 45.081198650000005 }
+      ]
+    }
+  ]
+}

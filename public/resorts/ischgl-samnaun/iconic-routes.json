@@ -1,0 +1,36 @@
+{
+  "resortId": "ischgl-samnaun",
+  "name": "Ischgl – Samnaun (Silvretta Arena)",
+  "scope": "overview",
+  "winterMap": "https://www.ischgl.com/en/winter/silvretta-arena/piste-map",
+  "routes": [
+    {
+      "id": "lange-wand",
+      "name": "Lange Wand (14a)",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.skiresort.com/en/ski-resort/ischgl-samnaun-silvretta-arena/test-result/slope-offering/",
+      "routing": {
+        "pisteWays": [32344996, 32344995, 275729067],
+        "liftWays": [],
+        "entryNodes": ["n3251105064"]
+      },
+      "waypoints": [
+        { "name": "Lange Wand entrance · Greitspitze sector", "nodeId": "n3251105064", "lon": 10.333903953526823, "lat": 46.96923501201482 },
+        { "name": "Lange Wand end · piste 24 junction", "nodeId": "n5255671826", "lon": 10.3147365, "lat": 46.9710619 }
+      ]
+    },
+    {
+      "id": "duty-free-run-80",
+      "name": "Samnaun · Duty-Free Run (80)",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.skiresort.com/en/ski-resort/ischgl-samnaun-silvretta-arena/test-result/slope-offering/",
+      "routing": { "pisteWays": [32320125, 388125697, 388125696], "liftWays": [], "entryNodes": ["n357401369"] },
+      "waypoints": [
+        { "name": "Duty-Free Run · piste 80 entrance", "nodeId": "n357401369", "lon": 10.30740601097754, "lat": 46.942883025742425 },
+        { "name": "Samnaun Dorf · piste 80 finish", "nodeId": "n431298752", "lon": 10.3565025, "lat": 46.9417909 }
+      ]
+    }
+  ]
+}

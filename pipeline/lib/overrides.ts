@@ -7,12 +7,16 @@ import { haversineM, polylineLength3dM } from '../../src/utils/geo';
 import { DEFAULT_GRAPH_CONSTANTS } from '../../src/config/graphConstants';
 import type { ReviewedLiftApproach, ReviewedPisteStart } from './mappedLiftApproach';
 import type { ReviewedPassage } from './mappedPassage';
+import type { ReviewedPisteJunction } from './mappedPisteJunction';
+import type { ReviewedSnapShortcutRemoval } from './stationAccess';
 
 export interface Overrides {
   /** Documented short sections of existing piste that lead to an exact lift boarding point. */
   reviewedLiftApproaches?: ReviewedLiftApproach[];
   reviewedPisteStarts?: ReviewedPisteStart[];
   reviewedPassages?: ReviewedPassage[];
+  reviewedPisteJunctions?: ReviewedPisteJunction[];
+  reviewedSnapShortcutRemovals?: ReviewedSnapShortcutRemoval[];
   /** Groups of node ids to force-merge into a single node. */
   mergeNodes?: string[][];
   /**
@@ -76,6 +80,7 @@ export interface Overrides {
     to: string;
     kind: 'skiable_down' | 'flat_traverse';
     bidirectional?: boolean;
+    synthetic?: boolean;
   }[];
   /** Force a lift's download capability on/off by lift name. */
   setLiftDownload?: { liftName: string; canDownload: boolean }[];
@@ -449,6 +454,7 @@ export function applyOverrides(graph: ResortGraph, ov: Overrides): ResortGraph {
           to,
           kind: 'connector',
           connectorKind: c.kind,
+          ...(c.synthetic ? { synthetic: true } : {}),
           geometry: from === c.from ? geometry : [...geometry].reverse(),
           lengthM,
           dropM: c.kind === 'flat_traverse' ? 0 : -Math.abs(dz),

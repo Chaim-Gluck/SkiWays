@@ -469,7 +469,7 @@ function ensureResortFlagImages(map: maplibregl.Map, resorts: ResortIndexEntry[]
 
 type MapWaypoint = LonLat & {
   number: number;
-  iconic?: { name: string; direction: 'clockwise' | 'counterclockwise' };
+  iconic?: { name: string; direction: 'clockwise' | 'counterclockwise' | 'descent' };
 };
 
 interface MapViewProps {

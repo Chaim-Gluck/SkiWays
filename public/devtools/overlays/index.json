@@ -40,5 +40,41 @@
   "label": "Station climb-outs (mis-seated stations)",
   "file": "station-climb.json",
   "description": "A lift station whose only app-added way onto the piste network CLIMBS more than 8 m, at a lift with no terminal building (chairlift base, drag top, rope tow) - so the metres cannot be stairs and the station is probably seated too low. Red = the link, magenta = the lift, blue = the runs it lands on. Regenerate with npm run probe:stationclimb."
+ },
+ {
+  "id": "dolomitica-tour-e",
+  "label": "Pinzolo: Dolomitica Tour E review",
+  "file": "dolomitica-tour-e.json",
+  "description": "The imported 46 m link at Pra Rodont, Rododendro (selected for the local Tour E preset), and the excluded Competition branch."
+ },
+ {
+  "id": "dolomitica-star-f",
+  "label": "Pinzolo: Dolomitica Star F review",
+  "file": "dolomitica-star-f.json",
+  "description": "Compare the paper map’s F descent to Tulot, corroborated by the tourism guide, with the separate Brenta–Plaza line marked F in the 2026–27 PDF."
+ },
+ {
+  "id": "presena-ponte-di-legno",
+  "label": "Presena: Pegrà–Sozzine finish review",
+  "file": "presena-ponte-di-legno.json",
+  "description": "The corrected 39–40–37 junction, separate access to the Paradiso gondola, and the Presena descent finish at Sozzine."
+ },
+ {
+  "id": "abricotine-review",
+  "label": "Avoriaz: Abricotine finish review",
+  "file": "abricotine-review.json",
+  "description": "Abricotine's local preset finish and the lower segments excluded from it."
+ },
+ {
+  "id": "face-de-bellevarde-review",
+  "label": "Val d’Isère: Face de Bellevarde crossing review",
+  "file": "face-de-bellevarde-review.json",
+  "description": "The local Face de Bellevarde preset crosses from the upper to the lower Face via Verte and Fontaine Froide."
+ },
+ {
+  "id": "klein-matterhorn-review",
+  "label": "Zermatt: Klein Matterhorn glacier gap",
+  "file": "klein-matterhorn-review.json",
+  "description": "The Plateau Rosa 1 run-outs and the field-reviewed, inferred connection to the 83–81 junction."
  }
 ]

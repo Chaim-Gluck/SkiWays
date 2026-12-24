@@ -7,7 +7,8 @@ interface IconicWaypoint {
 
 export interface IconicRouteOverview {
   id: string;
-  direction: 'clockwise' | 'counterclockwise';
+  name?: string;
+  direction: 'clockwise' | 'counterclockwise' | 'descent';
   loop: boolean;
   source: string;
   osmRelationId?: number;
@@ -50,20 +51,23 @@ function isWaypoint(value: unknown): value is IconicWaypoint {
 
 function isRoute(value: unknown): value is IconicRouteOverview {
   return isRecord(value) && isText(value.id)
-    && (value.direction === 'clockwise' || value.direction === 'counterclockwise')
+    && (value.name === undefined || isText(value.name))
+    && (value.loop ? value.direction === 'clockwise' || value.direction === 'counterclockwise' : value.direction === 'descent')
     && typeof value.loop === 'boolean' && isSource(value.source)
     && (value.osmRelationId === undefined || (typeof value.osmRelationId === 'number'
       && Number.isSafeInteger(value.osmRelationId) && value.osmRelationId > 0))
     && Array.isArray(value.waypoints) && value.waypoints.length >= 2 && value.waypoints.every(isWaypoint)
-    && isCircuitRouting(value.routing, value.waypoints, value.loop);
+    && isPresetRouting(value.routing, value.waypoints, value.loop);
 }
 
-function isCircuitRouting(value: unknown, points: IconicWaypoint[], loop: boolean): boolean {
+function isPresetRouting(value: unknown, points: IconicWaypoint[], loop: boolean): boolean {
   if (value === undefined) return true;
-  const ids = (v: unknown, allowNegative: boolean) => Array.isArray(v) && !!v.length
+  const ids = (v: unknown, allowNegative: boolean) => Array.isArray(v)
     && v.every(n => typeof n === 'number' && Number.isSafeInteger(n) && (allowNegative ? n !== 0 : n > 0));
-  return loop && isRecord(value) && ids(value.pisteWays, false) && ids(value.liftWays, true)
+  return isRecord(value) && Array.isArray(value.pisteWays) && value.pisteWays.length > 0
+    && ids(value.pisteWays, false) && ids(value.liftWays, true)
     && Array.isArray(value.entryNodes) && !!value.entryNodes.length && new Set(value.entryNodes).size === value.entryNodes.length
+    && (loop || (value.entryNodes.length === 1 && value.entryNodes[0] === points[0].nodeId))
     && value.entryNodes.every(id => points.some(p => p.nodeId === id));
 }
 

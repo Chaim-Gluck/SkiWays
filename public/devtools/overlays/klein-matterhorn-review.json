@@ -1,0 +1,96 @@
+{
+  "cervinia-zermatt": {
+    "focus": { "bounds": [[7.7115,45.9292],[7.7307,45.9530]] },
+    "notes": "<b>Klein Matterhorn → Zermatt · Plateau Rosa 1 review</b><br><a href=\"?overlay=klein-matterhorn-review\">Frame all 20 points</a> · <a href=\"#7.71645,45.93658,18.00,cervinia-zermatt\">Zoom to the junction</a> · <a href=\"#7.72928,45.93735,16.50,cervinia-zermatt\">Zoom to the Klein Matterhorn ski-out</a><br><b>Review pins:</b> blue 1–10 follow 85.1, 85a and 84 before the connector; purple 11–20 follow 81 and 73 after it. The spacing is about 200 m along the line, including the interval from 10 to 11. Click a pin for its piste and distance from the connector.<br>The <a href=\"https://www.cervinia.it/en/skirama\" target=\"_blank\" rel=\"noopener noreferrer\">official panorama</a> shows 83, 84 and 87 feeding 81 at Plateau Rosa 1.<br><b style=\"color:#307b2c\">Green:</b> 87. <b style=\"color:#007f77\">Teal:</b> 83. <b style=\"color:#a45800\">Dashed amber:</b> the approximately 69 m one-way connector into 81. It was confirmed on the snow but is still labeled inferred because there is no OSM centerline. Ordinary navigation can use it when app-added bridges are allowed. <b style=\"color:#595959\">Gray:</b> a separate mapped connector from 83 toward 84 farther uphill.<br><a href=\"https://www.openstreetmap.org/copyright\" target=\"_blank\" rel=\"noopener noreferrer\">© OpenStreetMap contributors</a>",
+    "lines": [
+      {
+        "way": 1461645523,
+        "color": "#1560ff",
+        "width": 5,
+        "tip": "<b>Piste 85.1 · glacier approach</b>",
+        "coords": [[7.7301087,45.9347851],[7.7297419,45.9333546],[7.729416,45.932608],[7.7291152,45.9322087],[7.7282073,45.9315258],[7.727532,45.931159]]
+      },
+      {
+        "way": 1461646633,
+        "color": "#1560ff",
+        "width": 5,
+        "tip": "<b>Piste 85a · approach to piste 84</b>",
+        "coords": [[7.727532,45.931159],[7.7273075,45.9311755],[7.7270992,45.93126],[7.7269548,45.9312593],[7.726377,45.9311562],[7.725523,45.9310528],[7.7247533,45.9309423],[7.7233981,45.9306656],[7.720303,45.9298579],[7.7196175,45.9297593],[7.7188972,45.9298193]]
+      },
+      {
+        "way": 30833441,
+        "color": "#1560ff",
+        "width": 5,
+        "tip": "<b>Piste 84 · Ventina Glacier</b><br>Mapped approach to the Plateau Rosa 1 lift base.",
+        "coords": [[7.7188972,45.9298193],[7.7184392,45.9309059],[7.7163284,45.9359663],[7.7163004,45.9364078]]
+      },
+      {
+        "way": 44334073,
+        "color": "#307b2c",
+        "width": 5,
+        "tip": "<b>Piste 87 · mapped run-out</b><br>Now shares the same local graph node as piste 84 at the lift base.",
+        "coords": [[7.7156061,45.9354146],[7.71605612242659,45.93605835957668],[7.7163004,45.9364078]]
+      },
+      {
+        "color": "#a45800",
+        "width": 6,
+        "dash": true,
+        "tip": "<b>Inferred connector · about 69 m</b><br>Confirmed on the snow. Routes one way from the Plateau Rosa 1 base into piste 81.",
+        "coords": [[7.7163004,45.9364078],[7.716715,45.936953]]
+      },
+      {
+        "way": 1385736101,
+        "color": "#7038bc",
+        "width": 5,
+        "tip": "<b>Piste 81 · Fiererpiste</b><br>Mapped continuation toward Gandegg (73).",
+        "coords": [[7.716715,45.936953],[7.7161343,45.9374049],[7.7152602,45.9377085],[7.7141771,45.9380904],[7.7137326,45.9387543],[7.713196,45.9396554],[7.7125822,45.9408362],[7.7120551,45.9423193],[7.7127434,45.9443225],[7.7131959,45.9456327],[7.7138002,45.9478745]]
+      },
+      {
+        "way": 57372032,
+        "color": "#7038bc",
+        "width": 5,
+        "tip": "<b>Piste 73 · Gandegg</b><br>Mapped continuation from piste 81.",
+        "coords": [[7.7138002,45.9478745],[7.7146207,45.9504176],[7.7154911,45.9534361]]
+      },
+      {
+        "way": 28561377,
+        "color": "#007f77",
+        "width": 5,
+        "tip": "<b>Piste 83 · Plateau Rosa</b><br>Reaches piste 81 on mapped terrain, but bypasses piste 84.",
+        "coords": [[7.7172662,45.9356181],[7.7171226,45.9360068],[7.716715,45.936953]]
+      },
+      {
+        "way": 1580137105,
+        "color": "#595959",
+        "width": 4,
+        "tip": "<b>Mapped 83 → 84 connection farther uphill</b><br><a href=\"https://www.openstreetmap.org/way/1580137105\" target=\"_blank\" rel=\"noopener noreferrer\">OSM way 1580137105</a> leads downhill from 83 to 84 in SkiWays. It is not the run-out into 81.",
+        "coords": [[7.7172662,45.9356181],[7.716769,45.9357811],[7.7163284,45.9359663]]
+      }
+    ],
+    "points": [
+      { "at": [7.72997304,45.93425605], "color": "#1560ff", "r": 13, "tag": "1", "label": "Point 1: piste 85.1, 1866 m before the amber connector." },
+      { "at": [7.72934745,45.93251701], "color": "#1560ff", "r": 13, "tag": "2", "label": "Point 2: piste 85.1, 1666 m before the amber connector." },
+      { "at": [7.72761751,45.93120545], "color": "#1560ff", "r": 13, "tag": "3", "label": "Point 3: piste 85.1, 1466 m before the amber connector." },
+      { "at": [7.72512843,45.93099615], "color": "#1560ff", "r": 13, "tag": "4", "label": "Point 4: piste 85a, 1266 m before the amber connector." },
+      { "at": [7.7226579,45.93047244], "color": "#1560ff", "r": 13, "tag": "5", "label": "Point 5: piste 85a, 1066 m before the amber connector." },
+      { "at": [7.72023367,45.92984793], "color": "#1560ff", "r": 13, "tag": "6", "label": "Point 6: piste 85a, 866 m before the amber connector." },
+      { "at": [7.7185508,45.93064114], "color": "#1560ff", "r": 13, "tag": "7", "label": "Point 7: piste 84, 666 m before the amber connector." },
+      { "at": [7.71782918,45.93236834], "color": "#1560ff", "r": 13, "tag": "8", "label": "Point 8: piste 84, 466 m before the amber connector." },
+      { "at": [7.71710864,45.93409576], "color": "#1560ff", "r": 13, "tag": "9", "label": "Point 9: piste 84, 266 m before the amber connector." },
+      { "at": [7.7163881,45.93582318], "color": "#1560ff", "r": 13, "tag": "10", "label": "Point 10: piste 84, 66 m before the amber connector." },
+      { "at": [7.71614878,45.93739363], "color": "#7038bc", "r": 13, "tag": "11", "label": "Point 11: piste 81, 66 m after the amber connector." },
+      { "at": [7.71401957,45.93832568], "color": "#7038bc", "r": 13, "tag": "12", "label": "Point 12: piste 81, 266 m after the amber connector." },
+      { "at": [7.71302464,45.93998505], "color": "#7038bc", "r": 13, "tag": "13", "label": "Point 13: piste 81, 466 m after the amber connector." },
+      { "at": [7.71227389,45.94170369], "color": "#7038bc", "r": 13, "tag": "14", "label": "Point 14: piste 81, 666 m after the amber connector." },
+      { "at": [7.71244427,45.94345193], "color": "#7038bc", "r": 13, "tag": "15", "label": "Point 15: piste 81, 866 m after the amber connector." },
+      { "at": [7.71304684,45.94520109], "color": "#7038bc", "r": 13, "tag": "16", "label": "Point 16: piste 81, 1066 m after the amber connector." },
+      { "at": [7.71355484,45.94696428], "color": "#7038bc", "r": 13, "tag": "17", "label": "Point 17: piste 81, 1266 m after the amber connector." },
+      { "at": [7.7140749,45.94872591], "color": "#7038bc", "r": 13, "tag": "18", "label": "Point 18: piste 73, 1466 m after the amber connector." },
+      { "at": [7.71463905,45.95048124], "color": "#7038bc", "r": 13, "tag": "19", "label": "Point 19: piste 73, 1666 m after the amber connector." },
+      { "at": [7.71514758,45.95224479], "color": "#7038bc", "r": 13, "tag": "20", "label": "Point 20: piste 73, 1866 m after the amber connector." },
+      { "at": [7.7292823,45.9373465], "color": "#595959", "r": 10, "tag": "Klein Matterhorn ski-out", "label": "Reference point at the southern tunnel exit, separate from the gap below piste 84." },
+      { "at": [7.7163004,45.9364078], "color": "#1560ff", "r": 10, "tag": "84 and 87 · Plateau Rosa 1 base", "label": "Both pistes now share OSM node 563317855 at the lift base." },
+      { "at": [7.716715,45.936953], "color": "#7038bc", "r": 10, "tag": "83 becomes 81", "label": "Shared OSM node 313756200 and the end of the inferred, field-reviewed connection from 84 and 87." }
+    ]
+  }
+}

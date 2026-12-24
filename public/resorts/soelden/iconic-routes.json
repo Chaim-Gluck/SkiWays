@@ -1,0 +1,46 @@
+{
+  "resortId": "soelden",
+  "name": "Sölden",
+  "scope": "overview",
+  "winterMap": "https://www.soelden.com/en/activities/winter/skiing-snowboarding/ski-area-information/ski-area-map-lifts-slopes",
+  "routes": [
+    {
+      "id": "schwarze-schneid-to-soelden",
+      "name": "Schwarze Schneid to Sölden via piste 30",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.skiresort.com/en/ski-resort/soelden/test-result/slope-offering/",
+      "routing": {
+        "pisteWays": [30247772, 30247775, 46613728, 440323831, 1115783600, 1115783601, 440323826, 277916102, 698592888, 698592890, 150349638, 150349637, 316827314, 316400954, 148261801, 148203306, 1179539284, 432769125, 556506118, 556506117, 1042031110],
+        "liftWays": [],
+        "entryNodes": ["n313310543"]
+      },
+      "waypoints": [
+        { "name": "Schwarze Schneid II top · piste 32", "nodeId": "n313310543", "lon": 10.9295067, "lat": 46.9258642 },
+        { "name": "Glacier · piste 35 entrance", "nodeId": "n3220329582", "lon": 10.9266095, "lat": 46.933276 },
+        { "name": "Piste 35 to piste 33", "nodeId": "n4380516957", "lon": 10.9392519, "lat": 46.9353686 },
+        { "name": "Rettenbachtal · piste 30 entrance", "nodeId": "n4386109373", "lon": 10.9360129, "lat": 46.9402636 },
+        { "name": "Rettenbachtal · link to piste 6", "nodeId": "n333227839", "lon": 10.9825307, "lat": 46.9648355 },
+        { "name": "Piste 6 to piste 7a", "nodeId": "n1613091886", "lon": 10.9871167, "lat": 46.9656198 },
+        { "name": "Piste 7a to piste 9", "nodeId": "n8046985731", "lon": 11.0037563, "lat": 46.9628578 },
+        { "name": "Sölden · Gaislachkoglbahn valley station", "nodeId": "n341999443", "lon": 11.0094183, "lat": 46.9599985 }
+      ]
+    },
+    {
+      "id": "rettenbach-world-cup",
+      "name": "Rettenbach World Cup Slope (31)",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.soelden.com/en/events-leisure-tips/events/audi-fis-ski-world-cup-opening/world-cup-slope",
+      "routing": {
+        "pisteWays": [440323830, 317701005],
+        "liftWays": [],
+        "entryNodes": ["n3229720256"]
+      },
+      "waypoints": [
+        { "name": "Piste 31 entrance · Schwarze Schneid I top", "nodeId": "n3229720256", "lon": 10.9245759, "lat": 46.9344488 },
+        { "name": "Rettenbach Glacier · Schwarze Schneid I base", "nodeId": "n313310541", "lon": 10.9315776, "lat": 46.9410415 }
+      ]
+    }
+  ]
+}

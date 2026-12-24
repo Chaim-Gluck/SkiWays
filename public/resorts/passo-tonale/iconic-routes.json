@@ -1,0 +1,44 @@
+{
+  "resortId": "passo-tonale",
+  "name": "Pontedilegno–Tonale",
+  "scope": "overview",
+  "winterMap": "https://www.pontedilegnotonale.com/en/ski-area/map/",
+  "routes": [
+    {
+      "id": "presena-to-sozzine",
+      "name": "Presena Glacier to Ponte di Legno (Sozzine)",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.pontedilegnotonale.com/en/destination/ghiacciaio-presena/",
+      "routing": {
+        "pisteWays": [59204387, 1143699297, 59204384, 225908937, 1143699300, 59204388, 206984692, 206982299, 206989808, 1359790205, 1359790204, 265409884, 166352059, 206990317],
+        "liftWays": [],
+        "entryNodes": ["n5630570200"]
+      },
+      "waypoints": [
+        { "name": "Presena summit · piste 41 entrance", "nodeId": "n5630570200", "lon": 10.5852875, "lat": 46.2200952 },
+        { "name": "Variante Presena Paradiso · piste 39 entrance", "nodeId": "n734260593", "lon": 10.5805158, "lat": 46.2295584 },
+        { "name": "Passo Paradiso · black piste 37 entrance", "nodeId": "n734260654", "lon": 10.580895, "lat": 46.2389022 },
+        { "name": "Variante Paradiso (38) to Tonalina (18)", "nodeId": "n2170939993", "lon": 10.5576434, "lat": 46.2552939 },
+        { "name": "Tonalina to Pegrà (17)", "nodeId": "n2171037941", "lon": 10.5472612, "lat": 46.2524862 },
+        { "name": "Ponte di Legno · Sozzine chairlift base", "nodeId": "n663551016", "lon": 10.5272229, "lat": 46.248783 }
+      ]
+    },
+    {
+      "id": "paradiso",
+      "name": "Paradiso (37)",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.pontedilegnotonale.com/en/events-and-experiences/sport/paradiso-black-run/",
+      "routing": {
+        "pisteWays": [59204388, 1085416744, 1085416743],
+        "liftWays": [],
+        "entryNodes": ["n734260654"]
+      },
+      "waypoints": [
+        { "name": "Passo Paradiso · piste 37 start", "nodeId": "n734260654", "lon": 10.580895, "lat": 46.2389022 },
+        { "name": "Passo Tonale · piste 37 finish", "nodeId": "n734260709", "lon": 10.5719572, "lat": 46.2569955 }
+      ]
+    }
+  ]
+}

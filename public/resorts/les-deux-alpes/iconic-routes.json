@@ -1,0 +1,69 @@
+{
+  "resortId": "les-deux-alpes",
+  "name": "Les 2 Alpes",
+  "scope": "overview",
+  "winterMap": "https://www.les2alpes.com/winter/discover/skiing-in-les-2-alpes/ski-area/sectors-and-runs/",
+  "routes": [
+    {
+      "id": "super-diable",
+      "name": "Super Diable",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://live.aten-altitude.com/2alpes/index.php?lang=en",
+      "routing": {
+        "pisteWays": [219397416],
+        "liftWays": [],
+        "entryNodes": ["n6057291319"]
+      },
+      "waypoints": [
+        { "name": "Super Diable start · Vallons du Diable split", "nodeId": "n6057291319", "lon": 6.1538056, "lat": 44.9937298 },
+        { "name": "Diable 2400 · Vallons du Diable junction", "nodeId": "n6187947470", "lon": 6.1478702, "lat": 44.996329450000005 }
+      ]
+    },
+    {
+      "id": "vallee-blanche-2",
+      "name": "Pied Moutet (Vallée Blanche 2)",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://woody.cloudly.space/app/uploads/les-deux-alpes/2026/11/2027_Ecran_Vallee_Blanche_Focus2.jpg",
+      "routing": { "pisteWays": [1247722741], "liftWays": [], "entryNodes": ["n11598854914"] },
+      "waypoints": [
+        { "name": "Pied Moutet · red piste entrance", "nodeId": "n11598854914", "lon": 6.108722, "lat": 45.0108656 },
+        { "name": "Pied Moutet finish · Floc junction", "nodeId": "n11572528001", "lon": 6.1182287, "lat": 45.0144734 }
+      ]
+    },
+    {
+      "id": "balade-du-jandri",
+      "name": "Balade du Jandri",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.les2alpes.com/hiver/skier-aux-2-alpes/domaine-skiable/",
+      "routing": { "pisteWays": [644350142, 1421709516, 1421709515, 644350141], "liftWays": [], "entryNodes": ["n253703385"] },
+      "waypoints": [
+        { "name": "Balade du Jandri · mapped blue entrance", "nodeId": "n253703385", "lon": 6.1966913, "lat": 45.0002439 },
+        { "name": "Mura · Jandri junction", "nodeId": "n253703298", "lon": 6.1930652, "lat": 44.9939945 },
+        { "name": "Balade du Jandri · lower marked finish", "nodeId": "n13089238417", "lon": 6.1855644, "lat": 44.9923242 }
+      ]
+    },
+    {
+      "id": "lauze-to-mont-de-lans",
+      "name": "Lauze glacier → Mont-de-Lans",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.les2alpes.com/winter/discover/skiing-in-les-2-alpes/ski-area/",
+      "routing": {
+        "pisteWays": [67354931, 67354952, 67354922, 1421709544, 1421709545, 1422100722, 1421709546, 30483269, 1424986568, 23425167, 644350143, 487854443, 1421709515, 1421709514, 1421709513, 1421709511, 1421709483, 1421709485, 1421709486, 660937156, 660937153, 1421709502, 1421709577, 1421709583, 1421709584, 1421709585, 23425342, 1421709587, 1421709588, 1421709591, 644393970, 219275197, 1217422012, 219409066, 1421702980, 1421995385, 1421995387, 238415229, 238415228, 238419021, 238419025, 238287347, 238287346, 1050014617, 30483380],
+        "liftWays": [],
+        "entryNodes": ["n336366318"]
+      },
+      "waypoints": [
+        { "name": "Lauze · summit ski-out", "nodeId": "n336366318", "lon": 6.237179454463375, "lat": 44.99872476961218 },
+        { "name": "Puy Salié · glacier descent", "nodeId": "n9649479140", "lon": 6.221841, "lat": 44.9994218 },
+        { "name": "Jandri · upper piste entrance", "nodeId": "n13064988682", "lon": 6.2048399, "lat": 44.9962203 },
+        { "name": "Accès Vallée Blanche · traverse to Mont-de-Lans", "nodeId": "n6060332539", "lon": 6.1320072, "lat": 45.0100419 },
+        { "name": "Mont-de-Lans · red piste entrance", "nodeId": "n615431804", "lon": 6.1226785, "lat": 45.02354 },
+        { "name": "Mont-de-Lans village · marked piste finish", "nodeId": "n336368107", "lon": 6.1280658, "lat": 45.0331796 }
+      ]
+    }
+  ]
+}

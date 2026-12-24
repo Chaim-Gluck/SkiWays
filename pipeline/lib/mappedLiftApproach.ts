@@ -7,6 +7,8 @@ export interface ReviewedLiftApproach {
   wayId: number;
   fromOsmNode: number;
   liftWayId: number;
+  /** Confirmed one-way ski-in; optional nearby endpoints of inferred shortcuts to retract. */
+  oneWay?: { bypassFromOsmNodes: number[] };
   why: string;
 }
 
@@ -59,9 +61,11 @@ export function preserveMappedLiftApproaches(
   graph: ResortGraph, pistes: readonly NormPiste[], entries: readonly ReviewedLiftApproach[], c: GraphConstants,
 ) {
   const added: GraphEdge[] = [];
+  const corrected = new Map<string, GraphEdge>();
+  const removed = new Set<string>();
   const review: string[] = [];
   const ids = new Set(graph.edges.map(edge => edge.id));
-  for (const { wayId, fromOsmNode, liftWayId } of entries) {
+  for (const { wayId, fromOsmNode, liftWayId, oneWay } of entries) {
     const warn = (reason: string) => review.push(`w${wayId} to lift w${liftWayId}: ${reason}`);
     const piste = pistes.find(p => p.wayId === wayId);
     const start = piste?.points.findIndex(point => point.osmId === fromOsmNode) ?? -1;
@@ -72,7 +76,8 @@ export function preserveMappedLiftApproaches(
     const tail = piste.points.slice(start);
     const last = tail.at(-1)!;
     const source = tail.map(p => ({ lon: p.lon, lat: p.lat, ele: null }));
-    if (source.length < 2 || polylineLength3dM(source) > c.snapToLineRadius) {
+    const maxLengthM = oneWay ? c.liftSkiOutRadius : c.snapToLineRadius;
+    if (source.length < 2 || polylineLength3dM(source) > maxLengthM || (oneWay && piste.bidirectional)) {
       warn('the reviewed approach is no longer a short mapped tail');
       continue;
     }
@@ -85,7 +90,8 @@ export function preserveMappedLiftApproaches(
 
     // Match the source line, not proximity to another way or to an inferred station connector.
     const edges = graph.edges.filter(e => e.srcWayId === wayId && !e.synthetic && !e.custom
-      && !e.offPiste && !e.area && !e.skeletonArm && (e.kind === 'piste' || e.kind === 'connector'));
+      && !e.offPiste && !e.area && !e.skeletonArm && !(oneWay && e.spineDuplicate)
+      && (e.kind === 'piste' || e.kind === 'connector'));
     const candidates = new Map<string, { edge: GraphEdge; reverse: boolean }[]>();
     for (const edge of edges) {
       const positions = edge.geometry.map(p => projectOnPolyline(p, source));
@@ -116,8 +122,32 @@ export function preserveMappedLiftApproaches(
     }
     const length = chain.reduce((sum, step) => sum + step.edge.lengthM, 0);
     const rise = chain.reduce((sum, { edge, reverse }) => sum + Math.max(0, reverse ? -edge.dropM : edge.dropM), 0);
-    if (node !== to || !(length > 0 && length <= c.snapToLineRadius && rise <= c.maxTraverseClimb)) {
+    if (node !== to || !(length > 0 && length <= maxLengthM && rise <= c.maxTraverseClimb)) {
       warn('no unambiguous bounded chain on the mapped approach');
+      continue;
+    }
+    if (oneWay) {
+      for (const { edge, reverse } of chain) {
+        const from = reverse ? edge.to : edge.from;
+        const to = reverse ? edge.from : edge.to;
+        for (const peer of candidates.get(from) ?? []) {
+          if (peer.edge !== edge && peer.reverse && peer.edge.from === to) {
+            removed.add(peer.edge.id);
+          }
+        }
+        if (reverse) {
+          corrected.set(edge.id, { ...edge, from, to, geometry: [...edge.geometry].reverse(),
+            kind: 'piste', connectorKind: undefined, dropM: -edge.dropM, gradient: undefined,
+            taggedTwoWay: undefined });
+        }
+      }
+      const approaches = new Set([from, ...oneWay.bypassFromOsmNodes.map(id => `n${id}`)]);
+      for (const e of graph.edges) {
+        if (e.kind === 'connector' && e.synthetic && !e.custom && e.srcWayId == null
+          && ((e.to === to && approaches.has(e.from)) || (e.from === to && approaches.has(e.to)))) {
+          removed.add(e.id);
+        }
+      }
       continue;
     }
     for (const { edge, reverse } of chain) {
@@ -132,5 +162,10 @@ export function preserveMappedLiftApproaches(
       });
     }
   }
-  return { graph: added.length ? { ...graph, edges: [...graph.edges, ...added] } : graph, added, review };
+  return {
+    graph: added.length || corrected.size || removed.size
+      ? { ...graph, edges: [...graph.edges.filter(e => !removed.has(e.id)).map(e => corrected.get(e.id) ?? e), ...added] }
+      : graph,
+    added, corrected: [...corrected.values()], removed: [...removed], review,
+  };
 }

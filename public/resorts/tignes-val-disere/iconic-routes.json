@@ -1,0 +1,54 @@
+{
+  "resortId": "tignes-val-disere",
+  "name": "Tignes – Val d’Isère",
+  "scope": "overview",
+  "winterMap": "https://www.valdisere.com/en/live/ski-map/",
+  "routes": [
+    {
+      "id": "face-de-bellevarde",
+      "name": "Val d’Isère · Face de Bellevarde",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.valdisere.ski/en/top-picks-face-de-bellevarde",
+      "routing": {
+        "pisteWays": [228825845, 330486957, 211927508, 342118175],
+        "liftWays": [],
+        "entryNodes": ["n2374893332"]
+      },
+      "waypoints": [
+        { "name": "Bellevarde · upper Face entrance", "nodeId": "n2374893332", "lon": 6.9515474, "lat": 45.4450174 },
+        { "name": "Upper Face · Verte junction", "nodeId": "n3491457678", "lon": 6.9507387, "lat": 45.4429176 },
+        { "name": "Fontaine Froide · lower Face entrance", "nodeId": "n3491457674", "lon": 6.9508578, "lat": 45.4423281 },
+        { "name": "Val d’Isère · Face de Bellevarde finish", "nodeId": "n2196398908", "lon": 6.9762351, "lat": 45.4463074 }
+      ]
+    },
+    {
+      "id": "double-m",
+      "name": "Tignes · Double M",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.tignes.net/ski/ski-hiver",
+      "routing": { "pisteWays": [94376859, 47378133], "liftWays": [], "entryNodes": ["n249844930"] },
+      "waypoints": [
+        { "name": "Double M · marked entrance", "nodeId": "n249844930", "lon": 6.8996717, "lat": 45.4308917 },
+        { "name": "Val Claret · Double M finish", "nodeId": "n603156636", "lon": 6.899929872310495, "lat": 45.45230505430229 }
+      ]
+    },
+    {
+      "id": "germain-mattis",
+      "name": "Germain Mattis",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.valdisere.com/en/experiences/top-5-hidden-ski-slopes-in-val-disere/",
+      "routing": {
+        "pisteWays": [1097457693],
+        "liftWays": [],
+        "entryNodes": ["n339503924"]
+      },
+      "waypoints": [
+        { "name": "Germain Mattis start · Aiglon junction", "nodeId": "n339503924", "lon": 7.0011068, "lat": 45.4316057 },
+        { "name": "Germain Mattis finish · Piste L junction", "nodeId": "n10048804522", "lon": 6.9993291, "lat": 45.4434589 }
+      ]
+    }
+  ]
+}

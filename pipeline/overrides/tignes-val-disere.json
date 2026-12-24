@@ -1,4 +1,12 @@
 {
+  "reviewedSnapShortcutRemovals": [
+    {
+      "anchorOsmNode": 1040079849,
+      "snappedWayId": 342118612,
+      "otherOsmNodes": [3491457678, 3491457674],
+      "why": "The upper and lower Face de Bellevarde already connect via mapped Verte w330486957 and Fontaine Froide w211927508. Retract only the shortcut links to the nearby Verte projection, not the snap's connection to Fontaine Froide."
+    }
+  ],
   "removePistes": [
     {
       "bbox": [

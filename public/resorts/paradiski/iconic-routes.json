@@ -1,0 +1,37 @@
+{
+  "resortId": "paradiski",
+  "name": "Paradiski",
+  "scope": "overview",
+  "winterMap": "https://www.peisey-vallandry.com/plan-des-pistes-domaine-de-montagne.html",
+  "routes": [
+    {
+      "id": "mont-de-la-guerre",
+      "name": "La Plagne · Mont de la Guerre",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.la-plagne.com/le-mag/la-plagne-en-ski-safari",
+      "routing": { "pisteWays": [146368967, 770749011, 853531119], "liftWays": [], "entryNodes": ["n12507753527"] },
+      "waypoints": [
+        { "name": "Mont de la Guerre · marked entrance", "nodeId": "n12507753527", "lon": 6.6757281, "lat": 45.4811938 },
+        { "name": "Champagny-en-Vanoise · Mont de la Guerre finish", "nodeId": "n7640758871", "lon": 6.6931264, "lat": 45.4562172 }
+      ]
+    },
+    {
+      "id": "aiguille-rouge-villaroger",
+      "name": "Aiguille Rouge to Villaroger via Lys",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.lesarcs-peiseyvallandry.com/en/varet-aiguille-rouge",
+      "routing": {
+        "pisteWays": [225902424, 1080299165, 249184741, 819545404, 160474244, 819545406, 803838367, 367872623, 971761838, 819371481, 1081364951, 1081364950, 367872168, 819375534, 189016298, 1460509242, 1460509244],
+        "liftWays": [],
+        "entryNodes": ["n619485260"]
+      },
+      "waypoints": [
+        { "name": "Aiguille Rouge · piste start near the cable car", "nodeId": "n619485260", "lon": 6.847915431911225, "lat": 45.551901467197546 },
+        { "name": "Aiguille Rouge · Lys junction", "nodeId": "n619485345", "lon": 6.8597436, "lat": 45.5934816 },
+        { "name": "Le Pré · Villaroger gondola base", "nodeId": "n13260182896", "lon": 6.8644512, "lat": 45.5946819 }
+      ]
+    }
+  ]
+}

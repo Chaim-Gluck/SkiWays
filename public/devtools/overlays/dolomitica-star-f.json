@@ -1,0 +1,50 @@
+{
+  "madonna-di-campiglio": {
+    "focus": { "bounds": [[10.7695, 46.1665], [10.821, 46.1981]] },
+    "notes": "<b>Dolomitica Star (F) · Dos del Sabion to Tulot</b><br><a href=\"#10.789,46.172,14,madonna-di-campiglio\">Zoom to the Tulot descent</a> · <a href=\"#10.81702,46.18538,17.40,madonna-di-campiglio\">Zoom to the separate Brenta fork</a> · <a href=\"#10.81968,46.19771,19.10,madonna-di-campiglio\">Zoom to the Plaza finish</a><br><b style=\"color:#b43b16\">Orange:</b> the paper piste map marks F at black 113 and again along upper Tulot (100), before E joins from 117. The <a href=\"https://www.campigliodolomiti.it/it/skiarea/inverno/5-nere/pista-dolomitica\" target=\"_blank\" rel=\"noopener noreferrer\">tourism guide</a> also describes Star via Cioca 2 and Tulot (published 3.455 km). The mapped line uses 101 → 113 → 108 → 100A/B (about 3.74 km, including the summit ski-out).<br><b style=\"color:#007f77\">Teal</b> and <b style=\"color:#7038bc\">purple:</b> the <a href=\"https://www.ski.it/ski/documenti-file/live/Ski_Map_Skiarea.pdf\" target=\"_blank\" rel=\"noopener noreferrer\">2026–27 PDF map</a> uses F beside Brenta (112) and Plaza (120), a separate descent. It is shown for comparison only. OSM shows a shared fork but still tags Plaza as under construction.<br><b style=\"color:#a45800\">Amber dashes:</b> about 12 m from the mapped end of 120 to the gondola pin, not a ski or walking link.<br><a href=\"https://www.openstreetmap.org/copyright\" target=\"_blank\" rel=\"noopener noreferrer\">© OpenStreetMap contributors</a>",
+    "lines": [
+      {
+        "way": 245637626,
+        "color": "#007f77",
+        "width": 5,
+        "tip": "<b>Brenta (112) · existing piste</b><br>Current OSM centerline from Monte Grual to the Plaza fork. The local Brenta centerline already covers this stretch, but lacks the shared junction node added upstream.",
+        "coords": [[10.8171736, 46.1752153], [10.8176951, 46.1758986], [10.8179498, 46.1762306], [10.8181175, 46.1765724], [10.81817, 46.1769806], [10.8182266, 46.1776069], [10.818091, 46.1782266], [10.8178639, 46.1792468], [10.8174748, 46.181048], [10.8172035, 46.1818223], [10.8172202, 46.1827827], [10.8172174, 46.1837566], [10.8170486, 46.1850706], [10.8170197, 46.1853768]]
+      },
+      {
+        "way": 1561504846,
+        "color": "#7038bc",
+        "width": 5,
+        "tip": "<b>Plaza (120) · not in SkiWays routing</b><br><a href=\"https://www.openstreetmap.org/way/1561504846\" target=\"_blank\" rel=\"noopener noreferrer\">OSM way 1561504846</a> carries a construction tag. This is source geometry for review, not a navigable piste.",
+        "coords": [[10.8170197, 46.1853768], [10.8175549, 46.1857331], [10.8190784, 46.187085], [10.819765, 46.1883179], [10.8202586, 46.18964], [10.820383, 46.1922952], [10.8201403, 46.1943453], [10.8196804, 46.195866], [10.8194154, 46.1969833], [10.819534, 46.1973116], [10.8196063, 46.1977003]]
+      },
+      {
+        "color": "#a45800",
+        "width": 4,
+        "dash": true,
+        "tip": "<b>12 m straight-line separation · not a route</b><br>No mapped ski or walking connection from this endpoint to the gondola pin was established.",
+        "coords": [[10.8196063, 46.1977003], [10.819759, 46.1977254]]
+      },
+      {
+        "color": "#b43b16",
+        "width": 5,
+        "tip": "<b>Star (F) to Tulot · local Iconic routes preset</b><br>Summit ski-out, then 101 → 113 → 108 → 100A/B on existing SkiWays centerlines. This is separate from the F label beside Brenta and Plaza in the PDF.",
+        "coords": [
+          [10.8063032,46.1673608], [10.8066278,46.1673531], [10.806744,46.1673936], [10.8068385,46.1674761], [10.8069721,46.1676571], [10.8070483,46.1678297], [10.8070586,46.1680039], [10.8070492,46.1682021], [10.8069849,46.1684876], [10.806973,46.1687002], [10.8069847,46.1689036], [10.8069776,46.1689662], [10.8068873,46.1690618], [10.8067739,46.1691156], [10.8066082,46.169154], [10.8064275,46.1691871], [10.8059763,46.1692353], [10.8054465,46.1692628], [10.8045569,46.1693096], [10.8038329,46.1693299],
+          [10.8038773,46.169708], [10.8038621,46.1699515], [10.8035661,46.1704234], [10.8033138,46.1707124], [10.8030343,46.1708906], [10.8026126,46.1710325],
+          [10.802173,46.1710937], [10.801399,46.1713218], [10.8002579,46.1717438], [10.7997758,46.1721033], [10.7995645,46.1725886], [10.7996212,46.1730632], [10.7987096,46.1740492],
+          [10.7973892,46.174178], [10.7972603,46.1744706], [10.7960751,46.174856], [10.7951734,46.1748596], [10.794354,46.1747811], [10.7940088,46.1749666], [10.7931431,46.175509], [10.7925556,46.1757659], [10.7920038,46.1759533], [10.7913498,46.1760228], [10.7909989,46.1759037], [10.7905118,46.1756431], [10.7895256,46.1754626], [10.7878501,46.175836], [10.7865456,46.1759672], [10.7849934,46.1762094],
+          [10.7843814,46.1764609], [10.7829411,46.1766037], [10.7823795,46.1767321], [10.7809675,46.1767018], [10.7801016,46.1766105], [10.7796404,46.1764575], [10.7793056,46.1764053], [10.7785301,46.1762843], [10.7774347,46.1761295], [10.7766684,46.176222], [10.7760902,46.1765412], [10.7757876,46.176629], [10.7749026,46.1766962], [10.7744533,46.1768856], [10.7736322,46.1769747], [10.7729236,46.1768659], [10.7718698,46.1766179], [10.7712514,46.1766179], [10.7705835,46.1767034]
+        ]
+      }
+    ],
+    "points": [
+      { "at": [10.8171736, 46.1752153], "color": "#007f77", "r": 9, "tag": "Monte Grual", "label": "Brenta (112) entrance" },
+      { "at": [10.8170197, 46.1853768], "color": "#007f77", "r": 11, "tag": "112 / 120 fork", "label": "Both current OSM ways share node 14208350069 here. No connecting line is missing upstream." },
+      { "at": [10.8196063, 46.1977003], "color": "#7038bc", "r": 9, "tag": "End of 120", "label": "Plaza (120) endpoint · OSM node 14499163845" },
+      { "at": [10.819759, 46.1977254], "color": "#a45800", "r": 9, "label": "Plaza gondola station · SkiWays node n2325504438" },
+      { "at": [10.8063032, 46.1673608], "color": "#b43b16", "r": 9, "tag": "Dos del Sabion", "label": "Start of the Star descent described by the tourism guide" },
+      { "at": [10.8038329, 46.1693299], "color": "#b43b16", "r": 9, "tag": "101 → 113", "label": "Tour continues on 101; the Star line to Tulot takes black 113 here." },
+      { "at": [10.7705835, 46.1767034], "color": "#b43b16", "r": 9, "tag": "Tulot finish", "label": "Finish of the Star descent described by the tourism guide, shared with Tour E." }
+    ]
+  }
+}

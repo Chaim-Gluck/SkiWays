@@ -1,0 +1,34 @@
+{
+  "portes-du-soleil": {
+    "focus": { "bounds": [[6.7867,46.1956],[6.7950,46.2020]] },
+    "notes": "<b>Abricotine · Les Lindarets finish review</b><br><b style=\"color:#1560ff\">Blue:</b> the last part of the upper Abricotine line. The local Iconic preset ends where it merges with La Lécherette, without claiming this is the exact sign location.<br><b style=\"color:#a45800\">Amber:</b> the next 524 m are mapped as La Lécherette and are not part of the preset.<br><b style=\"color:#7038bc\">Purple:</b> the final 149 m carry the Abricotine name in OpenStreetMap, but the resort map does not confirm that label. This line is also excluded.<br><a href=\"https://www.portesdusoleil.com/app/uploads/lesportesdusoleil/2026/11/PDS_PLAN-HIVER-2026-27_AVORIAZ.pdf\" target=\"_blank\" rel=\"noopener noreferrer\">Avoriaz piste map</a> · <a href=\"https://www.openstreetmap.org/copyright\" target=\"_blank\" rel=\"noopener noreferrer\">© OpenStreetMap contributors</a>",
+    "lines": [
+      {
+        "way": 329029270,
+        "color": "#1560ff",
+        "width": 5,
+        "tip": "<b>Upper Abricotine · last 217 m before the merge</b><br><a href=\"https://www.openstreetmap.org/way/329029270\" target=\"_blank\" rel=\"noopener noreferrer\">OpenStreetMap way 329029270</a>",
+        "coords": [[6.7944133,46.1959276],[6.7938097,46.1961555],[6.7932819,46.1963124],[6.7928886,46.1964529],[6.7926263,46.1965452],[6.7919731,46.1968394]]
+      },
+      {
+        "way": 749945614,
+        "color": "#a45800",
+        "width": 6,
+        "tip": "<b>La Lécherette · mapped connection between the two Abricotine labels</b><br>Both lines meet this piste at exact nodes in SkiWays. <a href=\"https://www.openstreetmap.org/way/749945614\" target=\"_blank\" rel=\"noopener noreferrer\">OpenStreetMap way 749945614</a>",
+        "coords": [[6.7919731,46.1968394],[6.7917482,46.197094],[6.7904133,46.1982029],[6.7898233,46.1987853],[6.789392,46.1998219],[6.7893473,46.1999297],[6.7892099,46.2001161],[6.7889078,46.2004067],[6.7886041,46.200627],[6.7884688,46.2007251]]
+      },
+      {
+        "way": 420887311,
+        "color": "#7038bc",
+        "width": 5,
+        "tip": "<b>Lower line · labeled Abricotine in OpenStreetMap</b><br>The resort map has not confirmed that this is part of the signed descent. <a href=\"https://www.openstreetmap.org/way/420887311\" target=\"_blank\" rel=\"noopener noreferrer\">OpenStreetMap way 420887311</a>",
+        "coords": [[6.7884688,46.2007251],[6.7875689,46.2014612],[6.7872597,46.2017533]]
+      }
+    ],
+    "points": [
+      { "at": [6.7919731,46.1968394], "color": "#1560ff", "r": 11, "tag": "Abricotine · preset finish", "label": "n3358488303 · the local preset stops here at the merge with La Lécherette." },
+      { "at": [6.7884688,46.2007251], "color": "#7038bc", "r": 10, "tag": "Lower Abricotine label starts", "label": "n4207797241 · mapped junction, but the official identity of the purple line is unconfirmed." },
+      { "at": [6.7872597,46.2017533], "color": "#7038bc", "r": 9, "tag": "Lower mapped endpoint", "label": "n3358488940 · endpoint of the lower OSM segment, not a confirmed finish of Abricotine." }
+    ]
+  }
+}

@@ -1,0 +1,99 @@
+{
+  "resortId": "cervinia-zermatt",
+  "name": "Cervinia–Zermatt",
+  "scope": "overview",
+  "winterMap": "https://www.cervinia.it/en/skirama",
+  "routes": [
+    {
+      "id": "klein-matterhorn-to-zermatt",
+      "name": "Klein Matterhorn → Zermatt",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.matterhornparadise.ch/en/experience/skiing/piste-map",
+      "routing": {
+        "pisteWays": [1036016462, 803858804, 1461645523, 1461646633, 28561377, 1385736101, 57372032, 1386959391, 233832578, 23400215, 23400216, 23400217, 30833435, 23398588, 30833436, 23398342, 311774720, 1047690111, 132624421, 109770283, 109770282],
+        "liftWays": [],
+        "entryNodes": ["n253338732"]
+      },
+      "waypoints": [
+        { "name": "Klein Matterhorn · tunnel ski-out", "nodeId": "n253338732", "lon": 7.7292823, "lat": 45.9373465 },
+        { "name": "Plateau Rosa · piste 83 junction", "nodeId": "n13406498597", "lon": 7.720303, "lat": 45.9298579 },
+        { "name": "Plateau Rosa to Fiererpiste (81)", "nodeId": "n313756200", "lon": 7.716715, "lat": 45.936953 },
+        { "name": "Gandegg · piste 73 junction", "nodeId": "n10309838252", "lon": 7.7164485, "lat": 45.9586875 },
+        { "name": "Trockener Steg · Theodulsee (66) entrance", "nodeId": "n253347363", "lon": 7.7223898, "lat": 45.9704745 },
+        { "name": "Theodulsee to Rennstrecke (65)", "nodeId": "n253347387", "lon": 7.7183214, "lat": 45.9769052 },
+        { "name": "Rennstrecke to Sandiger Boden (63)", "nodeId": "n253347395", "lon": 7.7180112, "lat": 45.9807321 },
+        { "name": "Furgg · piste 62 entrance", "nodeId": "n253327115", "lon": 7.7136353, "lat": 45.9881773 },
+        { "name": "Furi · Blatten (50) junction", "nodeId": "n253323808", "lon": 7.7301455, "lat": 46.0016081 },
+        { "name": "Zermatt · Blatten finish", "nodeId": "n253323900", "lon": 7.741426, "lat": 46.0143973 }
+      ]
+    },
+    {
+      "id": "plateau-rosa-to-valtournenche",
+      "name": "Plateau Rosa to Valtournenche",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://cervinia-api.devtherocks.it/wp-content/uploads/2023/10/ESECUTIVO_Cervinia-POSTER-skirama.pdf",
+      "routing": {
+        "pisteWays": [23399485, 32120120, 86429061, 32137057, 1036016465, 30833746, 263293800, 93486891, 95750691, 32151638, 32151643, 32151652, 32151659],
+        "liftWays": [30833740],
+        "entryNodes": ["n253338760"]
+      },
+      "waypoints": [
+        { "name": "Plateau Rosa · Ventina 7 entrance", "nodeId": "n253338760", "lon": 7.7091061, "lat": 45.933609 },
+        { "name": "Cime Bianche · Gran Sometta 11 entrance", "nodeId": "n342786568", "lon": 7.6908631, "lat": 45.9205449 },
+        { "name": "Du Col chairlift base", "nodeId": "n1109895123", "lon": 7.6802269, "lat": 45.9103743 },
+        { "name": "Reine Blanche · Gran Pista junction", "nodeId": "n342786911", "lon": 7.6668898, "lat": 45.8979639 },
+        { "name": "Valtournenche · Gran Pista finish", "nodeId": "n1109870526", "lon": 7.6244141, "lat": 45.8884516 }
+      ]
+    },
+    {
+      "id": "upper-ventina",
+      "name": "Upper Ventina (7) · Plateau Rosa to Cime Bianche Laghi",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.cervinia.it/news/parte-della-pista-ventina-aperta-anche-dal-6-maggio",
+      "routing": {
+        "pisteWays": [23399485],
+        "liftWays": [],
+        "entryNodes": ["n253338760"]
+      },
+      "waypoints": [
+        { "name": "Plateau Rosa · Ventina piste entrance", "nodeId": "n253338760", "lon": 7.7091061, "lat": 45.933609 },
+        { "name": "Cime Bianche Laghi · piste 7 finish", "nodeId": "n253340862", "lon": 7.6803208, "lat": 45.9294674 }
+      ]
+    },
+    {
+      "id": "obere-national",
+      "name": "Zermatt · Obere National (8)",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.skiresort.com/en/ski-resort/zermatt-breuil-cervinia-valtournenche-matterhorn/test-result/slope-offering/",
+      "routing": {
+        "pisteWays": [30833002],
+        "liftWays": [],
+        "entryNodes": ["n241018616"]
+      },
+      "waypoints": [
+        { "name": "Obere National · piste 8 entrance", "nodeId": "n241018616", "lon": 7.7815963, "lat": 46.0179608 },
+        { "name": "Obere National · piste 8 finish", "nodeId": "n241069420", "lon": 7.7688925, "lat": 46.0257465 }
+      ]
+    },
+    {
+      "id": "furgg-to-furi",
+      "name": "Zermatt · Furgg–Furi (62)",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.skiresort.com/en/ski-resort/zermatt-breuil-cervinia-valtournenche-matterhorn/test-result/slope-offering/",
+      "routing": {
+        "pisteWays": [23398342, 311774720],
+        "liftWays": [],
+        "entryNodes": ["n253327115"]
+      },
+      "waypoints": [
+        { "name": "Furgg · piste 62 entrance", "nodeId": "n253327115", "lon": 7.7136353, "lat": 45.9881773 },
+        { "name": "Furi · piste 62 finish", "nodeId": "n708796541", "lon": 7.7313898, "lat": 46.0013226 }
+      ]
+    }
+  ]
+}

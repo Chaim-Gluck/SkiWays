@@ -1,0 +1,159 @@
+{
+  "resortId": "madonna-di-campiglio",
+  "name": "Campiglio Dolomiti di Brenta",
+  "scope": "overview",
+  "winterMap": "https://www.ski.it/ski/documenti-file/live/Ski_Map_Skiarea.pdf",
+  "routes": [
+    {
+      "id": "piste-cult-e-dolomitica-tour",
+      "name": "E · Dolomitica Tour via Rododendro (101)",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.ski.it/ski/documenti-file/live/Ski_Map_Skiarea.pdf",
+      "routing": {
+        "pisteWays": [286101749, 27242909, 286101766, 1595283688, 1133477541, 1229015048, 243640146, 1353356436],
+        "liftWays": [],
+        "entryNodes": ["n298987929"]
+      },
+      "waypoints": [
+        { "name": "Dos del Sabion · summit ski-out", "nodeId": "n298987929", "lon": 10.8063032, "lat": 46.1673608 },
+        { "name": "Rododendro (101) · stay on the red piste", "nodeId": "n298988054", "lon": 10.7966103, "lat": 46.1682352 },
+        { "name": "Prà Rodont · Campo Scuola (110) junction", "nodeId": "n13728451216", "lon": 10.786155, "lat": 46.1678983 },
+        { "name": "Fossadei · Variante Tulot (117) entrance", "nodeId": "n298987990", "lon": 10.7867805, "lat": 46.1690937 },
+        { "name": "Variante Tulot to Tulot B (100B)", "nodeId": "n2510199338", "lon": 10.7849934, "lat": 46.1762094 },
+        { "name": "Tulot · marked valley finish", "nodeId": "n2510199361", "lon": 10.7705835, "lat": 46.1767034 }
+      ]
+    },
+    {
+      "id": "piste-cult-f-dolomitica-star",
+      "name": "F · Dolomitica Star to Tulot",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.campigliodolomiti.it/it/skiarea/inverno/5-nere/pista-dolomitica",
+      "routing": {
+        "pisteWays": [286101749, 27242909, 462110484, 243640147, 243640142, 1353356436],
+        "liftWays": [],
+        "entryNodes": ["n298987929"]
+      },
+      "waypoints": [
+        { "name": "Dos del Sabion · summit ski-out", "nodeId": "n298987929", "lon": 10.8063032, "lat": 46.1673608 },
+        { "name": "Rododendro (101) to Variante Cioca 2 (113)", "nodeId": "n2510196155", "lon": 10.8038329, "lat": 46.1693299 },
+        { "name": "Variante (113) to Cioca 2 (108)", "nodeId": "n4575134564", "lon": 10.8026126, "lat": 46.1710325 },
+        { "name": "Cioca 2 (108) to Tulot A (100A)", "nodeId": "n4575134569", "lon": 10.7987096, "lat": 46.1740492 },
+        { "name": "Tulot A to Tulot B (100B)", "nodeId": "n2510199338", "lon": 10.7849934, "lat": 46.1762094 },
+        { "name": "Tulot · marked valley finish", "nodeId": "n2510199361", "lon": 10.7705835, "lat": 46.1767034 }
+      ]
+    },
+    {
+      "id": "tulot-a-b",
+      "name": "Pinzolo · Tulot (100 A/B)",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.ski.it/en/activities/black-slopes",
+      "routing": { "pisteWays": [243640142, 1353356436], "liftWays": [], "entryNodes": ["n4575134569"] },
+      "waypoints": [
+        { "name": "Tulot A · black piste entrance", "nodeId": "n4575134569", "lon": 10.7987096, "lat": 46.1740492 },
+        { "name": "Tulot · marked valley finish", "nodeId": "n2510199361", "lon": 10.7705835, "lat": 46.1767034 }
+      ]
+    },
+    {
+      "id": "spinale-direttissima",
+      "name": "Madonna · Spinale Direttissima (70)",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.ski.it/en/activities/black-slopes",
+      "routing": { "pisteWays": [27242815], "liftWays": [], "entryNodes": ["n298987368"] },
+      "waypoints": [
+        { "name": "Monte Spinale · piste 70 entrance", "nodeId": "n298987368", "lon": 10.8481169, "lat": 46.223134 },
+        { "name": "Madonna di Campiglio · piste 70 finish", "nodeId": "n298987234", "lon": 10.8298881, "lat": 46.2287689 }
+      ]
+    },
+    {
+      "id": "piste-cult-a-doss-orti",
+      "name": "A · Doss della Pesa–Orti–Marilleva 1400",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.ski.it/ski/documenti-file/live/Ski_Map_Skiarea.pdf",
+      "routing": {
+        "pisteWays": [107041757, 319980590, 107041760, 107041759],
+        "liftWays": [],
+        "entryNodes": ["n1230700284"]
+      },
+      "waypoints": [
+        { "name": "Doss della Pesa · Skiweg Orti entrance", "nodeId": "n1230700284", "lon": 10.815034, "lat": 46.2796725 },
+        { "name": "Orti · piste 25 entrance", "nodeId": "n1230700131", "lon": 10.8146022, "lat": 46.2845423 },
+        { "name": "Nera Marilleva · piste 26 entrance", "nodeId": "n1230700316", "lon": 10.8131248, "lat": 46.2908227 },
+        { "name": "Marilleva 1400 · Panciana base", "nodeId": "n335605709", "lon": 10.8119149, "lat": 46.3017682 }
+      ]
+    },
+    {
+      "id": "piste-cult-b-vigo-marilleva",
+      "name": "B · Monte Vigo–Marilleva 1400",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.ski.it/ski/documenti-file/live/Ski_Map_Skiarea.pdf",
+      "routing": {
+        "pisteWays": [42689120, 1494325810, 107041759],
+        "liftWays": [],
+        "entryNodes": ["n533883666"]
+      },
+      "waypoints": [
+        { "name": "Monte Vigo · Orso Bruno entrance", "nodeId": "n533883666", "lon": 10.8270551, "lat": 46.2753398 },
+        { "name": "Orso Bruno to Panciana", "nodeId": "n1230700386", "lon": 10.8204566, "lat": 46.2893944 },
+        { "name": "Marilleva 1400 · Panciana base", "nodeId": "n335605709", "lon": 10.8119149, "lat": 46.3017682 }
+      ]
+    },
+    {
+      "id": "piste-cult-c-vigo-mastellissima",
+      "name": "C · Monte Vigo–Mastellissima",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.ski.it/ski/documenti-file/live/Ski_Map_Skiarea.pdf",
+      "routing": {
+        "pisteWays": [42689120, 42733862, 908011729, 50844351, 329656436],
+        "liftWays": [],
+        "entryNodes": ["n533883666"]
+      },
+      "waypoints": [
+        { "name": "Monte Vigo · Orso Bruno entrance", "nodeId": "n533883666", "lon": 10.8270551, "lat": 46.2753398 },
+        { "name": "Bamby sector · Mastellina approach", "nodeId": "n529830686", "lon": 10.8325725, "lat": 46.2798121 },
+        { "name": "Mastellissima · piste 32 entrance", "nodeId": "n529830714", "lon": 10.8325571, "lat": 46.2879419 },
+        { "name": "Mastellissima · piste 32 finish", "nodeId": "n8431333873", "lon": 10.8371039, "lat": 46.3029637 }
+      ]
+    },
+    {
+      "id": "piste-cult-d-spolverino-folgarida",
+      "name": "D · Monte Spolverino–Folgarida",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.ski.it/ski/documenti-file/live/Ski_Map_Skiarea.pdf",
+      "routing": {
+        "pisteWays": [320770151, 10039585, 42689123, 42689124, 107057302, 320770620, 662321155, 908011721, 50843266, 908011734],
+        "liftWays": [],
+        "entryNodes": ["n529896407"]
+      },
+      "waypoints": [
+        { "name": "Monte Spolverino · start", "nodeId": "n529896407", "lon": 10.837608, "lat": 46.2855707 },
+        { "name": "Provetti · piste 5 entrance", "nodeId": "n533884218", "lon": 10.840465, "lat": 46.2873481 },
+        { "name": "Nera Folgarida · piste 1 entrance", "nodeId": "n648492444", "lon": 10.8529127, "lat": 46.292004 },
+        { "name": "Folgarida 1300 · piste 1 finish", "nodeId": "n82452379", "lon": 10.8595149, "lat": 46.303189 }
+      ]
+    },
+    {
+      "id": "canalone-miramonti",
+      "name": "Canalone Miramonti (91)",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.ski.it/en/activities/black-slopes",
+      "routing": {
+        "pisteWays": [47403567],
+        "liftWays": [],
+        "entryNodes": ["n603384079"]
+      },
+      "waypoints": [
+        { "name": "Miramonti chair summit · piste 91 start", "nodeId": "n603384079", "lon": 10.8188715, "lat": 46.23205715 },
+        { "name": "Madonna di Campiglio · piste 91 finish", "nodeId": "n6200986639", "lon": 10.8247572, "lat": 46.2326448 }
+      ]
+    }
+  ]
+}

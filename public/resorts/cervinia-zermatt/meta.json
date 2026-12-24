@@ -18,16 +18,16 @@
     "timezone": "Europe/Zurich",
     "infoUrl": "https://www.cervinia.it/en/impianti-e-piste"
   },
-  "generatedAt": "2026-09-07T20:35:06.756Z",
+  "generatedAt": "2026-12-24T13:05:21.377Z",
   "stats": {
     "resortId": "cervinia-zermatt",
-    "nodeCount": 829,
-    "edgeCount": 2094,
-    "pisteEdges": 869,
+    "nodeCount": 830,
+    "edgeCount": 2096,
+    "pisteEdges": 871,
     "liftEdges": 99,
     "connectorEdges": 1126,
     "meaningfulPoints": 333,
-    "reachableFromLifts": 822,
+    "reachableFromLifts": 823,
     "unreachableNodes": 7,
     "warningsByCode": {
       "coincident_nodes_unified": 1,

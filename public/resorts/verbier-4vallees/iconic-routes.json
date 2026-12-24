@@ -1,0 +1,24 @@
+{
+  "resortId": "verbier-4vallees",
+  "name": "Verbier – 4 Vallées",
+  "scope": "overview",
+  "winterMap": "https://www.veysonnaz.ch/en/Z13614/live-map-ski-area",
+  "routes": [
+    {
+      "id": "piste-de-l-ours",
+      "name": "Piste de l'Ours",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.veysonnaz.ch/en/V2857/the-piste-de-l-ours-ski-slope",
+      "routing": {
+        "pisteWays": [74118451],
+        "liftWays": [],
+        "entryNodes": ["n354970088"]
+      },
+      "waypoints": [
+        { "name": "Thyon 2000 · Les Drus top", "nodeId": "n354970088", "lon": 7.3657181, "lat": 46.1803765 },
+        { "name": "Mayens de l'Ours · gondola base", "nodeId": "n346674467", "lon": 7.363437, "lat": 46.1971429 }
+      ]
+    }
+  ]
+}

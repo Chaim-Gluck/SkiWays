@@ -1,0 +1,74 @@
+{
+  "resortId": "val-thorens-3vallees",
+  "name": "Les 3 Vallées",
+  "scope": "overview",
+  "winterMap": "https://www.les3vallees.com/en/guide/the-world-s-largest-ski-area/ski-area-map",
+  "routes": [
+    {
+      "id": "combe-du-vallon",
+      "name": "Méribel · Combe du Vallon",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.les3vallees.com/en/experiences/10-mythical-slopes",
+      "routing": { "pisteWays": [23455210], "liftWays": [], "entryNodes": ["n254014299"] },
+      "waypoints": [
+        { "name": "Mont Vallon · Combe du Vallon entrance", "nodeId": "n254014299", "lon": 6.608468643209397, "lat": 45.32952315646054 },
+        { "name": "Combe du Vallon · marked piste finish", "nodeId": "n254017780", "lon": 6.592457, "lat": 45.348695 }
+      ]
+    },
+    {
+      "id": "chapelets",
+      "name": "Chapelets",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.les3vallees.com/en/experiences/10-mythical-slopes",
+      "routing": {
+        "pisteWays": [31092330, 107160607],
+        "liftWays": [],
+        "entryNodes": ["n324663351"]
+      },
+      "waypoints": [
+        { "name": "Courchevel Moriond · Chapelets chairlift top", "nodeId": "n324663351", "lon": 6.661712, "lat": 45.386015 },
+        { "name": "Chapelets piste finish · Praline junction", "nodeId": "n2730176794", "lon": 6.666070406226243, "lat": 45.40022161930523 }
+      ]
+    },
+    {
+      "id": "jerusalem",
+      "name": "Saint-Martin · Jérusalem via Crêtes",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.les3vallees.com/en/experiences/10-mythical-slopes",
+      "routing": { "pisteWays": [92449426, 31097394, 1344844481, 1028752061, 563679487, 563679486], "liftWays": [], "entryNodes": ["n254017625"] },
+      "waypoints": [
+        { "name": "Tougnète · Saint Martin Express top", "nodeId": "n254017625", "lon": 6.5574152762487135, "lat": 45.36466470215979 },
+        { "name": "Crêtes · Jérusalem entrance", "nodeId": "n2376164444", "lon": 6.5532358, "lat": 45.3682262 },
+        { "name": "Jérusalem finish · Biolley junction", "nodeId": "n9484476555", "lon": 6.521520732234328, "lat": 45.37667568876436 }
+      ]
+    },
+    {
+      "id": "combe-de-rosael",
+      "name": "Orelle · Combe de Rosaël",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.les3vallees.com/en/experiences/10-mythical-slopes",
+      "routing": { "pisteWays": [1222284611, 256848047, 100078281, 22868720], "liftWays": [], "entryNodes": ["n241021650"] },
+      "waypoints": [
+        { "name": "Cime Caron · ski-out", "nodeId": "n241021650", "lon": 6.5602865, "lat": 45.2638718 },
+        { "name": "Col de l’Audzin · Combe de Rosaël entrance", "nodeId": "n245786081", "lon": 6.55784683118254, "lat": 45.26191673048418 },
+        { "name": "Orelle · Combe de Rosaël finish", "nodeId": "n9610790285", "lon": 6.566613157045785, "lat": 45.25680006137261 }
+      ]
+    },
+    {
+      "id": "fred-covili",
+      "name": "Les Menuires · Fred Covili",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.les3vallees.com/en/experiences/10-mythical-slopes",
+      "routing": { "pisteWays": [48413545, 104708856], "liftWays": [], "entryNodes": ["n254017701"] },
+      "waypoints": [
+        { "name": "Pointe de la Masse sector · Fred Covili entrance", "nodeId": "n254017701", "lon": 6.506315632067904, "lat": 45.29732861450869 },
+        { "name": "Fred Covili finish · Enverses junction", "nodeId": "n270328877", "lon": 6.516852955281161, "lat": 45.31492478596437 }
+      ]
+    }
+  ]
+}

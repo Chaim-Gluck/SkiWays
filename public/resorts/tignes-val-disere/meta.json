@@ -17,14 +17,14 @@
     "timezone": "Europe/Paris",
     "infoUrl": "https://www.tignes.net/en/"
   },
-  "generatedAt": "2026-09-07T20:37:13.591Z",
+  "generatedAt": "2026-12-24T12:19:57.506Z",
   "stats": {
     "resortId": "tignes-val-disere",
     "nodeCount": 1061,
-    "edgeCount": 2961,
+    "edgeCount": 2958,
     "pisteEdges": 1046,
     "liftEdges": 121,
-    "connectorEdges": 1794,
+    "connectorEdges": 1791,
     "meaningfulPoints": 427,
     "reachableFromLifts": 1055,
     "unreachableNodes": 6,

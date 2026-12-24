@@ -122,6 +122,22 @@ and apply identically to **every** resort — there is no per-resort graph code.
   climb and its routing cost, checks lift connectivity in both directions, and reports conflicts
   it cannot resolve. At Marilleva this corrects the eastbound approach to piste 24 without
   changing elevations or drawing new terrain.
+- **Preserve reviewed one-way lift approaches.** A `reviewedLiftApproaches` entry with
+  `oneWay` matches the mapped line to the exact lift boarding point, keeps its measured
+  elevation and difficulty, and removes the reverse and explicitly identified inferred
+  shortcuts. At Sozzine, the 116 m Pegrà bridge approach (`w206990317`) is one-way into
+  the chairlift base even though the DEM makes the two endpoints nearly level.
+- **Keep traced junctions separate from station access.** `reviewedPisteJunctions`
+  restores a short source-tagged one-way fragment after compilation. It retracts
+  matching duplicates and inferred links only within the reviewed junction, preserving
+  lift reachability in both directions. At Passo Paradiso this keeps the mapped route
+  from 39 via 40 to the entrance of 37, while keeping the separate mapped approach
+  to the gondola.
+- **Retract reviewed snap shortcuts without keying on generated IDs.**
+  `reviewedSnapShortcutRemovals` resolves a projected node by its OSM anchor and
+  source way, then removes only selected inferred connectors if lift access
+  survives in both directions. Face de Bellevarde retains the mapped crossing
+  via Verte and Fontaine Froide.
 - **A pass that re-derives another pass's decision must use that pass's own constant.** The
   `oneway=no` grant above is decided in `buildGraph` under `maxTraverseClimb` (8 m), because the tag
   waives only the *gradient* half of the test. `applyOverrides` then re-derives direction after every
@@ -2734,9 +2750,12 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
 ### Iconic routes (Sella Ronda clockwise/anti-clockwise, and friends)
 A third routing mode beside "A → B" and "longest run": follow a resort's **signposted iconic line**.
 The Iconic tab loads optional hand-curated `public/resorts/<id>/iconic-routes.json` separately
-from generated map data. Sellaronda Orange and Green also include reviewed routing IDs, signed
-lift directions, and entry nodes. Replays use the existing planner with strict way ID filters;
-neither an inferred link nor an unconstrained reroute can stand in for the circuit.
+from generated map data. Navigable presets include reviewed routing IDs, signed lift directions,
+and entry nodes. For a point-to-point route use `direction: "descent"`, `loop: false`, ordered
+waypoints with distinct start and finish, and the first waypoint as its sole `entryNodes` entry.
+An optional approach ends at that start; it does not change the preset's finish. Replays use the
+existing planner with strict way ID filters; neither inferred links nor an unconstrained reroute
+can stand in for the marked route.
 Preset recovery is not available until it can preserve those same constraints.
 Model it as `waypoints[] + loop: boolean` - a circuit (Sella Ronda) is the
 `loop: true` case, and most resorts' iconic line is a point-to-point descent, which is why the
@@ -2849,7 +2868,7 @@ visible in the panel, result notices and live navigation notice as appropriate.
 `cerviniaRestrictions` uses reviewed identities plus physical/provenance tripwires, not
 the diagnostic candidate/alias list. `F`/`HP` alone may restrict; unknowns never imply open.
 As of 17 November 2026, `cerviniaReviewedMappings` plus `cerviniaReviewedExpansion` cover
-**17 lift services and 15 pistes**, resolving to 109 distinct edges in the shipped graph.
+**17 lift services and 15 pistes**, resolving to 111 distinct edges after the Plateau Rosa source refresh.
 These are reviewed identities, not a promise the partial feed reports every resort item.
 An explicit lift `liftName` alias still requires the reviewed type and physical chain.
 Per-way `pisteName` records Bontadini 2's differently labelled upper pieces; `connectorOnly`
@@ -2887,7 +2906,7 @@ composition and navigation holds. Madonna's route provenance records **retrieval
 a fabricated source-update time; the source ID must never remain hard-coded to Cervinia.
 Source-specific eligibility and reviewed membership remain separate. The trial is partial:
 unclear source identity, whole-run extent, grading and activity cases remain held.
-The expanded Madonna registry covers **56 lifts / 94 pistes, 151 source rows / 487 graph
+The expanded Madonna registry covers **56 lifts / 94 pistes, 151 source rows / 488 graph
 edges** against the 169-row reference snapshot. Two lift entries and twelve piste entries
 are explicitly mapped-layout/section-only, not complete. Of the other 18 entries, 16 are
 activities or composite itineraries; Carlo Magno and Plaza lack routable matches. Colarin's

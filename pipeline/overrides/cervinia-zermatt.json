@@ -48,12 +48,32 @@
     }
   ],
   "_comment_zermatt_village": "n253323900 <-> n240240207: Zermatt village. The runs and paths ending on the Moosstrasse / Zen Steckenstrasse side of the village (16 nodes, incl. the Zmutt ski route) had no link to the Matterhorn Express base 100 m away and 9 m higher, so the whole lower-village side was a trapped basin. Zermatt is car-free and skiers routinely walk or skate the last block between a run-out and a lift station, so this is a flat traverse both ways.",
+  "removeConnectors": [
+    {
+      "from": "n342765389",
+      "to": "n313756200",
+      "why": "The official map joins pistes 84 and 87 into 81 at the Plateau Rosa 1 base, not at the higher intersection between 84 and the separate mapped connector to 83. Do not infer a direct shortcut from that higher intersection."
+    },
+    {
+      "from": "n563317855",
+      "to": "n313756200",
+      "why": "Replace any automatic link between these nodes with the one-way, field-reviewed inferred connector below."
+    }
+  ],
   "addConnectors": [
     {
       "from": "n253323900",
       "to": "n240240207",
       "kind": "flat_traverse",
       "bidirectional": true
+    },
+    {
+      "from": "n563317855",
+      "to": "n313756200",
+      "kind": "skiable_down",
+      "bidirectional": false,
+      "synthetic": true,
+      "why": "The Cervino skirama confirms the ski connection at Plateau Rosa 1. The reviewer confirmed on the snow that the displayed straight line from the 84/87 run-out to the 83/81 junction matches the skiable crossing. Retain inferred provenance because OSM provides no connecting way."
     }
   ],
   "ignoreReversals": [

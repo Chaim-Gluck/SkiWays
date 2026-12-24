@@ -662,6 +662,10 @@
       "iconicLoading": "Loading iconic routes…",
       "iconicError": "Couldn't load the iconic routes for this resort.",
       "iconicOverview": "Select a direction to highlight its numbered landmarks, starting in Selva.",
+      "iconicDescentOverview": "Follow this classic route from its marked start to its finish.",
+      "iconicDescentStart": "Start the classic route",
+      "iconicDescentHint": "Start at {{start}} and finish at {{finish}}. Check the resort's current piste and lift status.",
+      "iconicDescentOnly": "Plan from the start",
       "iconicNavigationUnavailable": "Navigation is not available until the routes between these landmarks are confirmed against the official signage.",
       "iconicNoRoute": "No complete signed route is available with your current settings, closures, and known lift hours.",
       "iconicNoReroute": "Automatic rerouting is unavailable on this signed route.",
@@ -673,6 +677,7 @@
       "iconicHoursNote": "The loop returns to this entry. Check the resort's current lift status before setting out.",
       "iconicWaypoint": "Landmark {{number}}: {{name}}",
       "iconicDirection": {
+        "descent": "Point to point",
         "clockwise": "Clockwise · Orange",
         "counterclockwise": "Counterclockwise · Green"
       },

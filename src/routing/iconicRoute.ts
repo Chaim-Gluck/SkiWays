@@ -13,20 +13,22 @@ export function planIconicRoute(
   graph: ResortGraph, preset: IconicRouteOverview, entry: string, from: string,
   prefs: Preferences, closedKeys: string[], at: Date,
 ): PlanResult {
-  const circuit = resolveCircuit(graph, preset);
+  const circuit = resolvePreset(graph, preset);
   if (!circuit || !preset.routing?.entryNodes.includes(entry)) return unavailable();
   const start = circuit.ring.indexOf(entry);
   if (start < 0) return unavailable();
-  const stops = rotateAfter(circuit.ring, start).slice(0, -1);
+  if (!preset.loop && start !== 0) return unavailable();
+  const stops = preset.loop ? rotateAfter(circuit.ring, start).slice(0, -1) : circuit.ring.slice(1, -1);
+  const finish = preset.loop ? entry : circuit.ring.at(-1)!;
   const request = { resortId: graph.resortId, prefs, closedKeys };
   const result = planWithApproach(graph, request, from, entry, at, arrival =>
-    planLoop(graph, preset, entry, stops, circuit.signed, prefs, closedKeys, arrival));
+    planSignedItinerary(graph, preset, entry, finish, stops, circuit.signed, prefs, closedKeys, arrival));
   if (!result.routes.length && result.error?.key !== 'app.approach.noRoute') return unavailable();
   return { ...result, routes: result.routes.map(route => ({ ...route, signedCircuit: preset.id })) };
 }
 
-function resolveCircuit(graph: ResortGraph, preset: IconicRouteOverview) {
-  if (!preset.routing || !preset.loop) return null;
+function resolvePreset(graph: ResortGraph, preset: IconicRouteOverview) {
+  if (!preset.routing) return null;
   const nodes = new Map(graph.nodes.map(node => [node.id, node]));
   const resolved = preset.waypoints.map(point => {
     const node = nodes.get(point.nodeId);
@@ -46,13 +48,13 @@ function rotateAfter(ring: string[], i: number): string[] {
   return [...ring.slice(i + 1), ...ring.slice(0, i + 1)];
 }
 
-function planLoop(
-  graph: ResortGraph, preset: IconicRouteOverview, entry: string, stops: string[], signed: ReadonlySet<string>,
+function planSignedItinerary(
+  graph: ResortGraph, preset: IconicRouteOverview, entry: string, finish: string, stops: string[], signed: ReadonlySet<string>,
   prefs: Preferences, closedKeys: string[], at: Date,
 ): PlanResult {
   const result = planItinerary(graph, {
-    resortId: graph.resortId, prefs, closedKeys, fromNodeId: entry, toNodeId: entry, timing: { mode: 'now' },
-  }, stops, at, stops.concat(entry).map(() => signed));
+    resortId: graph.resortId, prefs, closedKeys, fromNodeId: entry, toNodeId: finish, timing: { mode: 'now' },
+  }, stops, at, stops.concat(finish).map(() => signed));
   return { ...result, routes: result.routes.map(route => ({ ...route, signedCircuit: preset.id })) };
 }
 
@@ -108,7 +110,7 @@ export function planNearestIconicRoute(
   graph: ResortGraph, preset: IconicRouteOverview, from: string, prefs: Preferences, closedKeys: string[], at: Date,
   atOriginOnly = false,
 ): PlanResult {
-  const circuit = resolveCircuit(graph, preset);
+  const circuit = preset.loop ? resolvePreset(graph, preset) : null;
   if (!circuit) return unavailable();
   const index = new GraphIndex(graph);
   if (!index.node(from)) return { routes: [], error: { key: 'app.approach.noMatch' } };
@@ -119,7 +121,7 @@ export function planNearestIconicRoute(
   for (const path of fastestPathsTo(index, from, destinations, prefs, at, closed)) {
     const arrival = new Date(at.getTime() + path.totalSeconds * 1000);
     for (const stops of candidates.get(path.destination) ?? []) {
-      const loop = planLoop(graph, preset, path.destination, stops, circuit.signed, prefs, closedKeys, arrival);
+      const loop = planSignedItinerary(graph, preset, path.destination, path.destination, stops, circuit.signed, prefs, closedKeys, arrival);
       const routes = prependApproach(graph, request, path.edges, loop.routes, at)
         .map(route => ({ ...route, signedCircuit: preset.id }));
       if (routes.length) return { routes };

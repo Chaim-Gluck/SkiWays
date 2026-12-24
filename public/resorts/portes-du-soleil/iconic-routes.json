@@ -1,0 +1,81 @@
+{
+  "resortId": "portes-du-soleil",
+  "name": "Portes du Soleil",
+  "scope": "overview",
+  "winterMap": "https://www.portesdusoleil.com/app/uploads/lesportesdusoleil/2026/11/PDS_PLAN-HIVER-2026-27_AVORIAZ.pdf",
+  "routes": [
+    {
+      "id": "abricotine",
+      "name": "Avoriaz · Abricotine",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.portesdusoleil.com/app/uploads/lesportesdusoleil/2026/11/PDS_PLAN-HIVER-2026-27_AVORIAZ.pdf",
+      "routing": {
+        "pisteWays": [29283990, 32235253, 749945604, 329029263, 329029267, 749945610, 329029270],
+        "liftWays": [],
+        "entryNodes": ["n1625515260"]
+      },
+      "waypoints": [
+        { "name": "Mossettes sector · Abricotine entrance", "nodeId": "n1625515260", "lon": 6.8153321, "lat": 46.191832 },
+        { "name": "Abricotine · Cuboré fork", "nodeId": "n7012682631", "lon": 6.8120759, "lat": 46.1820105 },
+        { "name": "Abricotine · La Lécherette merge", "nodeId": "n3358488303", "lon": 6.7919731, "lat": 46.1968394 }
+      ]
+    },
+    {
+      "id": "ripaille-grand-paradis",
+      "name": "Champéry · Ripaille to Grand-Paradis",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.regiondentsdumidi.ch/fr/899111-piste-ripaille-grand-paradis-11138/",
+      "routing": { "pisteWays": [24900089, 434923644, 434923646, 1055323405, 327304848, 434923645, 434923647], "liftWays": [], "entryNodes": ["n1625501778"] },
+      "waypoints": [
+        { "name": "Pointe de Ripaille · marked entrance", "nodeId": "n1625501778", "lon": 6.8116771499999995, "lat": 46.17029995 },
+        { "name": "Grand-Paradis · Ripaille piste finish", "nodeId": "n3340425923", "lon": 6.8588361, "lat": 46.1633601 }
+      ]
+    },
+    {
+      "id": "le-linga",
+      "name": "Châtel · Le Linga",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.chatel.com/skier/domaines-skiables/",
+      "routing": { "pisteWays": [1010800533], "liftWays": [], "entryNodes": ["n340075026"] },
+      "waypoints": [
+        { "name": "Le Linga · marked entrance", "nodeId": "n340075026", "lon": 6.8170179, "lat": 46.2303732 },
+        { "name": "Châtel · Le Linga finish", "nodeId": "n9325615928", "lon": 6.8221231786855565, "lat": 46.25410832564434 }
+      ]
+    },
+    {
+      "id": "coupe-du-monde",
+      "name": "Coupe du Monde",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.avoriaz.com/decouvrir/blog/les-pistes-d-avoriaz-a-ne-pas-louper/",
+      "routing": {
+        "pisteWays": [30684523, 749926525, 749926523],
+        "liftWays": [],
+        "entryNodes": ["n339319490"]
+      },
+      "waypoints": [
+        { "name": "Coupe du Monde start · Jean Vuarnet junction", "nodeId": "n339319490", "lon": 6.7685463, "lat": 46.1817087 },
+        { "name": "Les Prodains sector · Coupe du Monde finish", "nodeId": "n4207795561", "lon": 6.7589049, "lat": 46.1838566 }
+      ]
+    },
+    {
+      "id": "didier-defago",
+      "name": "Didier Défago",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.portesdusoleil.com/app/uploads/lesportesdusoleil/2026/11/PDS_PLAN-HIVER-2026-27_RDDM.pdf",
+      "routing": {
+        "pisteWays": [49591064],
+        "liftWays": [],
+        "entryNodes": ["n695589686"]
+      },
+      "waypoints": [
+        { "name": "Didier Défago 35 · Planaille junction", "nodeId": "n695589686", "lon": 6.8449365, "lat": 46.2034512 },
+        { "name": "Didier Défago 35 · Tovassière junction", "nodeId": "n1623406400", "lon": 6.8299172, "lat": 46.211229 }
+      ]
+    }
+  ]
+}

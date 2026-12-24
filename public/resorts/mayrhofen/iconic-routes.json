@@ -1,0 +1,43 @@
+{
+  "resortId": "mayrhofen",
+  "name": "Mayrhofen",
+  "scope": "overview",
+  "winterMap": "https://www.mayrhofen.at/en/mountopolis/winter/piste-map-open-lifts",
+  "routes": [
+    {
+      "id": "harakiri",
+      "name": "Harakiri (34)",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.mayrhofen.at/en/mountopolis/winter/harakiri",
+      "routing": {
+        "pisteWays": [29191263],
+        "liftWays": [],
+        "entryNodes": ["n286435661"]
+      },
+      "waypoints": [
+        { "name": "Harakiri entrance · 6er Knorren top", "nodeId": "n286435661", "lon": 11.8074313, "lat": 47.1714107 },
+        { "name": "Harakiri end · piste 10 junction", "nodeId": "n321005639", "lon": 11.80000525, "lat": 47.178813500000004 }
+      ]
+    },
+    {
+      "id": "ahorn-valley-run",
+      "name": "Ahorn Valley Run",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://zillertal.intermaps.com/mayrhofen?lang=en",
+      "routing": {
+        "pisteWays": [31892247, 51781542, 1135475547, 141323625, 475498015, 51519932],
+        "liftWays": [],
+        "entryNodes": ["n1416604005"]
+      },
+      "waypoints": [
+        { "name": "Ahornbahn · Ahorn Nord ski-out (2)", "nodeId": "n1416604005", "lon": 11.8706618, "lat": 47.1362963 },
+        { "name": "Ahorn Nord · Ebenwald junction", "nodeId": "n357164656", "lon": 11.8653643, "lat": 47.1358398 },
+        { "name": "Ebenwald (4) · AlbertAdler fork", "nodeId": "n660751957", "lon": 11.8615755, "lat": 47.1371305 },
+        { "name": "Ahorn Talabfahrt (5) entrance", "nodeId": "n658771976", "lon": 11.8532826, "lat": 47.1428355 },
+        { "name": "Mayrhofen · Ahorn Talabfahrt finish", "nodeId": "n658772116", "lon": 11.860341833333335, "lat": 47.16001120000001 }
+      ]
+    }
+  ]
+}

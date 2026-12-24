@@ -62,10 +62,12 @@ export function IconicRoutesPanel({ resortId, selectedId, onSelect, onSki, onCle
               <Chip key={route.id} size="small" onClick={() => onSelect(overview.name, route, false)} aria-pressed={route.id === selectedId}
                 color={route.direction === 'clockwise' ? 'warning' : 'success'}
                 variant={route.id === selectedId ? 'filled' : 'outlined'}
-                label={t(`app.resort.iconicDirection.${route.direction}`)} />
+                label={route.name ? <bdi>{route.name}</bdi> : t(`app.resort.iconicDirection.${route.direction}`)} />
             ))}
           </Box>
-          <Typography variant="body2" color="text.secondary">{t('app.resort.iconicOverview')}</Typography>
+          <Typography variant="body2" color="text.secondary">
+            {t(selected.loop ? 'app.resort.iconicOverview' : 'app.resort.iconicDescentOverview')}
+          </Typography>
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
             <Button size="small" variant="outlined" startIcon={<MapIcon />}
               onClick={() => onSelect(overview.name, selected, true)}>{t('common.showOnMap')}</Button>

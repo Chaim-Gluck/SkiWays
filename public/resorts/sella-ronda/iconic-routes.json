@@ -51,6 +51,103 @@
         { "name": "Colfosco · Borest", "nodeId": "n2609297154", "lon": 11.8541009, "lat": 46.5498197 },
         { "name": "Gardena sector · Frara summit", "nodeId": "n2345318482", "lon": 11.8119417, "lat": 46.5559602 }
       ]
+    },
+    {
+      "id": "saslong",
+      "name": "Val Gardena · Saslong",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.valgardena.it/en/winter-holidays-dolomites/ski-resort-val-gardena/",
+      "routing": { "pisteWays": [30002144], "liftWays": [], "entryNodes": ["n330275296"] },
+      "waypoints": [
+        { "name": "Saslong · black piste entrance", "nodeId": "n330275296", "lon": 11.7527225, "lat": 46.5389244 },
+        { "name": "Santa Cristina · Saslong finish", "nodeId": "n330278197", "lon": 11.730152255751124, "lat": 46.55662077427841 }
+      ]
+    },
+    {
+      "id": "la-longia",
+      "name": "Val Gardena · La Longia from Seceda",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.valgardena.it/en/holidays-dolomites/dolomites-experiences/detail/the-legendary-8-in-val-gardena/",
+      "routing": {
+        "pisteWays": [1483654069, 208728569, 1483654492, 30136518],
+        "liftWays": [],
+        "entryNodes": ["n332084392"]
+      },
+      "waypoints": [
+        { "name": "Seceda · Fermeda chairlift summit", "nodeId": "n332084392", "lon": 11.7272376, "lat": 46.6005397 },
+        { "name": "Monte Fermeda to Curona", "nodeId": "n329693341", "lon": 11.7247556, "lat": 46.5978129 },
+        { "name": "Curona to La Longia", "nodeId": "n329693360", "lon": 11.7252799, "lat": 46.5929743 },
+        { "name": "Ortisei · Seceda valley station", "nodeId": "n1638308249", "lon": 11.6750721, "lat": 46.5764208 }
+      ]
+    },
+    {
+      "id": "gran-risa",
+      "name": "Alta Badia · Gran Risa (17)",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.skiresort.com/en/ski-resort/alta-badia/test-result/slope-offering/",
+      "routing": { "pisteWays": [30074439], "liftWays": [], "entryNodes": ["n331252292"] },
+      "waypoints": [
+        { "name": "Piz La Ila · Gran Risa entrance", "nodeId": "n331252292", "lon": 11.9064898, "lat": 46.5655553 },
+        { "name": "La Villa · Gran Risa finish", "nodeId": "on527153916", "lon": 11.9009436, "lat": 46.5801495 }
+      ]
+    },
+    {
+      "id": "sourasass",
+      "name": "Arabba · Sourasass (5)",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.skiresort.com/en/ski-resort/arabba-marmolada/test-result/slope-offering/",
+      "routing": { "pisteWays": [261752048], "liftWays": [], "entryNodes": ["n360629290"] },
+      "waypoints": [
+        { "name": "Porta Vescovo sector · Sourasass entrance", "nodeId": "n360629290", "lon": 11.8680554, "lat": 46.4757831 },
+        { "name": "Sourasass · marked piste finish", "nodeId": "n360589055", "lon": 11.8721188, "lat": 46.4863112 }
+      ]
+    },
+    {
+      "id": "bellunese",
+      "name": "Marmolada · Bellunese to Malga Ciapèla",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.funiviemarmolada.com/cosa-fare-in-inverno/sciare-in-marmolada/#bellunese",
+      "routing": {
+        "pisteWays": [102260532, 24310340, 570345968, 32126293, 923054924, 923054925],
+        "liftWays": [],
+        "entryNodes": ["n312683472"]
+      },
+      "waypoints": [
+        { "name": "Punta Rocca · Bellunese entrance", "nodeId": "n312683472", "lon": 11.8623795, "lat": 46.4336487 },
+        { "name": "Bellunese to Padon (50)", "nodeId": "n619151618", "lon": 11.891359, "lat": 46.4528442 },
+        { "name": "Padon to Val d’Arei (52)", "nodeId": "n263483616", "lon": 11.9035077, "lat": 46.450614 },
+        { "name": "Val d’Arei (53) · valley run-out", "nodeId": "n360627532", "lon": 11.9070996, "lat": 46.4427363 },
+        { "name": "Malga Ciapèla · Marmolada cable-car base", "nodeId": "n312683469", "lon": 11.91082735, "lat": 46.42764805 }
+      ]
+    },
+    {
+      "id": "vulcano",
+      "name": "Val di Fassa · Vulcano",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.fassa.com/en/ski-lifts-slopes/ski-areas/buffaure-ciampac",
+      "routing": { "pisteWays": [331371637], "liftWays": [], "entryNodes": ["n3384314664"] },
+      "waypoints": [
+        { "name": "Buffaure · Vulcano entrance", "nodeId": "n3384314664", "lon": 11.7191771, "lat": 46.4276592 },
+        { "name": "Pozza di Fassa · Vulcano finish", "nodeId": "n533971846", "lon": 11.6989965, "lat": 46.4271763 }
+      ]
+    },
+    {
+      "id": "ciampac",
+      "name": "Val di Fassa · Ciampac to Alba",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://www.fassa.com/en/ski-lifts-slopes/ski-areas/buffaure-ciampac",
+      "routing": { "pisteWays": [208093053], "liftWays": [], "entryNodes": ["n8401508285"] },
+      "waypoints": [
+        { "name": "Ciampac · black piste entrance", "nodeId": "n8401508285", "lon": 11.772182, "lat": 46.4456008 },
+        { "name": "Alba di Canazei · Ciampac finish", "nodeId": "n626852077", "lon": 11.7887684, "lat": 46.4577416 }
+      ]
     }
   ]
 }

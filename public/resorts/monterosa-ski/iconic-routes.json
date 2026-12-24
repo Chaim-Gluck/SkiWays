@@ -1,0 +1,24 @@
+{
+  "resortId": "monterosa-ski",
+  "name": "Monterosa Ski",
+  "scope": "overview",
+  "winterMap": "https://monterosaski.eu/en/in-tempo-reale/skirama/monterosa-ski-3-valli",
+  "routes": [
+    {
+      "id": "olen",
+      "name": "Olen (V3)",
+      "direction": "descent",
+      "loop": false,
+      "source": "https://monterosaski.eu/en/experiences/which-lifts-and-slopes-are-open-25257",
+      "routing": {
+        "pisteWays": [87656316, 560997470],
+        "liftWays": [],
+        "entryNodes": ["n567054159"]
+      },
+      "waypoints": [
+        { "name": "Bodwitch junction · Olen start", "nodeId": "n567054159", "lon": 7.8759122, "lat": 45.8726191 },
+        { "name": "Mullero junction · Olen finish", "nodeId": "n373908674", "lon": 7.900813599999999, "lat": 45.866033349999995 }
+      ]
+    }
+  ]
+}
