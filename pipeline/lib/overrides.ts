@@ -51,6 +51,8 @@ export interface Overrides {
    * routing graph so routes never board them.
    */
   removeLifts?: { liftName: string }[];
+  /** Preserve manual closures for a renamed lift or piste with an exact source way and current key. */
+  legacyClosureKeys?: { wayId: number; current: string; previous: string }[];
   /**
    * Reclassify a piste (that is really a lift OSM mis-tagged as piste:type=connection) into a
    * lift of the given type. `bidirectional` (e.g. a funicular) keeps both travel directions.

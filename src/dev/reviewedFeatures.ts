@@ -7,8 +7,10 @@ export type ReviewedFeature =
   | { kind: 'lift'; name: string; liftType: LiftType; liftName?: string; line: ReviewedLine;
       /** When reviewed explicitly, every chain segment must retain this download provision. */
       download?: boolean;
-      /** Independently surveyed single-edge lift sharing the same compiled station nodes. */
-      sharedStationsWith?: { name: string; line: ReviewedLine } }
+      /** Require the exact mapped lift rather than accepting a relabelled nearby lift. */
+      liftWayId?: number;
+      /** Close parallel lifts can be indistinguishable at the normal 15 m tolerance. */
+      exactAlignment?: boolean }
   | { kind: 'piste'; pisteRef: string; pisteName: string;
       /** A new unnumbered same-name way needs a fresh whole-feature review too. */
       guardUnnumbered?: boolean;
@@ -164,21 +166,21 @@ function liftEdges(
   const neighbours = graph.edges.filter(edge => !edge.custom && !edge.synthetic && edge.kind === 'lift'
       && edge.liftType === mapping.liftType && serviceNodes.has(edge.from) && serviceNodes.has(edge.to)
       && !owned.has(edge));
-  const parallel = mapping.sharedStationsWith;
-  if (!parallel) return neighbours.length ? null : nearby[0];
-  const [ours] = nearby[0];
-  const [peer] = neighbours;
-  if (nearby[0].length !== 1 || neighbours.length !== 1 || ours.isDownload || peer.isDownload
-      || peer.liftName !== parallel.name || peer.from !== ours.from || peer.to !== ours.to
-      || !edgeIsValid(peer, nodes)) return null;
-  // These two lift lines are closer than the normal drift tolerance. Match the
-  // unsnapped geometry itself in both directions so a swap cannot pass by proximity.
-  const matches = (edge: GraphEdge, reference: GeoPoint[]) =>
-    haversineM(edge.geometry[0], reference[0]) <= 1
-      && haversineM(edge.geometry.at(-1)!, reference.at(-1)!) <= 1
-      && [...samples(edge.geometry)].every(point => projectOnPolyline(point, reference).dist <= 1)
-      && [...samples(reference)].every(point => projectOnPolyline(point, edge.geometry).dist <= 1);
-  if (!matches(ours, line) || !matches(peer, referenceLine(parallel.line))) return null;
+  if (neighbours.length) return null;
+  if (mapping.liftWayId !== undefined) {
+    const mapped = graph.edges.filter(edge => edge.kind === 'lift' && !edge.custom && !edge.synthetic
+      && edge.liftWayId === mapping.liftWayId);
+    if (mapped.length !== owned.size || mapped.some(edge => !owned.has(edge))) return null;
+  }
+  if (mapping.exactAlignment) {
+    // Check the cable itself; compiled station nodes can be snapped to a nearby lift.
+    const [edge] = nearby[0];
+    if (nearby[0].length !== 1 || edge.isDownload
+      || haversineM(edge.geometry[0], line[0]) > 1
+      || haversineM(edge.geometry.at(-1)!, line.at(-1)!) > 1
+      || [...samples(edge.geometry)].some(point => projectOnPolyline(point, line).dist > 1)
+      || [...samples(line)].some(point => projectOnPolyline(point, edge.geometry).dist > 1)) return null;
+  }
   return nearby[0];
 }
 
@@ -195,11 +197,12 @@ function pisteEdges(
     way.id, way.pisteRef === undefined ? mapping.pisteRef : way.pisteRef,
   ]));
   const names = new Set([...expectedNames.values()].filter(name => name !== null));
+  const relatedRefs = new Set([mapping.pisteRef, ...expectedRefs.values()].filter(ref => ref !== null));
   if (graph.edges.some(edge => {
     const { pisteRef, pisteName } = edge.sourcePisteLabel ?? edge;
     return !edge.custom && !edge.synthetic
-      && (pisteRef === mapping.pisteRef || (mapping.guardUnnumbered && !pisteRef))
-      && (names.has(pisteName ?? '') || (mapping.exclusiveRef && pisteRef === mapping.pisteRef))
+      && ((names.has(pisteName ?? '') && (relatedRefs.has(pisteRef ?? '') || (mapping.guardUnnumbered && !pisteRef)))
+        || (mapping.exclusiveRef && pisteRef === mapping.pisteRef))
       && (edge.srcWayId === undefined || !ways.has(edge.srcWayId));
   })) return null;
   const edges = graph.edges.filter(edge => !edge.custom && edge.srcWayId !== undefined && ways.has(edge.srcWayId));

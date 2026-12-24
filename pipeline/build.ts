@@ -31,6 +31,8 @@ import { dropTraversesAlongSurfaceLifts } from './lib/surfaceLiftParallel';
 import { dropSyntheticRoadCrossings } from './lib/roadCrossing';
 import { printReport, reachableFromLiftStations, validateGraph } from './lib/validate';
 import { emitResort } from './lib/emit';
+import { preserveEdgeIds } from './lib/stableEdgeIds';
+import { liftClosureKey, pisteClosureKey } from '../src/routing/closures';
 import { auditGraph, auditSummary, acceptedDeadEndNodes } from './_phantoms';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -330,6 +332,25 @@ async function buildResort(resort: Resort, opts: { refresh: boolean; ttlDays: nu
   graph = snapShortcuts.graph;
   for (const edge of snapShortcuts.dropped) console.log(`  removed reviewed snap shortcut: ${edge.from} -> ${edge.to}`);
   for (const candidate of snapShortcuts.review) console.warn(`  reviewed snap shortcut: ${candidate}`);
+
+  const previousGraphPath = path.join(PUBLIC_DIR, 'resorts', resort.id, 'graph.json');
+  if (fs.existsSync(previousGraphPath)) {
+    const previous: typeof graph = JSON.parse(fs.readFileSync(previousGraphPath, 'utf8'));
+    if (previous.resortId !== graph.resortId) throw new Error(`Wrong previous graph at ${previousGraphPath}`);
+    graph = { ...graph, edges: preserveEdgeIds(graph.edges, previous.edges) };
+  }
+  for (const { wayId, current, previous } of ov?.legacyClosureKeys ?? []) {
+    let found = false;
+    graph = { ...graph, edges: graph.edges.map(edge => {
+      if (edge.custom || edge.synthetic) return edge;
+      const lift = edge.kind === 'lift';
+      const way = lift ? edge.liftWayId : edge.srcWayId;
+      if (way !== wayId || (lift ? liftClosureKey(edge) : pisteClosureKey(edge)) !== current) return edge;
+      found = true;
+      return { ...edge, legacyClosureKeys: [...new Set([...(edge.legacyClosureKeys ?? []), previous])] };
+    }) };
+    if (!found) console.warn(`  saved closure alias: w${wayId} no longer matches ${current}`);
+  }
 
   const report = validateGraph(graph);
   printReport(report);

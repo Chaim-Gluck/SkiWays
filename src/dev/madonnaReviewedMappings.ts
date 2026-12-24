@@ -442,7 +442,7 @@ export const MADONNA_REVIEWED_MAPPINGS: readonly MadonnaReviewedMapping[] = [
         [10.824177250000002, 46.232592],
         [10.8241337, 46.2326153],
         [10.8212893, 46.232341],
-        [10.8188715, 46.23205715]
+        [10.8189345, 46.2320731]
       ]
     }
   },
@@ -517,7 +517,8 @@ export const MADONNA_REVIEWED_MAPPINGS: readonly MadonnaReviewedMapping[] = [
     "feature": {
       "kind": "lift",
       "name": "Pinzolo Campiglio express III Colarin-Patascoss",
-      "liftName": "Pinzolo Campiglio express III",
+      "liftName": "Colarin-Patascoss - Pinzolo Campiglio express III",
+      "liftWayId": 223679392,
       "liftType": "gondola",
       "download": true,
       "line": [
@@ -567,12 +568,14 @@ export const MADONNA_REVIEWED_MAPPINGS: readonly MadonnaReviewedMapping[] = [
       "kind": "lift",
       "name": "Pinzolo - Pra Rodont",
       "liftName": "Pinzolo - Prà Rodont",
+      "liftWayId": 27242879,
       "liftType": "gondola",
       "download": true,
       "line": [
         [10.7657124, 46.1635157],
         [10.7833546, 46.1666449],
-        [10.7859856, 46.1671395]
+        [10.7852193, 46.1669914],
+        [10.78622, 46.1671817]
       ]
     }
   },
@@ -813,12 +816,14 @@ export const MADONNA_REVIEWED_MAPPINGS: readonly MadonnaReviewedMapping[] = [
     "feature": {
       "kind": "lift",
       "name": "Pinzolo Campiglio express I Puza dai Fo-Plaza",
-      "liftName": "Pinzolo Campiglio express I",
+      "liftName": "Plaza-Puza dai Fò - Pinzolo Campiglio express I",
+      "liftWayId": 242496883,
       "liftType": "gondola",
       "download": true,
       "line": [
         [10.819759000000001, 46.1977254],
-        [10.817059, 46.187788]
+        [10.8185355, 46.1932247],
+        [10.8170483, 46.1877007]
       ]
     }
   },
@@ -837,7 +842,8 @@ export const MADONNA_REVIEWED_MAPPINGS: readonly MadonnaReviewedMapping[] = [
     "feature": {
       "kind": "lift",
       "name": "Pinzolo Campiglio express II Plaza-Colarin",
-      "liftName": "Pinzolo Campiglio express II",
+      "liftName": "Colarin-Plaza - Pinzolo Campiglio express II",
+      "liftWayId": 223679396,
       "liftType": "gondola",
       "download": true,
       "line": [
@@ -2301,12 +2307,19 @@ export const MADONNA_REVIEWED_MAPPINGS: readonly MadonnaReviewedMapping[] = [
           ]
         },
         {
-          "id": 662349293,
+          "id": 1595274693,
           "line": [
             [10.8481169, 46.223134],
+            [10.8483309, 46.2230657],
             [10.8483982, 46.2230442],
             [10.8485933, 46.2230245],
             [10.8492672, 46.2230146],
+            [10.8497227, 46.2230861]
+          ]
+        },
+        {
+          "id": 662349293,
+          "line": [
             [10.8497227, 46.2230861],
             [10.8501983, 46.2233254],
             [10.8504128, 46.2237708],
@@ -3448,13 +3461,17 @@ export const MADONNA_REVIEWED_MAPPINGS: readonly MadonnaReviewedMapping[] = [
       "pisteName": "Busa del Vigo",
       "guardUnnumbered": true,
       "exclusiveRef": true,
+      // The split follows piste 7 between the two mapped pieces; 12 does not own 7.
+      "components": [[50844773], [1595269873]],
       "ways": [
         {
           "id": 50844773,
           "line": [
-            [10.827708999999999, 46.275508599999995],
+            [10.8276715, 46.2754747],
             [10.8274821, 46.2753957],
             [10.827601, 46.2752455],
+            [10.8278456, 46.2745649],
+            [10.8278841, 46.2744578],
             [10.8279492, 46.2743264],
             [10.8287223, 46.2744643],
             [10.8295047, 46.2746936],
@@ -3466,10 +3483,17 @@ export const MADONNA_REVIEWED_MAPPINGS: readonly MadonnaReviewedMapping[] = [
             [10.8360219, 46.2785758],
             [10.8357686, 46.2790923],
             [10.8358186, 46.2792467],
-            [10.8360918, 46.2793906],
+            [10.8360918, 46.2793906]
+          ]
+        },
+        {
+          "id": 1595269873,
+          "line": [
             [10.8365905, 46.2794374],
+            [10.8367455, 46.2793765],
             [10.8371437, 46.2792202],
             [10.8375249, 46.2790095],
+            [10.8377045, 46.2788577],
             [10.8377162, 46.2788192]
           ]
         }
@@ -3536,6 +3560,10 @@ export const MADONNA_REVIEWED_MAPPINGS: readonly MadonnaReviewedMapping[] = [
             [10.8459599, 46.2883163],
             [10.8470912, 46.2887871]
           ]
+        },
+        {
+          "id": 1592837222,
+          "line": [[10.8468987, 46.2875202], [10.8464482, 46.2877874], [10.8459599, 46.2883163]]
         }
       ]
     }
@@ -3599,7 +3627,15 @@ export const MADONNA_REVIEWED_MAPPINGS: readonly MadonnaReviewedMapping[] = [
             [10.8234259, 46.2829654],
             [10.8224412, 46.2838073],
             [10.8219641, 46.2844211],
+            [10.821839, 46.2848211],
             [10.8217611, 46.28507],
+            [10.8217369, 46.2854933],
+            [10.8217207, 46.2857773]
+          ]
+        },
+        {
+          "id": 1595270904,
+          "line": [
             [10.8217207, 46.2857773],
             [10.8219881, 46.2864693],
             [10.8222017, 46.2864658]
@@ -3637,12 +3673,17 @@ export const MADONNA_REVIEWED_MAPPINGS: readonly MadonnaReviewedMapping[] = [
       "exclusiveRef": true,
       "ways": [
         {
+          "id": 1595270903,
+          "connectorOnly": true,
+          "line": [[10.8208938, 46.2857789], [10.8212954, 46.2857541], [10.8213214, 46.2857555], [10.8217207, 46.2857773]]
+        },
+        {
           "id": 107041759,
           "line": [
-            [10.8208938, 46.2857789],
-            [10.8212954, 46.2857541],
             [10.8217207, 46.2857773],
+            [10.8216283, 46.2864487],
             [10.8215724, 46.2869711],
+            [10.8214404, 46.287572],
             [10.8213641, 46.2880465],
             [10.8204566, 46.2893944],
             [10.8203075, 46.2897974],
@@ -4117,7 +4158,7 @@ export const MADONNA_REVIEW_HOLDS: readonly MadonnaHeldMapping[] = [
     "name": "Plaza",
     "sourceType": "Pista nera",
     "reason": "unmapped",
-    "why": "OSM way 1561504846 identifies Plaza, but it is newer than the compiled graph and its connection to the intermediate station is not verified."
+    "why": "OSM way 1561504846 identifies Plaza, but it is tagged as under construction and excluded from the ski map and routing."
   },
   {
     "sourceId": "2331",

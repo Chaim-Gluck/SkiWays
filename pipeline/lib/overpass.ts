@@ -333,16 +333,19 @@ export function isPrivateHikingTrack(w: RawWay): boolean {
   return w.tags['vehicle'] === 'private' || w.tags['access'] === 'private';
 }
 
-function splitWays(ways: RawWay[]): OverpassResult {
+export function splitWays(ways: RawWay[]): OverpassResult {
   const lifts = ways.filter(
     (w) => w.tags['aerialway'] || RAIL_LIFT_TYPES.has(w.tags['railway']) || isPeopleMover(w),
   );
   return {
-    // A conveying way is a lift, never a piste — it can carry `piste:type` in theory but the
-    // moving walkway is what a skier actually uses.
-    pistes: ways.filter(
-      (w) => w.tags['piste:type'] && !isPeopleMover(w) && !isPrivateHikingTrack(w),
-    ),
+    pistes: ways.filter(w => {
+      // A current downhill tag can coexist with a construction tag (e.g. Plaza).
+      const tags = w.tags;
+      const active = (value?: string) => Boolean(value && value !== 'no');
+      return tags['piste:type'] && !isPeopleMover(w) && !isPrivateHikingTrack(w)
+        && !active(tags['construction:piste:type']) && !active(tags.construction)
+        && tags.highway !== 'construction';
+    }),
     lifts: lifts.filter(isPassengerLift),
   };
 }

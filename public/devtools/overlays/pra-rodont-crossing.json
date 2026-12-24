@@ -1,0 +1,25 @@
+{
+  "madonna-di-campiglio": {
+    "lines": [
+      {
+        "way": 1595283690,
+        "coords": [[10.7855427, 46.1677103], [10.7863402, 46.1675078]],
+        "color": "#f97316",
+        "width": 6,
+        "tip": "66 m crossing: ski from pin 2 to pin 1 only. The uphill reverse is not routable."
+      },
+      {
+        "way": 1133477541,
+        "coords": [[10.7855427, 46.1677103], [10.7858955, 46.1677251], [10.786155, 46.1678983]],
+        "color": "#1560ff",
+        "width": 5,
+        "tip": "Campo Scuola (110): one-way from the carpet top (pin 1) to the blue junction (pin 3)."
+      }
+    ],
+    "points": [
+      { "at": [10.7855427, 46.1677103], "tag": "1", "color": "#f97316", "label": "1 — Top of the Fiocco di Neve magic carpet" },
+      { "at": [10.7863402, 46.1675078], "tag": "2", "color": "#f97316", "label": "2 — Junction at the Rododendro run-out" },
+      { "at": [10.786155, 46.1678983], "tag": "3", "color": "#1560ff", "label": "3 — Campo Scuola (110) junction" }
+    ]
+  }
+}

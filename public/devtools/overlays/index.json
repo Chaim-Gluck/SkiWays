@@ -42,6 +42,12 @@
   "description": "A lift station whose only app-added way onto the piste network CLIMBS more than 8 m, at a lift with no terminal building (chairlift base, drag top, rope tow) - so the metres cannot be stairs and the station is probably seated too low. Red = the link, magenta = the lift, blue = the runs it lands on. Regenerate with npm run probe:stationclimb."
  },
  {
+  "id": "pra-rodont-crossing",
+  "label": "Pinzolo: Prà Rodont crossing",
+  "file": "pra-rodont-crossing.json",
+  "description": "Orange: Rododendro run-out to carpet top (2 → 1) only. Blue: Campo Scuola exits the carpet top toward the junction (1 → 3)."
+ },
+ {
   "id": "dolomitica-tour-e",
   "label": "Pinzolo: Dolomitica Tour E review",
   "file": "dolomitica-tour-e.json",
@@ -51,7 +57,7 @@
   "id": "dolomitica-star-f",
   "label": "Pinzolo: Dolomitica Star F review",
   "file": "dolomitica-star-f.json",
-  "description": "Compare the paper map’s F descent to Tulot, corroborated by the tourism guide, with the separate Brenta–Plaza line marked F in the 2026–27 PDF."
+  "description": "The reviewed F descent from Dos del Sabion to Tulot."
  },
  {
   "id": "presena-ponte-di-legno",

@@ -18,20 +18,20 @@
     "timezone": "Europe/Rome",
     "infoUrl": "https://www.campigliodolomiti.it/en/"
   },
-  "generatedAt": "2026-12-24T06:29:54.333Z",
+  "generatedAt": "2026-12-24T20:16:55.216Z",
   "stats": {
     "resortId": "madonna-di-campiglio",
-    "nodeCount": 384,
-    "edgeCount": 895,
-    "pisteEdges": 396,
-    "liftEdges": 81,
-    "connectorEdges": 418,
-    "meaningfulPoints": 233,
-    "reachableFromLifts": 384,
+    "nodeCount": 417,
+    "edgeCount": 988,
+    "pisteEdges": 431,
+    "liftEdges": 82,
+    "connectorEdges": 475,
+    "meaningfulPoints": 236,
+    "reachableFromLifts": 417,
     "unreachableNodes": 0,
     "warningsByCode": {
-      "missing_opening_hours": 61,
-      "inferred_connector": 7
+      "missing_opening_hours": 62,
+      "inferred_connector": 5
     }
   },
   "warnings": [
@@ -209,15 +209,15 @@
     },
     {
       "code": "missing_opening_hours",
-      "message": "Lift \"Pinzolo Campiglio express III\" has no opening_hours in OSM."
+      "message": "Lift \"Colarin-Patascoss - Pinzolo Campiglio express III\" has no opening_hours in OSM."
     },
     {
       "code": "missing_opening_hours",
-      "message": "Lift \"Pinzolo Campiglio express II\" has no opening_hours in OSM."
+      "message": "Lift \"Colarin-Plaza - Pinzolo Campiglio express II\" has no opening_hours in OSM."
     },
     {
       "code": "missing_opening_hours",
-      "message": "Lift \"Pinzolo Campiglio express I\" has no opening_hours in OSM."
+      "message": "Lift \"Plaza-Puza dai Fò - Pinzolo Campiglio express I\" has no opening_hours in OSM."
     },
     {
       "code": "missing_opening_hours",
@@ -265,10 +265,6 @@
     },
     {
       "code": "missing_opening_hours",
-      "message": "Lift \"Ottava\" has no opening_hours in OSM."
-    },
-    {
-      "code": "missing_opening_hours",
       "message": "Lift \"Marilleva 900\" has no opening_hours in OSM."
     },
     {
@@ -280,28 +276,28 @@
       "message": "Lift \"Ometto\" has no opening_hours in OSM."
     },
     {
-      "code": "inferred_connector",
-      "message": "Snapped 24 dead-end run(s) onto a nearby piste line (T-junction)."
+      "code": "missing_opening_hours",
+      "message": "Lift \"1595274700\" has no opening_hours in OSM."
+    },
+    {
+      "code": "missing_opening_hours",
+      "message": "Lift \"1595276917\" has no opening_hours in OSM."
     },
     {
       "code": "inferred_connector",
-      "message": "Inferred 126 skiable/flat connector(s) to bridge stuck nodes."
+      "message": "Snapped 27 dead-end run(s) onto a nearby piste line (T-junction)."
     },
     {
       "code": "inferred_connector",
-      "message": "Added 114 flat-junction traverse(s) bridging dangling run ends across level areas."
+      "message": "Inferred 145 skiable/flat connector(s) to bridge stuck nodes."
     },
     {
       "code": "inferred_connector",
-      "message": "Added 12 plateau traverse(s) linking hub nodes on the same level apron."
+      "message": "Added 137 flat-junction traverse(s) bridging dangling run ends across level areas."
     },
     {
       "code": "inferred_connector",
-      "message": "Rescued 1 trapped node(s) with a forced traverse to the nearest reachable point (1 onto a piste line)."
-    },
-    {
-      "code": "inferred_connector",
-      "message": "Linked 1 lift top(s) with no ski-out onto a nearby piste line."
+      "message": "Added 16 plateau traverse(s) linking hub nodes on the same level apron."
     },
     {
       "code": "inferred_connector",

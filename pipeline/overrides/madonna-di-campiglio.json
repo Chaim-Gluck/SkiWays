@@ -1,4 +1,32 @@
 {
+  "reviewedPisteJunctions": [
+    {
+      "wayId": 1595283690,
+      "fromOsmNode": 298988044,
+      "toOsmNode": 3337261213,
+      "fieldReviewedLine": [[10.7863402, 46.1675078], [10.7855427, 46.1677103]],
+      "overlappingWayIds": [],
+      "shortcutOsmNodes": [298988044, 3337261213],
+      "why": "Prà Rodont field review: travel downhill from the Rododendro run-out to the carpet top (pin 2 to 1) only. The ascent is not a ski exit; drop the reverse granted by the leading-climb rule."
+    },
+    {
+      "wayId": 1133477541,
+      "fromOsmNode": 3337261213,
+      "toOsmNode": 13728451216,
+      "fieldReviewedLine": [[10.7855427, 46.1677103], [10.7858955, 46.1677251], [10.786155, 46.1678983]],
+      "overlappingWayIds": [],
+      "shortcutOsmNodes": [3337261213, 13728451216],
+      "why": "Prà Rodont field review: the circled upper branch of blue Campo Scuola (110) runs away from the carpet top to the junction, not back to the carpet top. Keep the surveyed line and do not change guessed elevations."
+    }
+  ],
+  "legacyClosureKeys": [
+    { "wayId": 242496883, "current": "lift:Plaza-Puza dai Fò - Pinzolo Campiglio express I", "previous": "lift:Pinzolo Campiglio express I" },
+    { "wayId": 223679396, "current": "lift:Colarin-Plaza - Pinzolo Campiglio express II", "previous": "lift:Pinzolo Campiglio express II" },
+    { "wayId": 223679392, "current": "lift:Colarin-Patascoss - Pinzolo Campiglio express III", "previous": "lift:Pinzolo Campiglio express III" },
+    { "wayId": 243640142, "current": "piste:100a~Tulot", "previous": "piste:100~Tulot" },
+    { "wayId": 1353356436, "current": "piste:100b~Tulot", "previous": "piste:100~Tulot" },
+    { "wayId": 1390568909, "current": "piste:118~Tulot", "previous": "piste:100~Tulot" }
+  ],
   "setNodeElevation": [
     {
       "node": "n1231572764",

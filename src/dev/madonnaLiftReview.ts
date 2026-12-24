@@ -1,10 +1,9 @@
 import type { MadonnaReviewedMapping } from './madonnaReviewedMappings.ts';
 import type { ReviewedLine } from './reviewedFeatures.ts';
 
-// OSM 42445777 (ref 9) and 42445776 (ref 10) share the compiled station nodes,
-// not the physical lines. A reported closure restricts only the matching old line;
-// this does not model the operator's subsequently announced SX extension.
-const MALGHET_AUT_1: ReviewedLine = [[10.8471032, 46.2891465], [10.8438297, 46.2898735]];
+// The two lifts share a compiled base but have separate upper stations and cables.
+// This still does not model the operator's announced SX extension.
+const MALGHET_AUT_1: ReviewedLine = [[10.8471032, 46.2891465], [10.8438819, 46.2898619], [10.8433919, 46.2899586]];
 const MALGHET_AUT_2: ReviewedLine = [[10.847093, 46.289103], [10.8438063, 46.2898348]];
 
 export const MADONNA_LIFT_REVIEW: readonly MadonnaReviewedMapping[] = [
@@ -15,7 +14,7 @@ export const MADONNA_LIFT_REVIEW: readonly MadonnaReviewedMapping[] = [
     feature: {
       kind: 'lift', name: 'Malghet Aut 1', liftName: 'Malghet Aut - 1', liftType: 'platter',
       line: MALGHET_AUT_1, download: false,
-      sharedStationsWith: { name: 'Malghet Aut - 2', line: MALGHET_AUT_2 },
+      liftWayId: 42445777, exactAlignment: true,
     },
   },
   {
@@ -25,7 +24,7 @@ export const MADONNA_LIFT_REVIEW: readonly MadonnaReviewedMapping[] = [
     feature: {
       kind: 'lift', name: 'Malghet Aut 2', liftName: 'Malghet Aut - 2', liftType: 'platter',
       line: MALGHET_AUT_2, download: false,
-      sharedStationsWith: { name: 'Malghet Aut - 1', line: MALGHET_AUT_1 },
+      liftWayId: 42445776, exactAlignment: true,
     },
   },
   {

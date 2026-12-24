@@ -96,3 +96,23 @@ test('the junction rule restores source direction and retracts bypasses only wit
     assert.equal(result.review.length, 1);
   }
 });
+
+test('Pra Rodont blocks the uphill crossing and preserves the mapped Campo Scuola exit', () => {
+  const madonna: ResortGraph = JSON.parse(readFileSync(
+    new URL('../public/resorts/madonna-di-campiglio/graph.json', import.meta.url), 'utf8',
+  ));
+  const carpet = 'n3337261213', runOut = 'n298988044', junction = 'n13728451216';
+  const between = (a: string, b: string) => madonna.edges.filter(e =>
+    e.from === a && e.to === b || e.from === b && e.to === a);
+  assert.deepEqual(between(carpet, runOut).map(e => [e.from, e.to, e.srcWayId, e.kind]), [
+    [runOut, carpet, 1595283690, 'piste'],
+  ]);
+  assert.deepEqual(between(carpet, junction).map(e => [e.from, e.to, e.srcWayId, e.kind, e.color]), [
+    [carpet, junction, 1133477541, 'piste', 'blue'],
+  ]);
+  const route = planRoutes(madonna, {
+    resortId: madonna.resortId, fromNodeId: carpet, toNodeId: 'n10567892028',
+    prefs: { ...prefs, maxDifficulty: 'blue', avoidSyntheticBridges: true }, timing: { mode: 'now' },
+  }, at).routes;
+  assert(route.some(r => r.legs.map(l => l.toNodeId).join(',') === `${junction},n10567892028`));
+});

@@ -21,7 +21,7 @@
         { "name": "Prà Rodont · Campo Scuola (110) junction", "nodeId": "n13728451216", "lon": 10.786155, "lat": 46.1678983 },
         { "name": "Fossadei · Variante Tulot (117) entrance", "nodeId": "n298987990", "lon": 10.7867805, "lat": 46.1690937 },
         { "name": "Variante Tulot to Tulot B (100B)", "nodeId": "n2510199338", "lon": 10.7849934, "lat": 46.1762094 },
-        { "name": "Tulot · marked valley finish", "nodeId": "n2510199361", "lon": 10.7705835, "lat": 46.1767034 }
+        { "name": "Tulot · marked valley finish", "nodeId": "n2510199361", "lon": 10.77064175, "lat": 46.17669595 }
       ]
     },
     {
@@ -41,7 +41,7 @@
         { "name": "Variante (113) to Cioca 2 (108)", "nodeId": "n4575134564", "lon": 10.8026126, "lat": 46.1710325 },
         { "name": "Cioca 2 (108) to Tulot A (100A)", "nodeId": "n4575134569", "lon": 10.7987096, "lat": 46.1740492 },
         { "name": "Tulot A to Tulot B (100B)", "nodeId": "n2510199338", "lon": 10.7849934, "lat": 46.1762094 },
-        { "name": "Tulot · marked valley finish", "nodeId": "n2510199361", "lon": 10.7705835, "lat": 46.1767034 }
+        { "name": "Tulot · marked valley finish", "nodeId": "n2510199361", "lon": 10.77064175, "lat": 46.17669595 }
       ]
     },
     {
@@ -53,7 +53,7 @@
       "routing": { "pisteWays": [243640142, 1353356436], "liftWays": [], "entryNodes": ["n4575134569"] },
       "waypoints": [
         { "name": "Tulot A · black piste entrance", "nodeId": "n4575134569", "lon": 10.7987096, "lat": 46.1740492 },
-        { "name": "Tulot · marked valley finish", "nodeId": "n2510199361", "lon": 10.7705835, "lat": 46.1767034 }
+        { "name": "Tulot · marked valley finish", "nodeId": "n2510199361", "lon": 10.77064175, "lat": 46.17669595 }
       ]
     },
     {
@@ -148,10 +148,10 @@
       "routing": {
         "pisteWays": [47403567],
         "liftWays": [],
-        "entryNodes": ["n603384079"]
+        "entryNodes": ["n603384243"]
       },
       "waypoints": [
-        { "name": "Miramonti chair summit · piste 91 start", "nodeId": "n603384079", "lon": 10.8188715, "lat": 46.23205715 },
+        { "name": "Miramonti chair summit · piste 91 start", "nodeId": "n603384243", "lon": 10.8189345, "lat": 46.2320731 },
         { "name": "Madonna di Campiglio · piste 91 finish", "nodeId": "n6200986639", "lon": 10.8247572, "lat": 46.2326448 }
       ]
     }

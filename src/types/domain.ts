@@ -103,6 +103,8 @@ export interface GraphEdge {
   pisteRef?: string;
   /** Original label retained when a reviewed section is displayed under its shared continuation. */
   sourcePisteLabel?: { pisteRef: string; pisteName: string };
+  /** Saved name-based closures from before a reviewed source rename. */
+  legacyClosureKeys?: string[];
   /** True when derived from an OSM area=yes polygon: kept for routing, hidden from the map render. */
   area?: boolean;
   /**

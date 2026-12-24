@@ -10,6 +10,8 @@ export interface ReviewedPisteJunction {
   toOsmNode: number;
   /** Source vertex used by the fragment, when the graph endpoint is a merged junction. */
   sourceEndOsmNode?: number;
+  /** Exact [lon, lat] vertices in a skier-confirmed direction, when OSM tags do not settle it. */
+  fieldReviewedLine?: [number, number][];
   overlappingWayIds: number[];
   shortcutOsmNodes: number[];
   /** Include an interior split immediately downstream of a reviewed piste entrance. */
@@ -20,7 +22,7 @@ export interface ReviewedPisteJunction {
 const isMapped = (e: GraphEdge) => e.kind !== 'lift' && !e.synthetic && !e.custom
   && !e.area && !e.offPiste && !e.spineDuplicate && !e.skeletonArm;
 
-/** Restore a short source-tagged one-way fragment and drop the shortcuts it supersedes, atomically. */
+/** Restore a short reviewed one-way fragment and drop the shortcuts it supersedes, atomically. */
 export function preserveMappedPisteJunctions(
   graph: ResortGraph, ways: readonly RawWay[], entries: readonly ReviewedPisteJunction[], c: GraphConstants,
 ) {
@@ -28,7 +30,7 @@ export function preserveMappedPisteJunctions(
   const applied: { wayId: number; from: string; to: string; removed: number }[] = [];
   const review: string[] = [];
   for (const entry of entries) {
-    const { wayId, fromOsmNode, toOsmNode, sourceEndOsmNode = toOsmNode } = entry;
+    const { wayId, fromOsmNode, toOsmNode, sourceEndOsmNode = toOsmNode, fieldReviewedLine } = entry;
     const from = `n${fromOsmNode}`, to = `n${toOsmNode}`;
     const warn = (why: string) => review.push(`w${wayId} ${from} -> ${to}: ${why}`);
     const way = ways.find(w => w.id === wayId);
@@ -36,12 +38,19 @@ export function preserveMappedPisteJunctions(
     const first = way?.nodes.indexOf(fromOsmNode) ?? -1, last = way?.nodes.indexOf(sourceEndOsmNode) ?? -1;
     const start = result.nodes.find(n => n.id === from), finish = result.nodes.find(n => n.id === to);
     if (!way || !tags || tags['piste:type'] !== 'downhill' || tags.area === 'yes'
-      || (tags['piste:oneway'] ?? tags.oneway) !== 'yes' || first < 0 || last <= first
-      || last >= way.geometry.length || !start || !finish || from === to) {
+      || (!fieldReviewedLine && ((tags['piste:oneway'] ?? tags.oneway) !== 'yes' || first > last))
+      || first < 0 || last < 0 || first === last || !start || !finish || from === to) {
       warn('source no longer confirms the reviewed one-way fragment');
       continue;
     }
-    const source = way.geometry.slice(first, last + 1);
+    const source = way.geometry.slice(Math.min(first, last), Math.max(first, last) + 1);
+    if (first > last) source.reverse();
+    if (source.length !== Math.abs(last - first) + 1 || (fieldReviewedLine &&
+      (source.length !== fieldReviewedLine.length ||
+        source.some((p, i) => p.lon !== fieldReviewedLine[i][0] || p.lat !== fieldReviewedLine[i][1])))) {
+      warn('source geometry no longer matches the reviewed fragment');
+      continue;
+    }
     if (haversineM(start.point, { ...source[0], ele: null }) > c.Hmerge
       || haversineM(finish.point, { ...source.at(-1)!, ele: null }) > c.Hmerge) {
       warn('compiled junction no longer matches the source endpoints');
@@ -57,8 +66,12 @@ export function preserveMappedPisteJunctions(
     const forward = own.filter(e => e.from === from);
     const candidates = forward.length ? forward : own;
     const edge = candidates[0];
+    const withinLimits = (candidate: GraphEdge) => candidate.lengthM > 0 && (fieldReviewedLine
+      ? candidate.lengthM <= c.liftSkiOutRadius
+        && (candidate.from === from ? candidate.dropM : -candidate.dropM) <= c.maxTraverseClimb
+      : candidate.lengthM <= c.snapToLineRadius && Math.abs(candidate.dropM) <= c.maxTraverseClimb);
     if (candidates.length !== 1 || own.some(e => !matches(e)) || edge.color == null || edge.color === 'unknown'
-      || !(edge.lengthM > 0 && edge.lengthM <= c.snapToLineRadius && Math.abs(edge.dropM) <= c.maxTraverseClimb)) {
+      || !withinLimits(edge)) {
       warn('no unambiguous short compiled fragment on the source way');
       continue;
     }

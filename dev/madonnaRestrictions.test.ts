@@ -16,7 +16,7 @@ import { assessMadonnaRouting, type MadonnaReviewHold } from '../src/dev/madonna
 import { reviewedLocalResort } from '../src/dev/reviewedLocalResort.ts';
 import { edgeCost } from '../src/routing/cost.ts';
 import { mergeCurrentClosures } from '../src/routing/closurePolicy.ts';
-import { closedGeometries } from '../src/routing/closures.ts';
+import { closedGeometries, resolveClosedEdgeIds } from '../src/routing/closures.ts';
 import { planRoutes, routeForEdges } from '../src/routing/plan.ts';
 import { trialOpenEvidence } from '../src/dev/statusTrial.ts';
 import { DEFAULT_PREFERENCES } from '../src/config/defaults.ts';
@@ -98,8 +98,8 @@ test('explicit review accounts for all 169 rows without overlapping closure edge
   assert.equal(result.reviewedItems.filter(item => item.mappedSectionsOnly).length, 14);
   assert.equal(result.reviewedItems.flatMap(item => item.rowIds).length, 151);
   assert.equal(result.unreviewedCount, 18);
-  assert.equal(result.closedEdgeIds.length, 488);
-  assert.equal(result.reviewedItems.reduce((sum, item) => sum + item.edgeIds.length, 0), 488);
+  assert.equal(result.closedEdgeIds.length, 516);
+  assert.equal(result.reviewedItems.reduce((sum, item) => sum + item.edgeIds.length, 0), 516);
   assert.deepEqual(result.closedKeys, result.closedEdgeIds.map(id => `edge:${id}`));
   assert.deepEqual(Object.fromEntries(['activity', 'identity', 'extent', 'unmapped', 'grade'].map(reason =>
     [reason, result.heldItems.filter(item => item.reason === reason).length])), {
@@ -142,15 +142,21 @@ test('Mandrel and Clump restrict only their verified portions', () => {
   assert.deepEqual(mandrel.edgeIds, ['e26', 'e27', 'e28']);
   const clump = only('2314').reviewedItems[0];
   assert.equal(clump.mappedSectionsOnly, true);
-  assert.deepEqual(clump.edgeIds, ['e189', 'e190', 'e437', 'e438', 'e439', 'e440', 'e441']);
-  held('2314', { ...shipped, edges: shipped.edges.filter(edge => edge.id !== 'e326') });
+  const clumpWays = [243640143, 662733530, 662733531];
+  assert.deepEqual(clump.edgeIds, shipped.edges.filter(edge =>
+    clumpWays.includes(edge.srcWayId ?? 0)).map(edge => edge.id).sort());
+  assert.equal(clump.edgeIds.length, 9);
+  held('2314', { ...shipped, edges: shipped.edges.filter(edge => edge.srcWayId !== 462110493) });
 });
 
-test('Malghet Aut distinguishes the two historical alignments even with shared graph nodes', () => {
-  for (const [id, name] of [['2397', 'Malghet Aut - 1'], ['2398', 'Malghet Aut - 2']] as const) {
+test('Malghet Aut distinguishes the two cables with a shared base and separate tops', () => {
+  for (const [id, name, way, top] of [
+    ['2397', 'Malghet Aut - 1', 42445777, 'n529896106'],
+    ['2398', 'Malghet Aut - 2', 42445776, 'n529896069'],
+  ] as const) {
     const item = only(id).reviewedItems[0];
     assert.equal(item.mappedSectionsOnly, true);
-    assert.deepEqual(members(id).map(edge => edge.liftName), [name]);
+    assert.deepEqual(members(id).map(e => [e.liftName, e.liftWayId, e.from, e.to]), [[name, way, 'n648492437', top]]);
   }
   const graph = structuredClone(shipped);
   const a = graph.edges.find(edge => edge.liftName === 'Malghet Aut - 1')!;
@@ -181,16 +187,21 @@ test('official difficulty floors apply to the graph and map without changing pub
   for (const [sourceId, ref, grade, maxDifficulty] of [
     ['2344', '35', 'black', 'red'], ['2310', '39', 'red', 'blue'],
   ] as const) {
-    held(sourceId, raw, 'grade');
-    const edges = members(sourceId);
+    assert(raw.edges.filter(e => e.pisteRef === ref).every(e => e.color === grade));
+    const downgraded: ResortGraph = { ...raw, edges: raw.edges.map(e => e.pisteRef === ref ? { ...e, color: 'blue' } : e) };
+    const downgradedMap: GeoFeatureCollection = { ...geo, features: geo.features.map(f =>
+      f.properties.ref === ref ? { ...f, properties: { ...f.properties, color: 'blue' } } : f) };
+    held(sourceId, downgraded, 'grade');
+    const [reviewed, reviewedMap] = reviewedLocalResort(downgraded, downgradedMap);
+    const edges = members(sourceId, reviewed);
     assert(edges.every(edge => edge.color === grade));
-    assert(geo.features.filter(f => f.properties.ref === ref).every(f => f.properties.color === 'blue'));
-    assert(localGeo.features.filter(f => f.properties.ref === ref).every(f => f.properties.color === grade));
+    assert(downgradedMap.features.filter(f => f.properties.ref === ref).every(f => f.properties.color === 'blue'));
+    assert(reviewedMap.features.filter(f => f.properties.ref === ref).every(f => f.properties.color === grade));
     const prefs = { ...DEFAULT_PREFERENCES, maxDifficulty };
     for (const edge of edges) assert.equal(edgeCost(edge, prefs, new Date(NOW)).allowed, false);
+    const subset = { ...downgradedMap, features: downgradedMap.features.filter(f => f.properties.ref !== ref) };
+    held(sourceId, reviewedLocalResort(downgraded, subset)[0], 'grade');
   }
-  const subset = { ...geo, features: geo.features.filter(f => f.properties.ref !== '35') };
-  held('2344', reviewedLocalResort(raw, subset)[0], 'grade');
 });
 
 test('aliases are exact reviewed service identities and never name-only or ref-only matches', () => {
@@ -205,11 +216,12 @@ test('aliases are exact reviewed service identities and never name-only or ref-o
     assert(edges.every(edge => edge.liftName === name && edge.liftType === type));
   }
   const all = assessMadonnaRouting(report(), shipped, NOW).closedEdgeIds;
-  for (const name of ['Tapis Roulant Grostè Express - Fortini', 'Campo primi passi', 'Campo primi passi 2', 'Tapis Roulant', 'Ottava']) {
+  for (const name of ['Tapis Roulant Grostè Express - Fortini', 'Campo primi passi', 'Campo primi passi 2', 'Tapis Roulant']) {
     const edges = shipped.edges.filter(edge => edge.kind === 'lift' && edge.liftName === name);
     assert(edges.length > 0, name);
     assert(edges.every(edge => !all.includes(edge.id)), name);
   }
+  assert(!shipped.edges.some(e => e.liftWayId === 908011726 || e.liftName === 'Ottava'));
 });
 
 test('every reviewed lift includes all download twins and every piste includes all real source-way directions', () => {
@@ -228,14 +240,32 @@ test('every reviewed lift includes all download twins and every piste includes a
 });
 
 test('Tulot A and B have separate statuses and neither takes ownership of the blue approach', () => {
-  for (const [closed, open, ownWay] of [['2326', '8633', 243640142], ['8633', '2326', 1353356436]] as const) {
+  for (const [closed, open, ownedWays] of [
+    ['2326', '8633', [243640142]], ['8633', '2326', [1353356436, 1595283686]],
+  ] as const) {
     const result = assessMadonnaRouting(report([row(closed), row(open, { rawStatus: 'Aperto', rawCode: '1' })]), shipped, NOW);
     assert.equal(result.reviewedItems.length, 2);
-    assert.deepEqual(result.closedEdgeIds, shipped.edges.filter(edge => edge.srcWayId === ownWay).map(edge => edge.id));
+    assert.deepEqual(result.closedEdgeIds, shipped.edges.filter(edge =>
+      ownedWays.some(way => way === edge.srcWayId)).map(edge => edge.id).sort());
     const extra = structuredClone(shipped);
     const approach = extra.edges.find(edge => edge.srcWayId === 1390568909)!;
     extra.edges.push({ ...approach, id: 'new-tulot-branch', srcWayId: 1234 });
     assert.deepEqual(only(closed, extra).closedKeys, []);
+  }
+  assert.deepEqual(new Set(members('2328').map(e => e.srcWayId)), new Set([243640148]));
+});
+
+test('saved manual closures still target the same renamed Madonna terrain', () => {
+  for (const [key, ways] of [
+    ['lift:Pinzolo Campiglio express I', [242496883]],
+    ['lift:Pinzolo Campiglio express II', [223679396]],
+    ['lift:Pinzolo Campiglio express III', [223679392]],
+    ['piste:100~Tulot', [243640142, 1353356436, 1390568909]],
+  ] as const) {
+    const selected = resolveClosedEdgeIds(shipped, [key]);
+    assert.deepEqual(selected, new Set(shipped.edges.filter(e =>
+      ways.some(way => way === (e.liftWayId ?? e.srcWayId))).map(e => e.id)));
+    assert(selected.size > 0);
   }
 });
 

@@ -128,7 +128,10 @@ and apply identically to **every** resort — there is no per-resort graph code.
   shortcuts. At Sozzine, the 116 m Pegrà bridge approach (`w206990317`) is one-way into
   the chairlift base even though the DEM makes the two endpoints nearly level.
 - **Keep traced junctions separate from station access.** `reviewedPisteJunctions`
-  restores a short source-tagged one-way fragment after compilation. It retracts
+  restores a short source-tagged or field-confirmed one-way fragment after compilation.
+  A field-confirmed direction requires the exact source vertices. At Prà Rodont the
+  rule keeps the downhill crossing to the carpet and points Campo Scuola away from it.
+  It retracts
   matching duplicates and inferred links only within the reviewed junction, preserving
   lift reachability in both directions. At Passo Paradiso this keeps the mapped route
   from 39 via 40 to the entrance of 37, while keeping the separate mapped approach
@@ -744,6 +747,10 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
 - **A basin "obviously" needing a lift may just have an unbuilt one.** Schröcken's village gondola is
   `w660999299 aerialway=proposed`, note "in Planung". Grep OSM for `proposed`/`construction` before
   assuming a data bug.
+- **Do not import pistes under construction.** Plaza (120) carries both
+  `piste:type=downhill` and `construction:piste:type=downhill`. The construction
+  marker wins at import time, keeping the feature out of both routing and the
+  ski map without removing the neighboring lifts.
 - **…and a basin obviously needing a lift may have had one that was torn down.** The mirror image of
   the case above, and the more common one. A **lifecycle-prefixed** OSM tag — `abandoned:aerialway=*`,
   `disused:aerialway=*`, `razed:`, `demolished:` — is the signature of a dismantled lift. Our Overpass
@@ -871,9 +878,11 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
     pedestrian gondola — verify, don't auto-remove). To recover a connector's *original* intent, read
     its endpoints' coordinates from the `graph.json` at the commit that added it
     (`git show <commit>:public/resorts/<id>/graph.json`) and map those coordinates back to today's ids.
-  - **Edge ids (`e<idx>`) are still order-dependent** — a follow-up. They leak into user localStorage
-    (`edge:<id>` closure keys, `customNodes.attachEdgeId`), so those entries can still be orphaned by
-    a rebuild. Closures keyed by name (`lift:<name>`, `piste:<ref>~<name>`) are already stable.
+  - **Rebuilds preserve unambiguous edge IDs against the existing resort graph.** They match by
+    direction, endpoints and source provenance; inferred edges and generated endpoints also need
+    matching geometry. New segments do not reuse old sequential IDs. A split or retired edge can
+    still leave a saved edge closure or custom attachment without a target. Use exact source-way
+    `legacyClosureKeys` for reviewed renames of name-based closures.
 - **Long lines running parallel to a polygon spine are gateway *forks*, not stray arms.** A gateway
   arm is replaced by two forks jumping to points ±`FORK_M` (40 m) along the spine, so on a narrow
   polygon they necessarily lie almost on top of it. Measured at Ischgl they are 38% of all arm length
@@ -2906,12 +2915,12 @@ composition and navigation holds. Madonna's route provenance records **retrieval
 a fabricated source-update time; the source ID must never remain hard-coded to Cervinia.
 Source-specific eligibility and reviewed membership remain separate. The trial is partial:
 unclear source identity, whole-run extent, grading and activity cases remain held.
-The expanded Madonna registry covers **56 lifts / 94 pistes, 151 source rows / 488 graph
+The expanded Madonna registry covers **56 lifts / 94 pistes, 151 source rows / 516 graph
 edges** against the 169-row reference snapshot. Two lift entries and twelve piste entries
 are explicitly mapped-layout/section-only, not complete. Of the other 18 entries, 16 are
 activities or composite itineraries; Carlo Magno and Plaza lack routable matches. Colarin's
-two IDs resolve to one service. The parallel Malghet Aut platters share both graph nodes;
-both original alignments must match independently within 1 m without swapping them.
+two IDs resolve to one service. The parallel Malghet Aut platters share a compiled base
+but have separate tops; each requires its own source way and cable alignment within 1 m.
 This does not model the operator's announced extension.
 `reviewedFeatures.ts` owns the shared 15 m geometry/provenance checks; the Madonna
 registry additionally pins download provision and guards newly added same-ref/unnumbered
