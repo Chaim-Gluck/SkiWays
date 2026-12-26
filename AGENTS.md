@@ -2768,6 +2768,9 @@ The Iconic tab loads optional hand-curated `public/resorts/<id>/iconic-routes.js
 from generated map data. Navigable presets include reviewed routing IDs, signed lift directions,
 and entry nodes. For a point-to-point route use `direction: "descent"`, `loop: false`, ordered
 waypoints with distinct start and finish, and the first waypoint as its sole `entryNodes` entry.
+Add a short rationale under `iconicDetails.reasons.<route-id>` in both locales. The details card
+measures a reference route on the loaded graph from the first listed entry, with no approach or
+current closures. Its measurements are not an availability report; normal trip planning is unchanged.
 An optional approach ends at that start; it does not change the preset's finish. Replays use the
 existing planner with strict way ID filters; neither inferred links nor an unconstrained reroute
 can stand in for the marked route.

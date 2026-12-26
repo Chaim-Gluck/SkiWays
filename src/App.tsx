@@ -2825,7 +2825,7 @@ export default function App() {
 
           <Box role="tabpanel" id="resort-panel-iconic" aria-labelledby="resort-tab-iconic" hidden={visibleResortTab !== 'iconic'}>
             {visibleResortTab === 'iconic' && (
-              <IconicRoutesPanel key={resortId} resortId={resortId} selectedId={iconicMapPreview?.route.id}
+              <IconicRoutesPanel key={resortId} resortId={resortId} graph={routingGraph} selectedId={iconicMapPreview?.route.id}
                 onSelect={selectIconicPreview} onClear={() => setIconicSelection(null)}
                 onSki={route => {
                   if (route.routing) {

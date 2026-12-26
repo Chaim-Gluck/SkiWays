@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { buildResortGraph } from '../pipeline/lib/buildGraph';
 import { normalizeLift } from '../pipeline/lib/normalize';
@@ -8,6 +8,7 @@ import { DEFAULT_GRAPH_CONSTANTS } from '../src/config/graphConstants';
 import { DEFAULT_PREFERENCES } from '../src/config/defaults';
 import { parseIconicRoutes } from '../src/data/iconicRoutes';
 import { planIconicRoute, planNearestIconicRoute } from '../src/routing/iconicRoute';
+import { measureIconicProfile } from '../src/routing/iconicProfile';
 import { graphWithPisteStops } from '../src/routing/itinerary';
 import { routeForNavigation } from '../src/routing/plan';
 import type { GraphEdge, GraphNode, Preferences, ResortGraph } from '../src/types/domain';
@@ -60,18 +61,26 @@ test('the overview reader rejects invalid data, mismatched resorts, and unsafe s
     /Invalid iconic route data/);
 });
 
-test('every resort has a navigable preset on its reviewed geometry', () => {
+test('all listed presets are navigable on their reviewed geometry', () => {
   const root = new URL('../public/resorts/', import.meta.url);
   const index: { id: string }[] = JSON.parse(readFileSync(new URL('index.json', root), 'utf8'));
   const at = new Date('2026-12-22T09:00:00+01:00');
+  const withoutPresets: string[] = [];
+  const listed: string[] = [];
   for (const { id } of index) {
+    const catalog = new URL(`${id}/iconic-routes.json`, root);
+    if (!existsSync(catalog)) {
+      withoutPresets.push(id);
+      continue;
+    }
     const graph: ResortGraph = JSON.parse(readFileSync(new URL(`${id}/graph.json`, root), 'utf8'));
     const edges = new Map(graph.edges.map(edge => [edge.id, edge]));
     const nodes = new Map(graph.nodes.map(node => [node.id, node]));
-    const overview = parseIconicRoutes(JSON.parse(readFileSync(new URL(`${id}/iconic-routes.json`, root), 'utf8')), id);
+    const overview = parseIconicRoutes(JSON.parse(readFileSync(catalog, 'utf8')), id);
     const presets = overview.routes.filter(preset => preset.routing !== undefined);
     assert(presets.length, `${id} has no navigable preset`);
     for (const preset of presets) {
+      listed.push(preset.id);
       const { routing, waypoints } = preset;
       assert(routing);
       for (const point of waypoints) {
@@ -80,6 +89,12 @@ test('every resort has a navigable preset on its reviewed geometry', () => {
           `${id}/${preset.id}: missing or moved waypoint ${point.name}`);
       }
       const start = routing.entryNodes[0], finish = preset.loop ? start : waypoints.at(-1)!.nodeId;
+      const profile = measureIconicProfile(graph, preset);
+      assert(profile && profile.distanceM > 0 && profile.descentM > 0 && profile.colors.length, `${id}/${preset.id}: missing profile`);
+      assert.equal(profile.startM, nodes.get(start)?.point.ele);
+      assert.equal(profile.finishM, nodes.get(finish)?.point.ele);
+      assert.equal(profile.liftM > 0, routing.liftWays.length > 0);
+      if (preset.loop) assert.equal(profile.netM, 0);
       const prefs = { ...DEFAULT_PREFERENCES, maxDifficulty: 'black' as const, avoidSyntheticBridges: true };
       const { routes } = planIconicRoute(graph, preset, start, start, prefs, [], at);
       assert(routes.length, `${id}/${preset.id} does not route`);
@@ -99,6 +114,13 @@ test('every resort has a navigable preset on its reviewed geometry', () => {
         }
       }
     }
+  }
+  assert.deepEqual(withoutPresets.sort(), ['gudauri', 'mount-hermon']);
+  assert.equal(listed.length, 54);
+  for (const locale of ['en', 'he']) {
+    const { iconicDetails: { reasons } } = JSON.parse(readFileSync(new URL(`../src/locales/${locale}.json`, import.meta.url), 'utf8'));
+    assert.deepEqual(Object.keys(reasons).sort(), [...listed].sort(), `${locale}: why-it's-iconic descriptions`);
+    assert(Object.values(reasons).every(value => typeof value === 'string' && value.trim()));
   }
 });
 
@@ -166,13 +188,14 @@ test('Sölden glacier-to-valley includes the mapped piste 6 link after Rettenbac
   }
 });
 
-test('Les 2 Alpes classics use the mapped Jandri join and finish at the intended valley piste', () => {
+test('Les 2 Alpes classics follow the mapped routes to their intended finishes', () => {
   const dir = new URL('../public/resorts/les-deux-alpes/', import.meta.url);
   const graph: ResortGraph = JSON.parse(readFileSync(new URL('graph.json', dir), 'utf8'));
   const edges = new Map(graph.edges.map(edge => [edge.id, edge]));
   const { routes } = parseIconicRoutes(JSON.parse(readFileSync(new URL('iconic-routes.json', dir), 'utf8')), graph.resortId);
   const at = new Date('2026-12-22T09:00:00+01:00');
   for (const [id, finish, ways] of [
+    ['vallons-du-diable', 'n6063279600', [660937147, 643786947, 643786940]],
     ['balade-du-jandri', 'n13089238417', [644350142, 1421709516, 1421709515, 644350141]],
     ['lauze-to-mont-de-lans', 'n336368107', [67354931, 30483269, 23425167, 219275197, 219409066, 30483380]],
   ] as const) {
@@ -191,6 +214,16 @@ test('Les 2 Alpes classics use the mapped Jandri join and finish at the intended
         assert(index >= 0, `${id}: missing or out-of-order way ${way}`);
       }
     }
+  }
+  const vallons = routes.find(route => route.id === 'vallons-du-diable')!;
+  const entry = vallons.waypoints[0].nodeId;
+  const prefs = { ...DEFAULT_PREFERENCES, maxDifficulty: 'red' as const, avoidSyntheticBridges: true };
+  const plans = planIconicRoute(graph, vallons, entry, entry, prefs, [], at).routes;
+  assert(plans.length);
+  for (const plan of plans) {
+    const terrain = plan.legs.map(leg => edges.get(leg.edgeId)!);
+    assert.deepEqual([...new Set(terrain.map(edge => edge.srcWayId))], [660937147, 643786947, 643786940]);
+    assert.deepEqual([...new Set(terrain.map(edge => edge.color))], ['red', 'blue']);
   }
 });
 

@@ -10,6 +10,8 @@ import DownhillSkiingIcon from '@mui/icons-material/DownhillSkiing';
 import MapIcon from '@mui/icons-material/Map';
 import type { IconicRouteOverview, IconicRoutesOverview } from '../data/iconicRoutes';
 import { loadIconicRoutes } from '../data/resortData';
+import type { ResortGraph } from '../types/domain';
+import { IconicRouteDetails } from './IconicRouteDetails';
 
 type OverviewState =
   | { kind: 'loading' | 'missing' | 'error' }
@@ -17,13 +19,14 @@ type OverviewState =
 
 interface Props {
   resortId: string;
+  graph: ResortGraph | null;
   selectedId?: string;
   onSelect: (name: string, route: IconicRouteOverview, revealMap: boolean) => void;
   onSki: (route: IconicRouteOverview) => void;
   onClear: () => void;
 }
 
-export function IconicRoutesPanel({ resortId, selectedId, onSelect, onSki, onClear }: Props) {
+export function IconicRoutesPanel({ resortId, graph, selectedId, onSelect, onSki, onClear }: Props) {
   const { t } = useTranslation();
   const [state, setState] = useState<OverviewState>({ kind: 'loading' });
 
@@ -59,9 +62,9 @@ export function IconicRoutesPanel({ resortId, selectedId, onSelect, onSki, onCle
           <Typography variant="h6"><bdi>{overview.name}</bdi></Typography>
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, my: 1 }}>
             {overview.routes.map(route => (
-              <Chip key={route.id} size="small" onClick={() => onSelect(overview.name, route, false)} aria-pressed={route.id === selectedId}
+              <Chip key={route.id} size="small" onClick={() => onSelect(overview.name, route, false)} aria-pressed={route.id === selected.id}
                 color={route.direction === 'clockwise' ? 'warning' : 'success'}
-                variant={route.id === selectedId ? 'filled' : 'outlined'}
+                variant={route.id === selected.id ? 'filled' : 'outlined'}
                 label={route.name ? <bdi>{route.name}</bdi> : t(`app.resort.iconicDirection.${route.direction}`)} />
             ))}
           </Box>
@@ -80,6 +83,7 @@ export function IconicRoutesPanel({ resortId, selectedId, onSelect, onSki, onCle
           {!selected.routing && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
             {t('app.resort.iconicNavigationUnavailable')}
           </Typography>}
+          <IconicRouteDetails preset={selected} graph={graph?.resortId === resortId ? graph : null} />
           <Box component="ol" sx={{ paddingInlineStart: 3, my: 1 }}>
             {selected.waypoints.map((waypoint, index) => (
               <Typography component="li" key={`${waypoint.nodeId}:${index}`} variant="body2"><bdi>{waypoint.name}</bdi></Typography>

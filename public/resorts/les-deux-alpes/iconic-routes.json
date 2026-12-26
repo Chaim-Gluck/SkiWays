@@ -5,31 +5,20 @@
   "winterMap": "https://www.les2alpes.com/winter/discover/skiing-in-les-2-alpes/ski-area/sectors-and-runs/",
   "routes": [
     {
-      "id": "super-diable",
-      "name": "Super Diable",
+      "id": "vallons-du-diable",
+      "name": "Vallons du Diable",
       "direction": "descent",
       "loop": false,
-      "source": "https://live.aten-altitude.com/2alpes/index.php?lang=en",
+      "source": "https://www.skiresort.com/en/ski-resort/les-2-alpes/test-result/slope-offering/",
       "routing": {
-        "pisteWays": [219397416],
+        "pisteWays": [660937147, 643786947, 643786940],
         "liftWays": [],
-        "entryNodes": ["n6057291319"]
+        "entryNodes": ["n6187947470"]
       },
       "waypoints": [
-        { "name": "Super Diable start · Vallons du Diable split", "nodeId": "n6057291319", "lon": 6.1538056, "lat": 44.9937298 },
-        { "name": "Diable 2400 · Vallons du Diable junction", "nodeId": "n6187947470", "lon": 6.1478702, "lat": 44.996329450000005 }
-      ]
-    },
-    {
-      "id": "vallee-blanche-2",
-      "name": "Pied Moutet (Vallée Blanche 2)",
-      "direction": "descent",
-      "loop": false,
-      "source": "https://woody.cloudly.space/app/uploads/les-deux-alpes/2026/11/2027_Ecran_Vallee_Blanche_Focus2.jpg",
-      "routing": { "pisteWays": [1247722741], "liftWays": [], "entryNodes": ["n11598854914"] },
-      "waypoints": [
-        { "name": "Pied Moutet · red piste entrance", "nodeId": "n11598854914", "lon": 6.108722, "lat": 45.0108656 },
-        { "name": "Pied Moutet finish · Floc junction", "nodeId": "n11572528001", "lon": 6.1182287, "lat": 45.0144734 }
+        { "name": "Diable 2400 · Vallons du Diable entrance", "nodeId": "n6187947470", "lon": 6.1478702, "lat": 44.99632945 },
+        { "name": "Vallons du Diable · blue Diable junction", "nodeId": "n6057592098", "lon": 6.1313581, "lat": 45.0051456 },
+        { "name": "Les 2 Alpes · Diable village run-out", "nodeId": "n6063279600", "lon": 6.1248598, "lat": 45.0046089 }
       ]
     },
     {
