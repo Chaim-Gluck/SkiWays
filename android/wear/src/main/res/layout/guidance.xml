@@ -20,42 +20,57 @@
             android:textColor="#B7C9DF"
             android:includeFontPadding="false" />
         <LinearLayout
-            android:id="@+id/cue"
+            android:id="@+id/maneuver_card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center"
-            android:orientation="horizontal"
+            android:orientation="vertical"
             android:visibility="gone">
-            <ImageView
-                android:id="@+id/symbol"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:scaleType="fitCenter" />
-            <TextView
-                android:id="@+id/distance"
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:id="@+id/cue"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center"
-                android:singleLine="true"
-                android:textDirection="locale"
-                android:textColor="#FFFFFF"
+                android:orientation="horizontal">
+                <ImageView
+                    android:id="@+id/symbol"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:scaleType="fitCenter" />
+                <TextView
+                    android:id="@+id/distance"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:singleLine="true"
+                    android:textDirection="locale"
+                    android:textColor="#FFFFFF"
+                    android:includeFontPadding="false"
+                    android:textStyle="bold" />
+            </LinearLayout>
+            <TextView
+                android:id="@+id/instruction"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:textColor="#DEEBF8"
+                android:includeFontPadding="false" />
+            <TextView
+                android:id="@+id/terrain"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:textDirection="firstStrongLtr"
+                android:fontFamily="sans-serif-medium"
+                android:textColor="#DEEBF8"
                 android:includeFontPadding="false"
-                android:textStyle="bold" />
+                android:visibility="gone" />
         </LinearLayout>
         <TextView
-            android:id="@+id/instruction"
+            android:id="@+id/status_message"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center"
-            android:textColor="#DEEBF8"
-            android:includeFontPadding="false" />
-        <TextView
-            android:id="@+id/terrain"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:textDirection="firstStrongLtr"
-            android:fontFamily="sans-serif-medium"
             android:textColor="#DEEBF8"
             android:includeFontPadding="false"
             android:visibility="gone" />

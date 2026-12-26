@@ -42,11 +42,13 @@ public final class GuidanceActivity extends Activity {
     private final Runnable poll = this::pollPhone;
     private final Runnable expire = this::showDisconnected;
     private TextView appTitle;
+    private View maneuverCard;
     private View cue;
     private ImageView symbol;
     private TextView distance;
     private TextView instruction;
     private TextView terrain;
+    private TextView statusMessage;
     private TextView eta;
     private TextView alertSettings;
     private Context labels;
@@ -60,11 +62,13 @@ public final class GuidanceActivity extends Activity {
         super.onCreate(state);
         setContentView(R.layout.guidance);
         appTitle = findViewById(R.id.app_title);
+        maneuverCard = findViewById(R.id.maneuver_card);
         cue = findViewById(R.id.cue);
         symbol = findViewById(R.id.symbol);
         distance = findViewById(R.id.distance);
         instruction = findViewById(R.id.instruction);
         terrain = findViewById(R.id.terrain);
+        statusMessage = findViewById(R.id.status_message);
         eta = findViewById(R.id.eta);
         alertSettings = findViewById(R.id.alert_settings);
         labels = this;
@@ -200,12 +204,13 @@ public final class GuidanceActivity extends Activity {
             measured.setSpan(new RelativeSizeSpan(.6f), unitStart, measured.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         distance.setText(measured);
-        cue.setVisibility(View.VISIBLE);
         boolean split = !reading.actionLabel().trim().isEmpty() && !reading.terrainLabel().trim().isEmpty();
         instruction.setText(split ? reading.actionLabel() : reading.instruction());
         instruction.setTextColor(split ? 0xFFB7C9DF : 0xFFDEEBF8);
         terrain.setText(split ? reading.terrainLabel() : "");
         terrain.setVisibility(split ? View.VISIBLE : View.GONE);
+        statusMessage.setVisibility(View.GONE);
+        maneuverCard.setVisibility(View.VISIBLE);
         boolean hasEta = !reading.etaClock().isEmpty();
         eta.setText(hasEta ? labels.getString(R.string.eta, "\u2066" + reading.etaClock() + "\u2069") : "");
         eta.setVisibility(hasEta ? View.VISIBLE : View.GONE);
@@ -267,17 +272,18 @@ public final class GuidanceActivity extends Activity {
         if (diameter <= 0 || diameter == layoutDiameter) return;
         layoutDiameter = diameter;
         // Match the round mockup's proportions using its usable face, not the outer bezel.
-        int side = Math.round(diameter * .08f);
+        int cardWidth = Math.round(diameter * .84f);
+        int side = (diameter - cardWidth) / 2;
         int vertical = Math.round(diameter * .07f);
         findViewById(R.id.guidance_content).setPadding(side, vertical, side, vertical + Math.round(diameter * .025f));
-        LinearLayout.LayoutParams row = (LinearLayout.LayoutParams) cue.getLayoutParams();
-        row.width = Math.round(diameter * .84f);
-        row.topMargin = Math.round(diameter * .04f);
-        cue.setLayoutParams(row);
-        int cuePadding = Math.round(diameter * .027f);
-        cue.setPadding(cuePadding, cuePadding, cuePadding, cuePadding);
+        LinearLayout.LayoutParams card = (LinearLayout.LayoutParams) maneuverCard.getLayoutParams();
+        card.width = cardWidth;
+        card.topMargin = Math.round(diameter * .04f);
+        maneuverCard.setLayoutParams(card);
+        int cardPadding = Math.round(diameter * .035f);
+        maneuverCard.setPadding(cardPadding, cardPadding, cardPadding, cardPadding);
         int borderWidth = Math.max(1, Math.round(getResources().getDisplayMetrics().density));
-        cue.setBackground(outlinedPill(diameter * .18f, 0xFF1C2E46, 0xFF3C506A, borderWidth));
+        maneuverCard.setBackground(outlinedPill(diameter * .14f, 0xFF1C2E46, 0xFF3C506A, borderWidth));
         LinearLayout.LayoutParams icon = (LinearLayout.LayoutParams) symbol.getLayoutParams();
         icon.width = icon.height = Math.round(diameter * .21f);
         icon.setMarginEnd(Math.round(diameter * .055f));
@@ -286,9 +292,10 @@ public final class GuidanceActivity extends Activity {
         symbol.setPadding(iconInset, iconInset, iconInset, iconInset);
         int textGap = Math.round(diameter * .024f);
         instruction.setPadding(0, textGap, 0, 0);
+        statusMessage.setPadding(0, textGap, 0, 0);
         terrain.setPadding(0, Math.round(diameter * .009f), 0, 0);
         LinearLayout.LayoutParams etaParams = (LinearLayout.LayoutParams) eta.getLayoutParams();
-        etaParams.topMargin = Math.round(diameter * .03f);
+        etaParams.topMargin = Math.round(diameter * .085f);
         eta.setLayoutParams(etaParams);
         int etaInset = Math.round(diameter * .04f);
         int etaVertical = Math.round(diameter * .012f);
@@ -298,6 +305,7 @@ public final class GuidanceActivity extends Activity {
         appTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, dp * .056f);
         distance.setTextSize(TypedValue.COMPLEX_UNIT_SP, dp * .16f);
         instruction.setTextSize(TypedValue.COMPLEX_UNIT_SP, dp * .061f);
+        statusMessage.setTextSize(TypedValue.COMPLEX_UNIT_SP, dp * .061f);
         terrain.setTextSize(TypedValue.COMPLEX_UNIT_SP, dp * .080f);
         eta.setTextSize(TypedValue.COMPLEX_UNIT_SP, dp * .061f);
         alertSettings.setTextSize(TypedValue.COMPLEX_UNIT_SP, dp * .058f);
@@ -312,19 +320,20 @@ public final class GuidanceActivity extends Activity {
     }
 
     private void showDisconnected() {
-        showStatus(R.string.disconnected);
-        instruction.setText(labels.getString(R.string.disconnected) + "\n" + labels.getString(R.string.phone_needed));
+        showStatus(labels.getString(R.string.disconnected) + "\n" + labels.getString(R.string.phone_needed));
     }
 
     private void showStatus(int message) {
+        showStatus(labels.getString(message));
+    }
+
+    private void showStatus(String message) {
         handler.removeCallbacks(expire);
-        cue.setVisibility(View.GONE);
+        maneuverCard.setVisibility(View.GONE);
         eta.setVisibility(View.GONE);
         eta.setText("");
-        terrain.setVisibility(View.GONE);
-        terrain.setText("");
-        instruction.setTextColor(0xFFDEEBF8);
-        instruction.setText(labels.getString(message));
+        statusMessage.setText(message);
+        statusMessage.setVisibility(View.VISIBLE);
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
