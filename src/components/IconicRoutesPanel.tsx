@@ -52,7 +52,7 @@ export function IconicRoutesPanel({ resortId, graph, selectedId, onSelect, onSki
       )}
       {state.kind === 'missing' && (
         <>
-          <Chip label={t('app.resort.iconicSoon')} size="small" color="primary" variant="outlined" sx={{ my: 1 }} />
+          <Chip label={t('app.resort.iconicEmpty')} size="small" variant="outlined" sx={{ my: 1 }} />
           <Typography variant="body2" color="text.secondary">{t('app.resort.iconicBlurb')}</Typography>
         </>
       )}

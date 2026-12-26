@@ -18,13 +18,16 @@ export function IconicRouteDetails({ preset, graph }: { preset: IconicRouteOverv
   const distance = (meters: number) => meters >= 1000
     ? t('units.km', { value: kilometres.format(meters / 1000) })
     : t('units.m', { value: format.format(meters) });
+  // Isolate the signed number, not the Hebrew unit and its punctuation.
   const elevation = (meters: number | null, net = false) => meters === null
-    ? '—' : t('units.m', { value: (net ? signed : format).format(meters) });
+    ? '—' : t('units.m', { value: net ? `\u2066${signed.format(meters)}\u2069` : format.format(meters) });
   const reasonKey = `iconicDetails.reasons.${preset.id}`;
   const readings = profile ? [
     { label: t('iconicDetails.distance'), value: distance(profile.distanceM) },
     { label: t('iconicDetails.descent'), value: elevation(profile.descentM) },
     { label: t('iconicDetails.net'), value: elevation(profile.netM, true) },
+    { label: t('iconicDetails.startElevation'), value: elevation(profile.startM), wide: true },
+    { label: t('iconicDetails.finishElevation'), value: elevation(profile.finishM), wide: true },
   ] : [];
 
   return (
@@ -37,24 +40,16 @@ export function IconicRouteDetails({ preset, graph }: { preset: IconicRouteOverv
       )}
       {profile ? (
         <>
-          <Box component="dl" sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(76px, 1fr))', gap: 1, m: 0 }}>
-            {readings.map(({ label, value }) => (
-              <Box key={label} sx={{ p: 1, bgcolor: 'action.hover', borderRadius: 1.5 }}>
+          <Box component="dl" sx={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 1, m: 0, mb: 1 }}>
+            {readings.map(({ label, value, wide }) => (
+              <Box key={label} sx={{
+                gridColumn: wide ? 'span 3' : 'span 2', display: 'flex', flexDirection: 'column', justifyContent: 'space-between',
+                p: 1, bgcolor: 'action.hover', borderRadius: 1.5,
+              }}>
                 <Typography component="dt" variant="caption" color="text.secondary">{label}</Typography>
                 <Typography component="dd" variant="body2" sx={{ m: 0, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
-                  <bdi>{value}</bdi>
+                  <bdi dir={i18n.dir(locale)}>{value}</bdi>
                 </Typography>
-              </Box>
-            ))}
-          </Box>
-          <Box component="dl" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, my: 1 }}>
-            {[
-              [t('iconicDetails.startElevation'), elevation(profile.startM)],
-              [t('iconicDetails.finishElevation'), elevation(profile.finishM)],
-            ].map(([label, value]) => (
-              <Box key={label} sx={{ display: 'flex', gap: 0.5, alignItems: 'baseline' }}>
-                <Typography component="dt" variant="caption" color="text.secondary">{label}</Typography>
-                <Typography component="dd" variant="caption" sx={{ m: 0, fontWeight: 700 }}><bdi>{value}</bdi></Typography>
               </Box>
             ))}
           </Box>

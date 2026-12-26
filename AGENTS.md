@@ -2033,16 +2033,14 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
   the Plan and Options FABs are `!isMobile`. Its `Menu` moved with it and anchors bottom-right of
   the FAB. The stack's `position/top/right` stay an **inline style**, not `sx`, so the RTL emotion
   plugin cannot flip it away from the map's edge.
-- **A card can be a HOME for a topic rather than one feature, and the coming-soon tab is what makes
-  that honest.** "Longest runs" was a card for a single button. It is now **This resort**, with
+- **A card can be a HOME for a topic rather than one feature.** "Longest runs" was a card for a
+  single button. It is now **This resort**, with
   **Longest / Iconic routes / Stats** - the same tab mechanism as above, but the tab value is local
   `useState`, *not* `openSection`, because unlike the Plan strip nothing in the app navigates to a
   specific one of these. Three things came out of it:
-  - **A tab may ship empty if the empty state is a promise.** Iconic routes renders a coming-soon
-    note. That is not filler: it tells the user the resort's signposted circuits are a planned
-    feature and stops the question being asked, and it reserves the slot so adding the feature is
-    not another card. Do this only where the feature is genuinely designed (see the backlog section).
-    Sellaronda now shows both signed directions as an overview; resorts without data keep the note.
+  - **An empty catalog is not a release promise.** The Iconic tab stays visible and reports
+    "No Iconic routes listed" for resorts without a catalog. Keep the Sellaronda example to
+    explain the feature without implying a route is scheduled for that resort.
   - **Debug-ish numbers belong in a tab, not loose under the panel.** The node/edge counts were a
     desktop-only line under all the cards, invisible on mobile. They are now the **Stats** tab, which
     also made them reachable on a phone for the first time. `src/utils/resortStats.ts` derives them
