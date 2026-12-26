@@ -1,4 +1,4 @@
-import { lockedSpeechText, wristManeuver, type LockedReading, type LockedTrip } from './lockedNavigation';
+import { lockedEtaAtMs, lockedSpeechText, wristManeuver, type LockedReading, type LockedTrip } from './lockedNavigation';
 import { nextStep, posAtS, remainingStats, stepTransitions } from './navigation';
 import { voiceCueAt } from './navigationVoice';
 import { nextPreviewSkip, previewPace, type PreviewLeg } from './previewPlayback';
@@ -79,6 +79,7 @@ export function createLockedPreview(trip: LockedTrip, options: LockedPreviewOpti
     return {
       reason: blocked ? 'needsReview' : s >= path.totalM ? 'arrived' : 'guiding', passed, position, snap, utterance,
       wrist: !blocked && s < path.totalM ? wristManeuver(trip, snap, advance, 3000, playing || !!jump) : undefined,
+      etaAtMs: !blocked && s < path.totalM ? lockedEtaAtMs(path, snap, now, options.legs) : undefined,
       playback: { s, playing, lastCue, ...(skipBoundary !== undefined && { skipBoundary }) },
     };
   };

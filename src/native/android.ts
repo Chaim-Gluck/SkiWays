@@ -19,7 +19,7 @@ export const AndroidSpeech = registerPlugin<{
 }>('SkiWaysSpeech');
 
 export type AndroidNavigationState =
-  | (Omit<LockedReading, 'utterance'> & { active: true; id: string; voiceStatus: 'off' | 'starting' | 'retry' | 'ready' })
+  | (Omit<LockedReading, 'utterance' | 'etaAtMs'> & { active: true; id: string; etaClock?: string; voiceStatus: 'off' | 'starting' | 'retry' | 'ready' })
   | (Partial<Pick<LockedReading, 'playback' | 'position' | 'snap'>> & { active: false; id?: string; failed?: boolean; starting?: boolean });
 
 export const AndroidNavigation = registerPlugin<{

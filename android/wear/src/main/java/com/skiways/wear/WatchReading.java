@@ -8,7 +8,8 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 record WatchReading(String state, boolean preview, boolean ongoing, String language, long validMs, int meters,
-    String icon, String pisteColor, String instruction, String actionLabel, String terrainLabel, String session, int leg, boolean alert) {
+    String icon, String pisteColor, String instruction, String actionLabel, String terrainLabel, String etaClock,
+    String session, int leg, boolean alert) {
     static final String PATH = "/skiways/guidance/v1";
 
     static WatchReading parse(byte[] data, long roundTripMs) throws JSONException {
@@ -29,11 +30,12 @@ record WatchReading(String state, boolean preview, boolean ongoing, String langu
             throw new JSONException("Incomplete maneuver");
         }
         return new WatchReading(state, preview, ongoing, language, validMs, meters, obj.getString("icon"), obj.optString("pisteColor"), instruction,
-            obj.optString("actionLabel"), obj.optString("terrainLabel"), session, leg, obj.optBoolean("alert"));
+            obj.optString("actionLabel"), obj.optString("terrainLabel"), obj.optString("etaClock", ""),
+            session, leg, obj.optBoolean("alert"));
     }
 
     private static WatchReading withoutManeuver(String state, boolean preview, boolean ongoing, String language) {
-        return new WatchReading(state, preview, ongoing, language, 0, 0, "", "", "", "", "", "", -1, false);
+        return new WatchReading(state, preview, ongoing, language, 0, 0, "", "", "", "", "", "", "", -1, false);
     }
 
     boolean canAlert(String key) {

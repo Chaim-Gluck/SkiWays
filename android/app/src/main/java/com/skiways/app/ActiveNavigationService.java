@@ -27,6 +27,7 @@ import androidx.core.app.ServiceCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSObject;
 import java.io.IOException;
+import java.util.Date;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.function.Consumer;
@@ -375,6 +376,11 @@ public class ActiveNavigationService extends Service implements LocationListener
     }
 
     private void publish(JSObject value) {
+        long etaAtMs = value.optLong("etaAtMs", 0);
+        value.remove("etaAtMs");
+        if (etaAtMs > 0) {
+            value.put("etaClock", android.text.format.DateFormat.getTimeFormat(this).format(new Date(etaAtMs)));
+        }
         snapshot = value;
         if (running == this && trip != null) WatchGuidanceService.update(this, value, preview, trip.optString("language"));
         for (Consumer<JSObject> observer : observers) observer.accept(value);

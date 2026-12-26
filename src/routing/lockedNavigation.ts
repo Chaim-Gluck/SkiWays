@@ -1,7 +1,7 @@
 import type { LivePosition } from '../hooks/useLiveLocation';
 import type { PisteColor, Route, TextRef } from '../types/domain';
 import { haversineM } from '../utils/geo';
-import { nextStep, snapToRoute, type RoutePath, type Snap } from './navigation';
+import { nextStep, remainingStats, snapToRoute, type RoutePath, type Snap } from './navigation';
 import { isUsableVoiceSample, maneuverLeadM, MAX_VOICE_FIX_AGE_MS, plainStepName, stepAction, voiceCueAt } from './navigationVoice';
 import type { LockedPreviewOptions, PreviewProgress } from './lockedPreview';
 
@@ -12,6 +12,7 @@ export interface LockedTrip {
   path: RoutePath;
   steps: Route['steps'];
   legKinds?: Route['legs'][number]['kind'][];
+  legs?: readonly { durationS: number }[];
   unclearLegs: boolean[];
   stops: { afterLeg: number; lon: number; lat: number; name: string }[];
   language: string;
@@ -30,6 +31,7 @@ export interface LockedReading {
   utterance?: string;
   playback?: PreviewProgress;
   wrist?: WristManeuver;
+  etaAtMs?: number;
 }
 
 interface WristManeuver {
@@ -94,14 +96,16 @@ export function wristManeuver(trip: LockedTrip, snap: Snap, speed: number | null
   const ref = target?.kind === 'piste' ? plainStepName(target.ref) : '';
   const terrainLabel = target?.kind === 'piste' && ref && name && ref.toLowerCase() !== name.toLowerCase()
     ? `${ref} \u00b7 ${name}` : target?.kind === 'piste' || target?.kind === 'lift' ? name || ref : '';
+  const icon = warn ? 'check' : riding ? 'riding' : onLift ? 'liftExit' : nextUnclear ? 'ahead'
+    : !next ? 'finish' : next.kind === 'lift' ? 'lift' : unclearLeg >= 0 ? 'ahead' : turn;
+  const turnLabel = target?.kind === 'piste' && (icon === 'left' || icon === 'right') ? trip.text[`nav.watch.${icon}`] : undefined;
   const actionKey = riding ? 'stayOnLift' : onLift ? (target?.kind === 'lift' ? 'transferLift' : 'exitLift')
     : target?.kind === 'piste' ? 'followPiste' : target?.isDownload ? 'takeLiftDown' : 'takeLift';
-  const actionLabel = terrainLabel ? trip.text[`nav.watch.${actionKey}`] : undefined;
+  const actionLabel = terrainLabel ? turnLabel ?? trip.text[`nav.watch.${actionKey}`] : undefined;
   return {
     atLeg: next?.fromLeg ?? current.toLeg + 1,
     meters,
-    icon: warn ? 'check' : riding ? 'riding' : onLift ? 'liftExit' : nextUnclear ? 'ahead'
-      : !next ? 'finish' : next.kind === 'lift' ? 'lift' : unclearLeg >= 0 ? 'ahead' : turn,
+    icon,
     pisteColor: !warn && !riding && !nextUnclear && next?.kind === 'piste' ? next.color ?? 'unknown' : undefined,
     instruction,
     actionLabel,
@@ -110,6 +114,12 @@ export function wristManeuver(trip: LockedTrip, snap: Snap, speed: number | null
       && alertMeters > 12 && alertMeters <= leadM,
     validForMs,
   };
+}
+
+export function lockedEtaAtMs(path: RoutePath, snap: Snap, now: number, legs?: LockedTrip['legs']): number | undefined {
+  if (!legs || legs.length !== path.legEndS.length) return undefined;
+  const { timeS } = remainingStats({ legs }, path, snap);
+  return Number.isFinite(timeS) && timeS >= 0 ? Math.round(now + timeS * 1000) : undefined;
 }
 
 /** Evaluated by Android independently of the WebView, with only the planned route and live fix. */
@@ -130,7 +140,8 @@ export function createLockedNavigator(trip: LockedTrip) {
       const wrist = reason === 'guiding' && snap && position
         ? wristManeuver(trip, snap, position.speed, Math.min(MAX_VOICE_FIX_AGE_MS - (now - position.ts),
           expiresAt === null ? Infinity : expiresAt - now)) : undefined;
-      return { reason, passed, snap, position, wrist, utterance: message && lockedSpeechText(trip.text, message) };
+      const etaAtMs = reason === 'guiding' && snap ? lockedEtaAtMs(trip.path, snap, now, trip.legs) : undefined;
+      return { reason, passed, snap, position, wrist, etaAtMs, utterance: message && lockedSpeechText(trip.text, message) };
     };
     if (arrived) return report('arrived', lastSnap);
     if (blocked || (expiresAt !== null && now >= expiresAt)) return report('needsReview', null);

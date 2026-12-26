@@ -26,6 +26,7 @@ export function createLockedTrip(
   const knownOpenings = new Set(route.stats.operatingStatus?.liveOpeningEdgeIds);
   return {
     id: crypto.randomUUID(), path, steps: route.steps, legKinds: route.legs.map(leg => leg.kind),
+    legs: route.legs.map(({ durationS }) => ({ durationS })),
     stops, voice, language, blocked: false, expiresAt, text,
     unclearLegs: route.legs.map(leg => {
       const edge = edges.get(leg.edgeId);

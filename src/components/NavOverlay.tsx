@@ -57,6 +57,7 @@ function simulatedPosition(path: RoutePath, s: number, speed: number, advanceMps
 interface Props {
   step?: StepInfo;
   remaining?: { distM: number; timeS: number };
+  etaClock?: string;
   speedMps?: number | null;
   offRoute: boolean;
   waiting: boolean;
@@ -199,7 +200,7 @@ function StepBadge({ step, big, inline }: { step?: DisplayStep; big?: boolean; i
 }
 
 export function NavOverlay({
-  step, remaining, speedMps, offRoute, waiting, voice, onExit, onReroute, sim, nativePreview,
+  step, remaining, etaClock, speedMps, offRoute, waiting, voice, onExit, onReroute, sim, nativePreview,
   routeWarning, waypointLabel, canReroute = true, rerouteUnavailable, statusNotice, onRefreshStatus, statusBusy = false,
 }: Props) {
   const { t, i18n } = useTranslation();
@@ -653,7 +654,7 @@ export function NavOverlay({
                     fontVariantNumeric: 'tabular-nums',
                   }}
                 >
-                  {t('preview.eta', { time: fmtClock(new Date(Date.now() + remaining.timeS * 1000).toISOString()) })}
+                  {t('preview.eta', { time: etaClock ? `\u2066${etaClock}\u2069` : fmtClock(new Date(Date.now() + remaining.timeS * 1000).toISOString()) })}
                 </Typography>
                 {/* The `:lang(he)` rule in App.css sets `.MuiTypography-caption` to 600, so Hebrew
                     was rendering this line at 600 while English took MUI's caption default of 400 -

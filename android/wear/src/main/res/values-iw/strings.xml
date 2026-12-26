@@ -16,6 +16,7 @@
     <string name="enable_turn_alerts">הפעלת התראות פנייה</string>
     <string name="meters">%1$s\u00A0מ׳</string>
     <string name="kilometers">%1$s ק״מ</string>
+    <string name="eta">הגעה %1$s</string>
     <string name="left">פנייה שמאלה</string>
     <string name="right">פנייה ימינה</string>
     <string name="straight">המשך ישר</string>

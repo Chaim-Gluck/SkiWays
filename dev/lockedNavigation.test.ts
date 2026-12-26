@@ -6,7 +6,7 @@ import type { LivePosition } from '../src/hooks/useLiveLocation';
 import { createLockedTrip } from '../src/native/lockedTrip';
 import { createLockedNavigator, wristManeuver, type LockedTrip } from '../src/routing/lockedNavigation';
 import { createLockedPreview, type LockedPreviewOptions } from '../src/routing/lockedPreview';
-import { buildRoutePath, posAtS } from '../src/routing/navigation';
+import { buildRoutePath, posAtS, remainingStats } from '../src/routing/navigation';
 import { planRoutes } from '../src/routing/plan';
 import type { DisplayStep, ResortGraph, Route } from '../src/types/domain';
 
@@ -135,6 +135,43 @@ test('wrist guidance follows the phone fix and never outlives GPS or closure evi
   assert.equal(navigate(fix(45, NOW), NOW, true, null).wrist, undefined);
   assert.equal(navigate(fix(45, NOW, { lat: 46.001 }), NOW, false, null).wrist, undefined);
   assert.equal(navigate(fix(45, NOW), NOW, false, NOW).wrist, undefined);
+});
+
+test('live guidance and Preview estimate arrival from the same remaining route time', () => {
+  const timedTrip = { ...trip, legs: route.legs };
+  const navigate = createLockedNavigator(timedTrip);
+  const live = navigate(fix(45, NOW), NOW, false, null);
+  assert(live.snap);
+  assert.equal(live.etaAtMs, Math.round(NOW + remainingStats(route, path, live.snap).timeS * 1000));
+  const preview = createLockedPreview(timedTrip, { ...previewOptions,
+    progress: { s: live.snap.s, lastCue: -1, playing: false } });
+  assert.equal(preview(0, NOW, false, false).etaAtMs, live.etaAtMs);
+  assert.equal(navigate(fix(45, NOW - 5000), NOW, false, null).etaAtMs, undefined);
+  assert.equal(navigate(fix(45, NOW, { lat: 46.001 }), NOW, false, null).etaAtMs, undefined);
+  assert.equal(navigate(fix(45, NOW), NOW, true, null).etaAtMs, undefined);
+  assert.equal(navigate(fix(45, NOW), NOW, false, NOW).etaAtMs, undefined);
+  assert.equal(preview(0, NOW, true, false).etaAtMs, undefined);
+  assert.equal(createLockedNavigator(trip)(fix(45, NOW), NOW, false, null).etaAtMs, undefined);
+  const done = createLockedPreview(timedTrip, { ...previewOptions,
+    progress: { s: path.totalM, lastCue: null, playing: false } });
+  assert.equal(done(0, NOW, false, false).etaAtMs, undefined);
+});
+
+test('left and right watch arrows keep their direction and the next piste color', () => {
+  for (const [icon, latitude, color, label] of [
+    ['left', 46.001, 'blue', 'Bear left'],
+    ['right', 45.999, 'red', 'פנייה ימינה'],
+  ] as const) {
+    const turnPath = buildRoutePath(route as Route, id => id === '0' ? [point(0), point(100)] : [point(100), [point(100)[0], latitude]]);
+    const maneuver = wristManeuver({
+      ...trip, path: turnPath, steps: [route.steps[0], { ...route.steps[1], color }],
+      text: { ...trip.text, [`nav.watch.${icon}`]: label },
+    }, posAtS(turnPath, 45)!, 10, 3000);
+    assert.equal(maneuver?.icon, icon);
+    assert.equal(maneuver?.pisteColor, color);
+    assert.equal(maneuver?.actionLabel, label);
+    assert.equal(maneuver?.instruction, 'Follow piste 2');
+  }
 });
 
 test('wrist Preview offers guidance with voice off but suppresses alerts for paused or uncertain instructions', () => {

@@ -21,6 +21,9 @@ import android.view.WindowInsets;
 import android.widget.TextView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.RelativeSizeSpan;
 import com.google.android.gms.common.GoogleApiAvailability;
 import com.google.android.gms.wearable.CapabilityClient;
 import com.google.android.gms.wearable.Node;
@@ -39,10 +42,12 @@ public final class GuidanceActivity extends Activity {
     private final Runnable poll = this::pollPhone;
     private final Runnable expire = this::showDisconnected;
     private TextView appTitle;
+    private View cue;
     private ImageView symbol;
     private TextView distance;
     private TextView instruction;
     private TextView terrain;
+    private TextView eta;
     private TextView alertSettings;
     private Context labels;
     private String labelLanguage = "";
@@ -55,10 +60,12 @@ public final class GuidanceActivity extends Activity {
         super.onCreate(state);
         setContentView(R.layout.guidance);
         appTitle = findViewById(R.id.app_title);
+        cue = findViewById(R.id.cue);
         symbol = findViewById(R.id.symbol);
         distance = findViewById(R.id.distance);
         instruction = findViewById(R.id.instruction);
         terrain = findViewById(R.id.terrain);
+        eta = findViewById(R.id.eta);
         alertSettings = findViewById(R.id.alert_settings);
         labels = this;
         TurnAlertService.createChannel(this);
@@ -163,6 +170,9 @@ public final class GuidanceActivity extends Activity {
         if (!labelLanguage.equals(reading.language())) {
             labelLanguage = reading.language();
             labels = reading.localized(this);
+            int direction = labels.getResources().getConfiguration().getLayoutDirection();
+            cue.setLayoutDirection(direction);
+            distance.setTextDirection(direction == View.LAYOUT_DIRECTION_RTL ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LTR);
         }
         refreshAlertSettings();
         String state = reading.state();
@@ -182,14 +192,23 @@ public final class GuidanceActivity extends Activity {
         setIcon(reading.icon(), reading.pisteColor());
         NumberFormat number = NumberFormat.getNumberInstance(labels.getResources().getConfiguration().getLocales().get(0));
         number.setMaximumFractionDigits(1);
-        distance.setText(meters >= 1000 ? labels.getString(R.string.kilometers, number.format(meters / 1000.0))
-            : labels.getString(R.string.meters, number.format(meters)));
-        distance.setVisibility(View.VISIBLE);
+        String amount = meters >= 1000 ? number.format(meters / 1000.0) : number.format(meters);
+        SpannableString measured = new SpannableString(labels.getString(
+            meters >= 1000 ? R.string.kilometers : R.string.meters, "\u2066" + amount + "\u2069"));
+        int unitStart = measured.toString().indexOf('\u2069') + 1;
+        if (unitStart > 0 && unitStart < measured.length()) {
+            measured.setSpan(new RelativeSizeSpan(.6f), unitStart, measured.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        distance.setText(measured);
+        cue.setVisibility(View.VISIBLE);
         boolean split = !reading.actionLabel().trim().isEmpty() && !reading.terrainLabel().trim().isEmpty();
         instruction.setText(split ? reading.actionLabel() : reading.instruction());
         instruction.setTextColor(split ? 0xFFB7C9DF : 0xFFDEEBF8);
         terrain.setText(split ? reading.terrainLabel() : "");
         terrain.setVisibility(split ? View.VISIBLE : View.GONE);
+        boolean hasEta = !reading.etaClock().isEmpty();
+        eta.setText(hasEta ? labels.getString(R.string.eta, "\u2066" + reading.etaClock() + "\u2069") : "");
+        eta.setVisibility(hasEta ? View.VISIBLE : View.GONE);
         TurnAlertService.onVisibleReading(this, reading);
         handler.removeCallbacks(expire);
         handler.postDelayed(expire, reading.validMs());
@@ -248,27 +267,48 @@ public final class GuidanceActivity extends Activity {
         if (diameter <= 0 || diameter == layoutDiameter) return;
         layoutDiameter = diameter;
         // Match the round mockup's proportions using its usable face, not the outer bezel.
-        int side = Math.round(diameter * .13f);
-        int vertical = Math.round(diameter * .08f);
-        findViewById(R.id.guidance_content).setPadding(side, vertical, side, vertical + Math.round(diameter * .06f));
-        int titlePadding = Math.round(diameter * .045f);
-        int titleInset = Math.round(diameter * .014f);
-        appTitle.setPadding(titlePadding, titleInset, titlePadding, titleInset);
+        int side = Math.round(diameter * .08f);
+        int vertical = Math.round(diameter * .07f);
+        findViewById(R.id.guidance_content).setPadding(side, vertical, side, vertical + Math.round(diameter * .025f));
+        LinearLayout.LayoutParams row = (LinearLayout.LayoutParams) cue.getLayoutParams();
+        row.width = Math.round(diameter * .84f);
+        row.topMargin = Math.round(diameter * .04f);
+        cue.setLayoutParams(row);
+        int cuePadding = Math.round(diameter * .027f);
+        cue.setPadding(cuePadding, cuePadding, cuePadding, cuePadding);
+        int borderWidth = Math.max(1, Math.round(getResources().getDisplayMetrics().density));
+        cue.setBackground(outlinedPill(diameter * .18f, 0xFF1C2E46, 0xFF3C506A, borderWidth));
         LinearLayout.LayoutParams icon = (LinearLayout.LayoutParams) symbol.getLayoutParams();
-        icon.width = icon.height = Math.round(diameter * .26f);
-        icon.topMargin = icon.bottomMargin = Math.round(diameter * .034f);
+        icon.width = icon.height = Math.round(diameter * .21f);
+        icon.setMarginEnd(Math.round(diameter * .055f));
         symbol.setLayoutParams(icon);
-        int iconInset = Math.round(diameter * .056f);
+        int iconInset = Math.round(diameter * .032f);
         symbol.setPadding(iconInset, iconInset, iconInset, iconInset);
-        int textGap = Math.round(diameter * .034f);
+        int textGap = Math.round(diameter * .024f);
         instruction.setPadding(0, textGap, 0, 0);
         terrain.setPadding(0, Math.round(diameter * .009f), 0, 0);
+        LinearLayout.LayoutParams etaParams = (LinearLayout.LayoutParams) eta.getLayoutParams();
+        etaParams.topMargin = Math.round(diameter * .03f);
+        eta.setLayoutParams(etaParams);
+        int etaInset = Math.round(diameter * .04f);
+        int etaVertical = Math.round(diameter * .012f);
+        eta.setPadding(etaInset, etaVertical, etaInset, etaVertical);
+        eta.setBackground(outlinedPill(diameter * .10f, 0xFF101C2D, 0xFF526782, borderWidth));
         float dp = diameter / getResources().getDisplayMetrics().density;
         appTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, dp * .056f);
-        distance.setTextSize(TypedValue.COMPLEX_UNIT_SP, dp * .138f);
+        distance.setTextSize(TypedValue.COMPLEX_UNIT_SP, dp * .16f);
         instruction.setTextSize(TypedValue.COMPLEX_UNIT_SP, dp * .061f);
-        terrain.setTextSize(TypedValue.COMPLEX_UNIT_SP, dp * .069f);
+        terrain.setTextSize(TypedValue.COMPLEX_UNIT_SP, dp * .080f);
+        eta.setTextSize(TypedValue.COMPLEX_UNIT_SP, dp * .061f);
         alertSettings.setTextSize(TypedValue.COMPLEX_UNIT_SP, dp * .058f);
+    }
+
+    private static GradientDrawable outlinedPill(float radius, int fill, int border, int width) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(fill);
+        shape.setCornerRadius(radius);
+        shape.setStroke(width, border);
+        return shape;
     }
 
     private void showDisconnected() {
@@ -278,8 +318,9 @@ public final class GuidanceActivity extends Activity {
 
     private void showStatus(int message) {
         handler.removeCallbacks(expire);
-        symbol.setVisibility(View.GONE);
-        distance.setVisibility(View.GONE);
+        cue.setVisibility(View.GONE);
+        eta.setVisibility(View.GONE);
+        eta.setText("");
         terrain.setVisibility(View.GONE);
         terrain.setText("");
         instruction.setTextColor(0xFFDEEBF8);

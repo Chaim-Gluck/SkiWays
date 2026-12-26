@@ -19,20 +19,29 @@
             android:text="@string/app_name"
             android:textColor="#B7C9DF"
             android:includeFontPadding="false" />
-        <ImageView
-            android:id="@+id/symbol"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:scaleType="fitCenter" />
-        <TextView
-            android:id="@+id/distance"
+        <LinearLayout
+            android:id="@+id/cue"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center"
-            android:singleLine="true"
-            android:textColor="#FFFFFF"
-            android:includeFontPadding="false"
-            android:textStyle="bold" />
+            android:orientation="horizontal"
+            android:visibility="gone">
+            <ImageView
+                android:id="@+id/symbol"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:scaleType="fitCenter" />
+            <TextView
+                android:id="@+id/distance"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:singleLine="true"
+                android:textDirection="locale"
+                android:textColor="#FFFFFF"
+                android:includeFontPadding="false"
+                android:textStyle="bold" />
+        </LinearLayout>
         <TextView
             android:id="@+id/instruction"
             android:layout_width="match_parent"
@@ -46,6 +55,16 @@
             android:layout_height="wrap_content"
             android:gravity="center"
             android:textDirection="firstStrongLtr"
+            android:fontFamily="sans-serif-medium"
+            android:textColor="#DEEBF8"
+            android:includeFontPadding="false"
+            android:visibility="gone" />
+        <TextView
+            android:id="@+id/eta"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:singleLine="true"
             android:fontFamily="sans-serif-medium"
             android:textColor="#DEEBF8"
             android:includeFontPadding="false"

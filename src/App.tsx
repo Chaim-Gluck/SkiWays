@@ -3160,6 +3160,7 @@ export default function App() {
               <NavOverlay
                 step={navData?.step}
                 remaining={navData?.rem}
+                etaClock={androidReading?.etaClock ?? (previewReading?.active ? previewReading.etaClock : undefined)}
                 speedMps={userPos?.speed ?? null}
                 offRoute={androidReading?.reason === 'offRoute' || (navData?.offRoute ?? false)}
                 waiting={!navData}

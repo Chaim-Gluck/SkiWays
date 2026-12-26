@@ -51,6 +51,8 @@ public final class WatchGuidanceService extends WearableListenerService {
             payload.put("instruction", wrist.optString("instruction"));
             payload.put("actionLabel", wrist.optString("actionLabel"));
             payload.put("terrainLabel", wrist.optString("terrainLabel"));
+            String eta = reading.optString("etaClock", "");
+            if (!eta.isEmpty()) payload.put("etaClock", eta);
             payload.put("alert", wrist.optBoolean("alert"));
         }
         String alertKey = guiding && wrist.optBoolean("alert")

@@ -431,6 +431,8 @@
       }
     },
     "watch": {
+      "left": "Bear left",
+      "right": "Bear right",
       "followPiste": "Follow piste",
       "takeLift": "Take lift",
       "takeLiftDown": "Take lift down",

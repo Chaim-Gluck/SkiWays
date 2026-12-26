@@ -17,6 +17,7 @@
     <string name="enable_turn_alerts">Enable turn alerts</string>
     <string name="meters">%1$s m</string>
     <string name="kilometers">%1$s km</string>
+    <string name="eta">ETA %1$s</string>
     <string name="left">Bear left</string>
     <string name="right">Bear right</string>
     <string name="straight">Continue ahead</string>
