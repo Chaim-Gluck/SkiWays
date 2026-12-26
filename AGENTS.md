@@ -141,6 +141,10 @@ and apply identically to **every** resort — there is no per-resort graph code.
   source way, then removes only selected inferred connectors if lift access
   survives in both directions. Face de Bellevarde retains the mapped crossing
   via Verte and Fontaine Froide.
+- **Remove redundant inferred links by exact directed OSM endpoints.**
+  `reviewedInferredConnectorRemovals` leaves mapped paths and reverse directions alone
+  and preserves lift reachability both ways. Use it when a refresh creates a new
+  shortcut next to an existing mapped approach or reviewed transfer.
 - **A pass that re-derives another pass's decision must use that pass's own constant.** The
   `oneway=no` grant above is decided in `buildGraph` under `maxTraverseClimb` (8 m), because the tag
   waives only the *gradient* half of the test. `applyOverrides` then re-derives direction after every
@@ -1701,6 +1705,8 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
 
 ## Conventions
 - Static, offline-compiled data; the app is read-only over `public/resorts/*`.
+- For map updates, prefer a full refresh of the resort snapshot. Review one resort at a time,
+  fix regressions in the candidate, and use a partial refresh only when a concrete blocker remains.
 - All graph rules are shared/global — **never add per-resort routing code**; add a resort via
   `RESORTS` + `npm run data <id>` (+ an optional override). See README "Adding a resort".
 - Synthetic/inferred edges are always marked and visually distinct.

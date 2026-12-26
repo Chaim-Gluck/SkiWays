@@ -17,15 +17,15 @@
     "timezone": "Europe/Rome",
     "infoUrl": "https://www.visitmonterosa.com/en/"
   },
-  "generatedAt": "2026-12-24T14:31:06.809Z",
+  "generatedAt": "2026-12-24T21:28:25.007Z",
   "stats": {
     "resortId": "monterosa-ski",
     "nodeCount": 186,
     "edgeCount": 438,
-    "pisteEdges": 176,
+    "pisteEdges": 175,
     "liftEdges": 53,
-    "connectorEdges": 209,
-    "meaningfulPoints": 113,
+    "connectorEdges": 210,
+    "meaningfulPoints": 114,
     "reachableFromLifts": 186,
     "unreachableNodes": 0,
     "warningsByCode": {
@@ -197,11 +197,11 @@
     },
     {
       "code": "inferred_connector",
-      "message": "Inferred 77 skiable/flat connector(s) to bridge stuck nodes."
+      "message": "Inferred 76 skiable/flat connector(s) to bridge stuck nodes."
     },
     {
       "code": "inferred_connector",
-      "message": "Added 56 flat-junction traverse(s) bridging dangling run ends across level areas."
+      "message": "Added 59 flat-junction traverse(s) bridging dangling run ends across level areas."
     },
     {
       "code": "inferred_connector",

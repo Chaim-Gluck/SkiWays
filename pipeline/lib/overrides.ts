@@ -8,7 +8,7 @@ import { DEFAULT_GRAPH_CONSTANTS } from '../../src/config/graphConstants';
 import type { ReviewedLiftApproach, ReviewedPisteStart } from './mappedLiftApproach';
 import type { ReviewedPassage } from './mappedPassage';
 import type { ReviewedPisteJunction } from './mappedPisteJunction';
-import type { ReviewedSnapShortcutRemoval } from './stationAccess';
+import type { ReviewedInferredConnectorRemoval, ReviewedSnapShortcutRemoval } from './stationAccess';
 
 export interface Overrides {
   /** Documented short sections of existing piste that lead to an exact lift boarding point. */
@@ -17,6 +17,7 @@ export interface Overrides {
   reviewedPassages?: ReviewedPassage[];
   reviewedPisteJunctions?: ReviewedPisteJunction[];
   reviewedSnapShortcutRemovals?: ReviewedSnapShortcutRemoval[];
+  reviewedInferredConnectorRemovals?: ReviewedInferredConnectorRemoval[];
   /** Groups of node ids to force-merge into a single node. */
   mergeNodes?: string[][];
   /**

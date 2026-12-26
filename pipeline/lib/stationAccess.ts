@@ -114,6 +114,20 @@ export interface ReviewedSnapShortcutRemoval {
   why: string;
 }
 
+export interface ReviewedInferredConnectorRemoval {
+  from: string;
+  to: string;
+  why: string;
+}
+
+/** Remove only the reviewed direction of an inferred link, never the mapped terrain. */
+export function dropReviewedInferredConnectors(graph: ResortGraph, entries: readonly ReviewedInferredConnectorRemoval[]) {
+  const pairs = new Set(entries.map(e => `${e.from}\0${e.to}`));
+  const candidates = graph.edges.filter(e => e.kind === 'connector' && e.synthetic === true
+    && !e.custom && e.srcWayId == null && pairs.has(`${e.from}\0${e.to}`));
+  return dropGuarded(graph, candidates);
+}
+
 /** Resolve the compiled snap from its source junction and way, not a generated node ID. */
 export function dropReviewedSnapShortcuts(graph: ResortGraph, entries: readonly ReviewedSnapShortcutRemoval[]) {
   const candidates = new Set<GraphEdge>();

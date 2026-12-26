@@ -20,7 +20,7 @@ import { pruneRedundantArms } from './lib/pruneArms';
 import { dropOutOfAreaSpill } from './lib/bboxSpill';
 import { dropInertFragments } from './lib/inertFragments';
 import { linkLiftBaseSkiIns } from './lib/liftSkiIn';
-import { dropReviewedSnapShortcuts, tidyStationAccessLinks } from './lib/stationAccess';
+import { dropReviewedInferredConnectors, dropReviewedSnapShortcuts, tidyStationAccessLinks } from './lib/stationAccess';
 import { preserveMappedStationExits } from './lib/mappedStationExit';
 import { preserveMappedLiftApproaches, preserveMappedPisteStarts } from './lib/mappedLiftApproach';
 import { preserveMappedPassages } from './lib/mappedPassage';
@@ -332,6 +332,11 @@ async function buildResort(resort: Resort, opts: { refresh: boolean; ttlDays: nu
   graph = snapShortcuts.graph;
   for (const edge of snapShortcuts.dropped) console.log(`  removed reviewed snap shortcut: ${edge.from} -> ${edge.to}`);
   for (const candidate of snapShortcuts.review) console.warn(`  reviewed snap shortcut: ${candidate}`);
+
+  const reviewedLinks = dropReviewedInferredConnectors(graph, ov?.reviewedInferredConnectorRemovals ?? []);
+  graph = reviewedLinks.graph;
+  for (const edge of reviewedLinks.dropped) console.log(`  removed reviewed inferred connector: ${edge.from} -> ${edge.to}`);
+  if (reviewedLinks.kept) console.warn(`  ${reviewedLinks.kept} reviewed inferred connector(s) still carry lift access`);
 
   const previousGraphPath = path.join(PUBLIC_DIR, 'resorts', resort.id, 'graph.json');
   if (fs.existsSync(previousGraphPath)) {
