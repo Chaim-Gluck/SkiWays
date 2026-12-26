@@ -37,7 +37,9 @@ export function isLanguage(v: unknown): v is Language {
  */
 export const DEFAULT_LANGUAGE: Language = 'en';
 
-export const LANGUAGE_STORAGE_KEY = 'skiwaze-language';
+import { readSaved, SAVED_KEYS } from '../state/savedStorage';
+
+export const LANGUAGE_STORAGE_KEY = SAVED_KEYS.language;
 
 /**
  * A stored choice always wins; everyone else starts in English (see DEFAULT_LANGUAGE).
@@ -50,7 +52,7 @@ export const LANGUAGE_STORAGE_KEY = 'skiwaze-language';
  */
 export function storedLanguage(): Language {
   try {
-    const saved = localStorage.getItem(LANGUAGE_STORAGE_KEY);
+    const saved = readSaved(LANGUAGE_STORAGE_KEY);
     if (isLanguage(saved)) return saved;
   } catch { /* ignore */ }
   return DEFAULT_LANGUAGE;

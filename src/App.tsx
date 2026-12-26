@@ -75,6 +75,11 @@ import { getResort, RESORTS } from './config/resorts';
 import { countryCode, flagDataUrl } from './utils/flags';
 import { loadPreferences, savePreferences } from './state/preferences';
 import { loadVoiceGuidance, saveVoiceGuidance } from './state/voiceGuidance';
+import { SavedDataDialog } from './components/SavedDataDialog';
+import { SavedPlacesDialog } from './components/SavedPlacesDialog';
+import BookmarkAddOutlinedIcon from '@mui/icons-material/BookmarkAddOutlined';
+import { loadSavedPlaces, MAX_SAVED_PLACES, savePlaces, type SavedPlace, type SavedPlaceAnchor } from './state/savedPlaces';
+import { matchSavedPlacePin, resolveSavedPlace } from './routing/savedPlace';
 import {
   clearSavedNavigation, isNavigationRecent, loadSavedNavigation, saveNavigation, saveNavigationPoint, type SavedNavigation,
 } from './state/navigationRecovery';
@@ -317,6 +322,12 @@ export default function App() {
   // dialogs rather than each claiming a panel card and a bottom-nav slot.
   const [linksOpen, setLinksOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [savedDataOpen, setSavedDataOpen] = useState(false);
+  const [placesMode, setPlacesMode] = useState<PointTarget | 'manage' | null>(null);
+  const [places, setPlaces] = useState<SavedPlace[]>([]);
+  const [placePin, setPlacePin] = useState<SavedPlaceAnchor | null>(null);
+  const [pickingPlacePin, setPickingPlacePin] = useState(false);
+  const placePinRestorePanel = useRef(false);
   const [liveStatusSettingsOpen, setLiveStatusSettingsOpen] = useState(false);
   const openLiveStatusSettings = MADONNA_STATUS_AVAILABLE ? () => setLiveStatusSettingsOpen(true) : undefined;
   const overflowMenuId = useId();
@@ -334,6 +345,11 @@ export default function App() {
     (text: string, severity: 'warning' | 'success' | 'info' = 'info') => setPopup({ text, severity }),
     [],
   );
+  useEffect(() => {
+    const onFailure = () => notify(t('savedData.writeError'), 'warning');
+    window.addEventListener('skiways:saved-data-error', onFailure);
+    return () => window.removeEventListener('skiways:saved-data-error', onFailure);
+  }, [notify, t]);
   /**
    * Held as a key + optional detail rather than a finished sentence, so a language switch
    * re-renders it in the new language instead of freezing whatever was current when it was set.
@@ -466,6 +482,9 @@ export default function App() {
     setLinkFrom(null);
     setLinkTo(null);
     setLinkPinMode(null);
+    setPlacesMode(null);
+    setPlacePin(null);
+    setPickingPlacePin(false);
     const cl = loadClosures(resortId);
     setClosedKeys(cl);
     closedRef.current = cl;
@@ -1468,16 +1487,16 @@ export default function App() {
     invalidateItinerary();
   }, [invalidateItinerary]);
 
-  const chooseEdgePoint = useCallback((candidate: StartCandidate, target: PointTarget) => {
+  const chooseEdgePoint = useCallback((candidate: StartCandidate, target: PointTarget, savedLabel?: string) => {
     const nodeId = `route-start-${++startSequence.current}`;
     if (target !== 'from') {
-      chooseDestination(target, nodeId, [candidate.edge.pisteRef, candidate.edge.pisteName].filter(Boolean).join(' · ')
-        || t('app.startPoint.pinned'), { candidate, nodeId });
+      const pisteLabel = [candidate.edge.pisteRef, candidate.edge.pisteName].filter(Boolean).join(' · ');
+      chooseDestination(target, nodeId, savedLabel ?? (pisteLabel || t('app.startPoint.pinned')), { candidate, nodeId });
       return;
     }
     setEdgeStart({ candidate, nodeId });
     setFromNodeId(nodeId);
-    setFromCustom(null);
+    setFromCustom(savedLabel ?? null);
     setStartChoices([]);
     setPlan(null);
     setSelectedRange(null);
@@ -1495,6 +1514,47 @@ export default function App() {
     setFromNodeId(id);
     setFromCustom(label);
   }, [activeEdgeStart, invalidateItinerary]);
+
+  const openSavedPlaces = (mode: PointTarget | 'manage') => {
+    try {
+      setPlaces(loadSavedPlaces());
+      setPlacePin(null);
+      setPinMode(null);
+      startRequest.current++;
+      setPlacesMode(mode);
+    } catch (error) {
+      console.warn('Could not read saved places.', error);
+      notify(t('savedPlaces.readError'), 'warning');
+    }
+  };
+  const savePlaceList = async (next: SavedPlace[]) => {
+    try {
+      await savePlaces(next);
+      setPlaces(next);
+      return true;
+    } catch (error) {
+      console.warn('Could not update saved places.', error);
+      notify(t('savedData.writeError'), 'warning');
+      return false;
+    }
+  };
+  const useSavedPlace = (place: SavedPlace) => {
+    if (!placesMode || placesMode === 'manage' || navRoute) return;
+    const match = effectiveGraph?.resortId === resortId ? resolveSavedPlace(effectiveGraph, place) : null;
+    if (!match) {
+      notify(t('savedPlaces.noMatch'), 'warning');
+      return;
+    }
+    if (match.kind === 'piste') chooseEdgePoint(match.candidate, placesMode, place.name);
+    else if (placesMode === 'from') chooseStartNode(match.node.id, place.name);
+    else chooseDestination(placesMode, match.node.id, place.name);
+    setPlacesMode(null);
+  };
+  const finishPlacePin = () => {
+    setPickingPlacePin(false);
+    if (placePinRestorePanel.current) setPanelOpen(true);
+    placePinRestorePanel.current = false;
+  };
 
   const pickPointAt = useCallback((target: PointTarget, point: LonLat, radiusM: number,
     options?: { locationLabel?: string; tapDistancePx?: TapDistancePx }) => {
@@ -2151,6 +2211,15 @@ export default function App() {
   const selectingApproachPin = !!approachPin && !approachPin.choices;
 
   const handleMapClick = (point: LonLat, tapDistancePx: TapDistancePx) => {
+    if (pickingPlacePin) {
+      const match = !globalView && effectiveGraph?.resortId === resortId
+        ? matchSavedPlacePin(effectiveGraph, point, tapDistancePx) : null;
+      if (match) {
+        setPlacePin(match);
+        finishPlacePin();
+      } else notify(t('savedPlaces.pinNoMatch'), 'warning');
+      return;
+    }
     if (selectingApproachPin) {
       if (!effectiveGraph || globalView) {
         notify(t('app.approach.noMatch'), 'warning');
@@ -2494,6 +2563,8 @@ export default function App() {
             onRetryVoice={(voicePath || nativePreview) && voiceStatus === 'retry' ? retryNavigationVoice : undefined}
             onCustomLinks={() => setLinksOpen(true)}
             onAbout={() => setAboutOpen(true)}
+            onSavedData={() => setSavedDataOpen(true)}
+            onSavedPlaces={() => openSavedPlaces('manage')}
           />
         </Toolbar>
       </AppBar>
@@ -2553,6 +2624,11 @@ export default function App() {
           <Box role="tabpanel" id="plan-panel-plan" aria-labelledby="plan-tab-plan" hidden={planTab !== 'plan'}>
           {planTab === 'plan' && (
           <div className="panel">
+            <Button size="small" variant="outlined" startIcon={<BookmarkAddOutlinedIcon />}
+              aria-haspopup="dialog" disabled={!!navRoute || effectiveGraph?.resortId !== resortId}
+              onClick={() => openSavedPlaces('manage')} sx={{ mb: 1.5 }}>
+              {t('savedPlaces.saveForLater')}
+            </Button>
             {selected?.fixedDescentStart !== undefined && (
               <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
                 {t('longest.editJunctions')}
@@ -2569,10 +2645,11 @@ export default function App() {
               end="start"
               points={points}
               valueNodeId={fromNodeId}
-              customLabel={activeEdgeStart ? startCandidateLabel(activeEdgeStart.candidate) : fromCustom}
+              customLabel={fromCustom ?? (activeEdgeStart ? startCandidateLabel(activeEdgeStart.candidate) : null)}
               onPick={(id) => chooseStartNode(id, null)}
               onUseLocation={() => pickLocationFor('from')}
               onPinMode={() => enterPinMode('from')}
+              onSavedPlaces={() => openSavedPlaces('from')}
               pinActive={pinMode === 'from'}
               disabled={!!navRoute}
               actions={<Box sx={{ marginInlineStart: 'auto', display: 'flex' }}>{pointArrows(0, t('app.plan.from'))}</Box>}
@@ -2591,6 +2668,7 @@ export default function App() {
                 onPick={(id) => chooseDestination(stop.id, id)}
                 onUseLocation={() => pickLocationFor(stop.id)}
                 onPinMode={() => enterPinMode(stop.id)}
+                onSavedPlaces={() => openSavedPlaces(stop.id)}
                 pinActive={pinMode === stop.id}
                 disabled={!!navRoute}
                 actions={
@@ -2623,6 +2701,7 @@ export default function App() {
               onPick={(id) => chooseDestination('to', id)}
               onUseLocation={() => pickLocationFor('to')}
               onPinMode={() => enterPinMode('to')}
+              onSavedPlaces={() => openSavedPlaces('to')}
               pinActive={pinMode === 'to'}
               disabled={!!navRoute}
               actions={<Box sx={{ marginInlineStart: 'auto', display: 'flex' }}>
@@ -2965,6 +3044,15 @@ export default function App() {
           {pinMode && <div className="pin-hint" dir={dir}>{t('app.pinHintPoint', { which: pinMode === 'from' ? t('app.plan.from')
             : pinMode === 'to' ? t('app.plan.to') : t('app.waypoints.stop', { number: viaStops.findIndex(stop => stop.id === pinMode) + 1 }) })}</div>}
           {linkPinMode && <div className="pin-hint" dir={dir}>{t('app.pinHintLink', { which: linkPinMode === 'from' ? t('app.link.fromWord') : t('app.link.toWord') })}</div>}
+          {pickingPlacePin && (
+            <Paper className="pin-hint" dir={dir} sx={{
+              zIndex: 7, maxWidth: 'calc(100% - 104px)', width: 'max-content',
+              pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 1,
+            }}>
+              <span role="status">{t('savedPlaces.pinHint')}</span>
+              <Button size="small" color="inherit" onClick={finishPlacePin}>{t('common.cancel')}</Button>
+            </Paper>
+          )}
           {selectingApproachPin && (
             <Paper className="pin-hint" dir={dir} sx={{
               zIndex: 7, maxWidth: 'calc(100% - 104px)', width: 'max-content',
@@ -3466,6 +3554,24 @@ export default function App() {
           onSave={useLiveStatus => setPrefs(p => ({ ...p, useLiveStatus }))} />
       )}
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} dir={dir} />
+      {savedDataOpen && <SavedDataDialog onClose={() => setSavedDataOpen(false)}
+        canChange={!navRoute && !androidState?.active && !androidState?.starting} />}
+      {placesMode && <SavedPlacesDialog open={!pickingPlacePin}
+        points={graph?.resortId === resortId ? points : []}
+        places={places.filter(place => place.resortId === resortId)}
+        full={places.length >= MAX_SAVED_PLACES}
+        canAdd={!navRoute && !globalView && effectiveGraph?.resortId === resortId}
+        pin={placePin}
+        onClose={() => setPlacesMode(null)}
+        onResetPin={() => setPlacePin(null)}
+        onPick={placesMode === 'manage' ? undefined : useSavedPlace}
+        onPin={() => {
+          placePinRestorePanel.current = isMobile && panelOpen;
+          if (isMobile) setPanelOpen(false);
+          setPickingPlacePin(true);
+        }}
+        onAdd={(name, anchor) => savePlaceList([...places, { ...anchor, id: crypto.randomUUID(), name, resortId }])}
+        onRemove={id => savePlaceList(places.filter(place => place.id !== id))} />}
     </div>
   );
 }

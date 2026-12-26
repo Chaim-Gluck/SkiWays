@@ -9,6 +9,7 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import MyLocationIcon from '@mui/icons-material/MyLocation';
 import PlaceIcon from '@mui/icons-material/Place';
+import BookmarkBorderIcon from '@mui/icons-material/BookmarkBorder';
 import { pinSvg } from './pinGlyphs';
 
 interface Props {
@@ -21,6 +22,7 @@ interface Props {
   onPick: (nodeId: string) => void;
   onUseLocation: () => void;
   onPinMode: () => void;
+  onSavedPlaces?: () => void;
   pinActive: boolean;
   actions?: ReactNode;
   disabled?: boolean;
@@ -35,18 +37,19 @@ export function PointPicker({
   onPick,
   onUseLocation,
   onPinMode,
+  onSavedPlaces,
   pinActive,
   actions,
   disabled,
 }: Props) {
   const { t } = useTranslation();
   const selected = points.find((p) => p.nodeId === valueNodeId) ?? null;
-  // A pinned/located point isn't in `points`; show it as a synthetic (non-selectable) option.
+  // Keep the user-facing label for a pin or a saved place, even when it resolves to a named point.
   const custom: MeaningfulPoint | null =
-    !selected && valueNodeId
+    valueNodeId && (!selected || customLabel)
       ? ({ id: '__custom', nodeId: valueNodeId, name: customLabel ?? t('picker.customLocation') } as MeaningfulPoint)
       : null;
-  const options = custom ? [custom, ...points] : points;
+  const options = custom ? [custom, ...points.filter(p => p.nodeId !== custom.nodeId)] : points;
   const value = custom ?? selected;
 
   return (
@@ -77,13 +80,12 @@ export function PointPicker({
         }}
         renderInput={(params) => <TextField {...params} placeholder={t('picker.placeholder')} />}
       />
-      <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
-        <Button size="small" variant="outlined" fullWidth startIcon={<MyLocationIcon />} onClick={onUseLocation} disabled={disabled}>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1, '& > button': { flex: '1 0 auto' } }}>
+        <Button size="small" variant="outlined" startIcon={<MyLocationIcon />} onClick={onUseLocation} disabled={disabled}>
           {t('picker.myLocation')}
         </Button>
         <Button
           size="small"
-          fullWidth
           variant={pinActive ? 'contained' : 'outlined'}
           startIcon={<PlaceIcon />}
           onClick={onPinMode}
@@ -91,6 +93,10 @@ export function PointPicker({
         >
           {pinActive ? t('picker.clickMap') : t('picker.pinOnMap')}
         </Button>
+        {onSavedPlaces && <Button size="small" variant="outlined" startIcon={<BookmarkBorderIcon />}
+          aria-haspopup="dialog" onClick={onSavedPlaces} disabled={disabled}>
+          {t('savedPlaces.short')}
+        </Button>}
       </Box>
     </Box>
   );

@@ -1,4 +1,5 @@
 import type { PisteColor } from '../types/domain';
+import { readSaved, SAVED_KEYS, writeSaved } from './savedStorage';
 
 export type SpeedColor = 'green' | 'blue' | 'red' | 'black';
 const COLORS: SpeedColor[] = ['green', 'blue', 'red', 'black'];
@@ -8,7 +9,7 @@ export interface MeasuredSpeeds {
   byColor: Record<SpeedColor, { sum: number; count: number }>;
 }
 
-const KEY = 'skiwaze.measuredSpeeds.v1';
+const KEY = SAVED_KEYS.speeds;
 
 export function emptyMeasured(): MeasuredSpeeds {
   return { byColor: { green: { sum: 0, count: 0 }, blue: { sum: 0, count: 0 }, red: { sum: 0, count: 0 }, black: { sum: 0, count: 0 } } };
@@ -16,7 +17,7 @@ export function emptyMeasured(): MeasuredSpeeds {
 
 export function loadMeasured(): MeasuredSpeeds {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = readSaved(KEY);
     if (!raw) return emptyMeasured();
     const parsed = JSON.parse(raw) as Partial<MeasuredSpeeds>;
     const base = emptyMeasured();
@@ -32,7 +33,7 @@ export function loadMeasured(): MeasuredSpeeds {
 
 export function saveMeasured(m: MeasuredSpeeds): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(m));
+    writeSaved(KEY, JSON.stringify(m));
   } catch {
     /* ignore quota / private-mode */
   }

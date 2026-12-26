@@ -21,6 +21,8 @@ import ReplayIcon from '@mui/icons-material/Replay';
 import ToggleOffOutlinedIcon from '@mui/icons-material/ToggleOffOutlined';
 import ToggleOnIcon from '@mui/icons-material/ToggleOn';
 import VolumeUpOutlinedIcon from '@mui/icons-material/VolumeUpOutlined';
+import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined';
+import BookmarkBorderIcon from '@mui/icons-material/BookmarkBorder';
 import { LANGUAGES, type Language } from '../i18n/config';
 import { useLanguage } from '../i18n/language-context';
 import { useThemeMode } from '../theme-context';
@@ -42,6 +44,8 @@ interface Props {
   onRetryVoice?: () => void;
   onCustomLinks: () => void;
   onAbout: () => void;
+  onSavedData: () => void;
+  onSavedPlaces: () => void;
 }
 
 /**
@@ -62,7 +66,7 @@ interface Props {
  */
 export function AppBarOverflow({
   compact, linkCount, menuId, anchor, appBarMenuOpen, onOpen, onClose,
-  voiceGuidance, onVoiceChange, onRetryVoice, liveStatus, onCustomLinks, onAbout,
+  voiceGuidance, onVoiceChange, onRetryVoice, liveStatus, onCustomLinks, onAbout, onSavedData, onSavedPlaces,
 }: Props) {
   const { t } = useTranslation();
   const { language, setLanguage } = useLanguage();
@@ -139,6 +143,14 @@ export function AppBarOverflow({
           {linkCount > 0 && (
             <Chip label={linkCount} size="small" sx={{ ml: 'auto', height: 20 }} />
           )}
+        </MenuItem>
+        <MenuItem aria-haspopup="dialog" onClick={() => run(onSavedPlaces)}>
+          <ListItemIcon><BookmarkBorderIcon fontSize="small" /></ListItemIcon>
+          {t('savedPlaces.title')}
+        </MenuItem>
+        <MenuItem aria-haspopup="dialog" onClick={() => run(onSavedData)}>
+          <ListItemIcon><SaveOutlinedIcon fontSize="small" /></ListItemIcon>
+          {t('savedData.title')}
         </MenuItem>
         <MenuItem onClick={() => run(onAbout)}>
           <ListItemIcon><InfoOutlinedIcon fontSize="small" /></ListItemIcon>

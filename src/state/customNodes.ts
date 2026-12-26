@@ -1,4 +1,5 @@
 import type { GeoPoint } from '../types/domain';
+import { readSaved, writeSaved } from './savedStorage';
 
 /**
  * A user-created graph node at an arbitrary map point. When `attachEdgeId` is set the node
@@ -16,7 +17,7 @@ const KEY = (resortId: string) => `skiwaze.customNodes.${resortId}`;
 
 export function loadCustomNodes(resortId: string): CustomNode[] {
   try {
-    const raw = localStorage.getItem(KEY(resortId));
+    const raw = readSaved(KEY(resortId));
     if (!raw) return [];
     const parsed = JSON.parse(raw) as CustomNode[];
     return Array.isArray(parsed) ? parsed : [];
@@ -27,7 +28,7 @@ export function loadCustomNodes(resortId: string): CustomNode[] {
 
 export function saveCustomNodes(resortId: string, nodes: CustomNode[]): void {
   try {
-    localStorage.setItem(KEY(resortId), JSON.stringify(nodes));
+    writeSaved(KEY(resortId), JSON.stringify(nodes));
   } catch {
     // ignore quota / private-mode errors
   }

@@ -1,11 +1,12 @@
 import type { Preferences } from '../types/domain';
 import { DEFAULT_PREFERENCES } from '../config/defaults';
+import { readSaved, SAVED_KEYS, writeSaved } from './savedStorage';
 
-const KEY = 'skiwaze.preferences.v1';
+const KEY = SAVED_KEYS.preferences;
 
 export function loadPreferences(): Preferences {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = readSaved(KEY);
     if (!raw) return DEFAULT_PREFERENCES;
     const parsed = JSON.parse(raw) as Partial<Preferences>;
     // Merge with defaults so new fields are always populated.
@@ -36,7 +37,7 @@ export function loadPreferences(): Preferences {
 
 export function savePreferences(prefs: Preferences): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(prefs));
+    writeSaved(KEY, JSON.stringify(prefs));
   } catch {
     // ignore quota / private-mode errors
   }

@@ -18,7 +18,8 @@ user's local copy or the known main-checkout copy rather than inventing a replac
 mountain by combining downhill pistes and uphill lifts, respecting the skier's ability
 (max difficulty), slope-color preferences, allowed lift types, and lift opening hours, with
 realistic time estimates. There is also a **Longest skiable run** finder (longest lift-free
-descent for your level). No login in v1 — preferences persist in the browser (localStorage).
+descent for your level). No login in v1 — saved data stays in browser storage or Android
+private app storage, with explicit JSON export and restore.
 
 **Branding:** the app and public GitHub repository are named SkiWays (`Chaim-Gluck/SkiWays`).
 The npm package remains `skiwaze`. Keep the slogan "Navigate the slopes" and its existing
@@ -83,7 +84,11 @@ public/resorts/<id>/     compiled datasets: graph.json, geo.json, meta.json (+ i
   `custom` (user-added), `area` (from an OSM area=yes polygon).
 - **ResortGraph:** nodes + edges. **GraphIndex** builds fast out-edge/adjacency maps.
 - **Preferences:** `maxDifficulty`, `preferredColors`, allowed lift types, `preferSkiing`,
-  `avoidSyntheticBridges`, speeds/waits — persisted in localStorage.
+  `avoidSyntheticBridges`, speeds/waits — persisted in the device-local store.
+- **Saved places** are resort-scoped coordinate anchors, not graph modifications. Resolve them
+  against the active graph before reusing them in a route. `savedStorage.ts` migrates legacy
+  Android WebView records before mounting the app; browser keys remain unchanged. JSON backups
+  exclude session navigation and only restore explicitly chosen categories.
 
 ## Key domain rules / invariants
 These live in the **shared** pipeline (`pipeline/lib/buildGraph.ts` + `src/config/graphConstants.ts`)

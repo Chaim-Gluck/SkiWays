@@ -4,6 +4,8 @@ import i18n, { LANGUAGE_STORAGE_KEY, isRtlLanguage, storedLanguage, type Languag
 import { LanguageContext, type LanguageCtxValue } from './language-context';
 import { rtlCache, ltrCache } from '../rtlCache';
 
+import { writeSaved } from '../state/savedStorage';
+
 const STORAGE_KEY = LANGUAGE_STORAGE_KEY;
 
 /**
@@ -26,7 +28,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     void i18n.changeLanguage(language);
     document.documentElement.dir = rtl ? 'rtl' : 'ltr';
     document.documentElement.lang = language;
-    try { localStorage.setItem(STORAGE_KEY, language); } catch { /* ignore */ }
+    try { writeSaved(STORAGE_KEY, language); } catch { /* ignore */ }
   }, [language, rtl]);
 
   const value = useMemo<LanguageCtxValue>(() => ({ language, setLanguage, rtl }), [language, rtl]);

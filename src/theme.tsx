@@ -75,11 +75,13 @@ function applyCssVars(mode: ThemeMode): void {
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', TOKENS[mode].bg);
 }
 
-const STORAGE_KEY = 'skiwaze-theme';
+import { readSaved, SAVED_KEYS, writeSaved } from './state/savedStorage';
+
+const STORAGE_KEY = SAVED_KEYS.theme;
 
 function initialMode(): ThemeMode {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
+    const saved = readSaved(STORAGE_KEY);
     if (saved === 'light' || saved === 'dark') return saved;
   } catch { /* ignore */ }
   // Default to dark until the light theme + map-overlay contrast are polished (later step).
@@ -92,7 +94,7 @@ export function ThemeModeProvider({ children }: { children: ReactNode }) {
   const { rtl } = useLanguage();
   useEffect(() => {
     applyCssVars(mode);
-    try { localStorage.setItem(STORAGE_KEY, mode); } catch { /* ignore */ }
+    try { writeSaved(STORAGE_KEY, mode); } catch { /* ignore */ }
   }, [mode]);
   const theme = useMemo(() => makeTheme(mode, rtl ? 'rtl' : 'ltr'), [mode, rtl]);
   const value = useMemo<ThemeModeCtxValue>(() => ({ mode, toggle: () => setMode((m) => (m === 'dark' ? 'light' : 'dark')) }), [mode]);
