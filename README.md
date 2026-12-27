@@ -528,13 +528,22 @@ Hosted on a **static web host** as a plain static site. Deploys are **manual** �
 `git push` never publishes.
 
 - **GitHub Actions (recommended):** Actions tab → *Deploy to Azure Static Web Apps (manual)* →
-  **Run workflow** from `main`. There are no deployment options to select. It builds on the
-  runner and uploads `dist/` and `dist-api/`. It reads the deploy token from
+  **Run workflow** from `main`. Leave **Version override** blank to start at `1.0.0`
+  or increment the patch number from the version currently published. A failed upload
+  that leaves production unchanged does not consume a number. Set the override to a
+  higher `X.Y.Z` version when you intentionally want another version (for example, `1.1.0`).
+  From a terminal: `gh workflow run deploy.yml --ref main`.
+  Set the repository Actions variable `WEB_PRODUCTION_ORIGIN` to the production site's HTTPS
+  origin once. The workflow reads and republishes `/web-version.json` with the site and embeds
+  the same version in **More → About**, independently of Android and Wear OS. The runner builds
+  and uploads `dist/` and `dist-api/`. It reads the deploy token from
   the repository secret `AZURE_STATIC_WEB_APPS_API_TOKEN` (stored in GitHub, never in the repo)
   and installs the committed dependency versions from public npm with `npm ci`, so it
   doesn't depend on any local registry.
-- **CLI (local):** `npm run build`, then upload `dist/` with the hosting provider's CLI using
-  the deploy token.
+- **CLI (local):** If publishing outside the workflow, choose a version higher than the
+  published one and set `VITE_WEB_VERSION` before `npm run build`. Run
+  `node .github/scripts/web-version.mjs write` after the build and before uploading `dist/`
+  so the next workflow has the correct version to increment.
 
 Concrete resource names, the live URL, and provider-specific admin commands are kept out of the
 repo in a git-ignored `NOTES.local.md`.

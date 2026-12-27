@@ -4,6 +4,15 @@ name: Deploy to Azure Static Web Apps (manual)
 # It does NOT run automatically on push.
 on:
   workflow_dispatch:
+    inputs:
+      web_version:
+        description: 'Optional version override (leave blank to bump the patch number)'
+        required: false
+        type: string
+
+concurrency:
+  group: production-web
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -12,6 +21,8 @@ jobs:
   build_and_deploy:
     runs-on: ubuntu-latest
     name: Build and deploy
+    env:
+      WEB_PRODUCTION_ORIGIN: ${{ vars.WEB_PRODUCTION_ORIGIN }}
     steps:
       - name: Require main
         run: |
@@ -28,13 +39,25 @@ jobs:
         with:
           node-version: 22
 
+      - name: Check web version rules
+        run: node --test dev/webVersion.test.mjs
+
+      - name: Resolve web version
+        id: web_version
+        env:
+          WEB_VERSION_OVERRIDE: ${{ inputs.web_version }}
+        run: node .github/scripts/web-version.mjs resolve
+
       - name: Install dependencies
         run: npm ci --registry=https://registry.npmjs.org --no-audit --no-fund
 
       - name: Build
         env:
           VITE_MADONNA_STATUS: 'true'
-        run: npm run build
+          VITE_WEB_VERSION: ${{ steps.web_version.outputs.version }}
+        run: |
+          npm run build
+          node .github/scripts/web-version.mjs write
 
       - name: Check live-status release
         run: npm run probe:status-pilot
@@ -53,3 +76,8 @@ jobs:
           skip_api_build: true
           app_location: "dist"
           api_location: "dist-api"
+
+      - name: Verify published web version
+        env:
+          VITE_WEB_VERSION: ${{ steps.web_version.outputs.version }}
+        run: node .github/scripts/web-version.mjs verify

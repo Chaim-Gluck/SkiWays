@@ -707,7 +707,8 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
 > External contributors just use public npm; the CI build resolves from public npm.
 
 ## Environment variables / secrets
-- The **app and pipeline need no custom env vars** (only Vite's built-in `import.meta.env.BASE_URL`).
+- The app and pipeline can run locally without custom env vars. Production web builds
+  use `VITE_WEB_VERSION` for the release number shown in About.
   The elevation/Overpass APIs are public and unauthenticated.
 - **Deploy secret:** the CI workflow reads a deploy token from a **repository secret** named
   `AZURE_STATIC_WEB_APPS_API_TOKEN`. The value is stored only in GitHub → Settings → Secrets;
@@ -716,7 +717,9 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
 ## Deployment approach (generic)
 - Static site: `npm run build` → `dist/` of static assets → uploaded to a **static web host**.
 - **Manual only:** the deploy GitHub Actions workflow is `workflow_dispatch` (Run workflow) —
-  a plain `git push` never publishes.
+  a plain `git push` never publishes. With no override the first version is `1.0.0`, then each
+  deploy bumps the patch from the version actually published. `WEB_PRODUCTION_ORIGIN` points
+  the workflow to that site's non-cached `/web-version.json` marker.
 - The committed `package-lock.json` resolves from **public npm**. CI uses `npm ci` to install
   those exact versions, then builds and uploads `dist/`. Keep registry URLs public when
   updating dependencies; machine-specific registry configuration belongs in the ignored `.npmrc`.
@@ -2980,8 +2983,8 @@ states, not two closures or last-row-wins state. Neither local trial activates a
 production endpoint or cloud resource. The SWA `/api/madonna-status` shares
 the fixed upstream loader and parser under `server`. It returns data on
 demand, with a one-minute per-instance memory cache and no scheduled job or storage.
-The manual workflow from `main` always includes the function and panel, with no deployment
-inputs. The function needs no Azure app setting. With the preference off, on unsupported resorts, or
+The manual workflow from `main` always includes the function and panel, regardless of the
+web version entered. The function needs no Azure app setting. With the preference off, on unsupported resorts, or
 after a failed or expired report, keep the manual closure behavior. A refresh cooldown
 (HTTP 429) is not a new observation: retain the last eligible report without renewing
 its timestamp or reactivating it after a real failure. When Madonna live status is

@@ -18,11 +18,11 @@ interface Props {
   onClose: () => void;
   back?: PanelBackAction;
   dir: 'ltr' | 'rtl';
-  version?: string;
+  webVersion?: string;
   centerOnMap?: boolean;
 }
 
-export function AboutDialog({ open, onClose, back, dir, version, centerOnMap }: Props) {
+export function AboutDialog({ open, onClose, back, dir, webVersion, centerOnMap }: Props) {
   const { t } = useTranslation();
   const titleId = useId();
   const [page, setPage] = useState<'about' | 'privacy' | 'attribution'>('about');
@@ -76,9 +76,9 @@ export function AboutDialog({ open, onClose, back, dir, version, centerOnMap }: 
           <PlanRows>
             <PlanRow label={t('app.about.privacy')} onClick={() => setPage('privacy')} />
             <PlanRow label={t('app.about.attribution')} onClick={() => setPage('attribution')} />
-            <PlanRow label={t('app.about.version')}
+            <PlanRow label={t(webVersion ? 'app.about.webVersion' : 'app.about.version')}
               trailing={<Typography variant="caption" color="text.secondary" sx={{ textAlign: 'end' }}>
-                {version ? <bdi>{version}</bdi> : t('app.about.versionUnavailable')}
+                {webVersion ? <bdi dir="ltr">{webVersion}</bdi> : t('app.about.versionUnavailable')}
               </Typography>} />
           </PlanRows>
         </Stack>

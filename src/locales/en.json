@@ -1036,6 +1036,7 @@
       "baseMaps": "Base maps",
       "baseMapCredits": "Provider credits are shown on the selected base map.",
       "version": "Version",
+      "webVersion": "Web version",
       "versionUnavailable": "No version information available",
       "back": "Back to About",
       "title": "About",

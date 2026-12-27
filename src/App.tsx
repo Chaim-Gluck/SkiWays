@@ -3749,7 +3749,8 @@ export default function App() {
           onSave={useLiveStatus => setPrefs(p => ({ ...p, useLiveStatus }))} />
       )}
       <AboutDialog open={aboutOpen} onClose={() => closeMoreDialog('about', () => setAboutOpen(false))}
-        back={moreBack('about', () => setAboutOpen(false))} dir={dir} centerOnMap={!isMobile} />
+        back={moreBack('about', () => setAboutOpen(false))} dir={dir} centerOnMap={!isMobile}
+        webVersion={isAndroidApp ? undefined : import.meta.env.VITE_WEB_VERSION} />
       {savedDataOpen && <SavedDataDialog onClose={() => closeMoreDialog('backup', () => setSavedDataOpen(false))}
         back={moreBack('backup', () => setSavedDataOpen(false))} centerOnMap={!isMobile}
         canChange={!navRoute && !androidState?.active && !androidState?.starting} />}

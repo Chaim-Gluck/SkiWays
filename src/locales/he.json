@@ -1057,6 +1057,7 @@
       "baseMaps": "מפות בסיס",
       "baseMapCredits": "קרדיט לספקים מופיע במפת הבסיס שנבחרה.",
       "version": "גרסה",
+      "webVersion": "גרסת אתר",
       "versionUnavailable": "פרטי הגרסה אינם זמינים",
       "back": "חזרה למסך אודות",
       "title": "אודות",
