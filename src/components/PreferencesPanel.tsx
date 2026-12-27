@@ -1,294 +1,213 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { LiftType, PisteColor, Preferences, SkillLevel, RouteType } from '../types/domain';
-import { ALL_LIFT_TYPES, DEFAULT_PREFERENCES } from '../config/defaults';
-import { trueSpeedMps, type SpeedColor } from '../config/speedModel';
-import Box from '@mui/material/Box';
-import Typography from '@mui/material/Typography';
-import TextField from '@mui/material/TextField';
-import MenuItem from '@mui/material/MenuItem';
-import Chip from '@mui/material/Chip';
-import Collapse from '@mui/material/Collapse';
-import Button from '@mui/material/Button';
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import ExpandLessIcon from '@mui/icons-material/ExpandLess';
-import FormControlLabel from '@mui/material/FormControlLabel';
-import Checkbox from '@mui/material/Checkbox';
-import Tabs from '@mui/material/Tabs';
-import Tab from '@mui/material/Tab';
+import type { PisteColor, Preferences, SkillLevel, RouteType } from '../types/domain';
+import { ALL_LIFT_TYPES } from '../config/defaults';
+import { trueSpeedMps } from '../config/speedModel';
+import {
+  Alert, Box, Button, Chip, DialogContent, Stack, Typography,
+} from '@mui/material';
+import { PanelBackButton, PlanDialog, PlanRow, PlanRows, PlanRowValue } from './PlanSurfaces';
+import { FilterColorDot, FilterDisclosure, FilterToggleRow, FilterValue } from './FilterControls';
+import { GondolaIcon } from './GondolaIcon';
 
 const ROUTE_TYPES: RouteType[] = ['balanced', 'fastest', 'fewest_lifts', 'preferred', 'longest'];
-
-const COLORS: PisteColor[] = ['green', 'blue', 'red', 'black'];
+const COLORS = ['green', 'blue', 'red', 'black'] as const;
+type Color = (typeof COLORS)[number];
 const SKILL_LEVELS: SkillLevel[] = ['cautious', 'average', 'advanced', 'expert'];
-const SLOPE_HEX: Record<PisteColor, string> = {
-  green: '#2e7d32', blue: '#1565c0', red: '#d32f2f', black: '#222', unknown: '#ff9800',
-};
-
-const TABS = ['skier', 'route', 'lifts'] as const;
-type PrefTab = (typeof TABS)[number];
-
-/**
- * Does this tab hold anything the user changed?
- *
- * Tabs hide state, and this panel's whole job is to show the skier what they asked for - behind a
- * tab, "off-piste is on" becomes invisible. The panel's own collapsed accordion summary and the
- * "Lift types (6/8)" link already solve this the same way, by carrying state in the label, so the
- * tab strip does too rather than inventing a second convention. A dot, not a count: these are
- * heterogeneous settings with no natural number, and the question the label has to answer is only
- * "is there something in here I set".
- */
-function isTouched(tab: PrefTab, p: Preferences): boolean {
-  switch (tab) {
-    case 'skier':
-      return p.maxDifficulty !== DEFAULT_PREFERENCES.maxDifficulty
-        || p.skillLevel !== DEFAULT_PREFERENCES.skillLevel;
-    case 'route':
-      return (p.routeType ?? 'balanced') !== DEFAULT_PREFERENCES.routeType
-        || p.preferredColors.length !== DEFAULT_PREFERENCES.preferredColors.length
-        || p.preferSkiing !== DEFAULT_PREFERENCES.preferSkiing
-        || p.allowOffPiste !== DEFAULT_PREFERENCES.allowOffPiste
-        || p.avoidSyntheticBridges !== DEFAULT_PREFERENCES.avoidSyntheticBridges;
-    case 'lifts':
-      return p.allowedLiftTypes.length !== ALL_LIFT_TYPES.length;
-  }
-}
+type Screen = 'overview' | 'route' | 'lifts' | 'speeds';
+type Picker = 'difficulty' | 'pace' | 'objective' | 'preferred';
+const groupHeadingSx = {
+  '&&': { m: 0, mb: 0.875, fontSize: '0.6875rem' },
+  fontWeight: 760, lineHeight: 1.45, color: 'text.secondary',
+} as const;
 
 interface Props {
   prefs: Preferences;
   onChange: (p: Preferences) => void;
+  titleInShell?: boolean;
   onLiveStatusSettings?: () => void;
-  /**
-   * Measured-speeds block, rendered inside the "Me" tab. It is passed in rather than imported
-   * because App owns the sample store and the apply/reset actions; this panel only decides *where*
-   * it belongs, which is beside the skiing-speed control it calibrates. Rendered as a sibling it
-   * sat below the tab strip and so appeared under all three tabs.
-   */
-  speedsSlot?: ReactNode;
+  renderSpeeds?: (openByDefault: boolean) => ReactNode;
 }
 
-export function PreferencesPanel({ prefs, onChange, speedsSlot, onLiveStatusSettings }: Props) {
-  const { t } = useTranslation();
-  const [showSpeedHelp, setShowSpeedHelp] = useState(false);
-  const [tab, setTab] = useState<PrefTab>('skier');
-  const SPEED_COLORS: SpeedColor[] = ['green', 'blue', 'red', 'black'];
-  // Preferred colors are a CONTIGUOUS difficulty band (green<blue<red<black) — no gaps. Clicking
-  // a color outside the band extends it (filling any gap); clicking one inside shrinks the band
-  // from whichever end it's nearer. Never clears the last color.
-  const toggleColor = (c: PisteColor) => {
-    const idx = COLORS.indexOf(c);
-    const sel = COLORS.map((x, i) => (prefs.preferredColors.includes(x) ? i : -1)).filter((i) => i >= 0);
-    let lo: number;
-    let hi: number;
-    if (sel.length === 0) {
-      lo = idx;
-      hi = idx;
-    } else {
-      const mn = Math.min(...sel);
-      const mx = Math.max(...sel);
-      if (idx < mn) { lo = idx; hi = mx; }               // extend down (fills a gap)
-      else if (idx > mx) { lo = mn; hi = idx; }           // extend up (fills a gap)
-      else if (mn === mx) return;                          // clicking the only color: keep it
-      else if (idx - mn <= mx - idx) { lo = idx + 1; hi = mx; } // shrink from the easy end
-      else { lo = mn; hi = idx - 1; }                      // shrink from the hard end
-    }
-    onChange({ ...prefs, preferredColors: COLORS.slice(lo, hi + 1) });
-  };
+export function PreferencesPanel({ prefs, onChange, titleInShell = false, renderSpeeds, onLiveStatusSettings }: Props) {
+  const { t, i18n } = useTranslation();
+  const [screen, setScreen] = useState<Screen>('overview');
+  const [speedHelp, setSpeedHelp] = useState(false);
+  const [picker, setPicker] = useState<Picker | null>(null);
+  const moveFocus = useRef(false);
+  const pickerTitleId = useId();
+  const skierHeadingId = useId();
+  const routingHeadingId = useId();
+  const speedHelpId = useId();
+  const difficulty = COLORS.indexOf(prefs.maxDifficulty as Color);
+  const allowedColors = COLORS.slice(0, difficulty === -1 ? COLORS.length : difficulty + 1);
+  const route = prefs.routeType ?? 'balanced';
+  const liftCount = ALL_LIFT_TYPES.filter(type => prefs.allowedLiftTypes.includes(type)).length;
+  const formatColors = (colors: readonly PisteColor[]) => new Intl.ListFormat(i18n.resolvedLanguage ?? i18n.language)
+    .format(colors.map(c => t(`color.${c}`)));
 
-  // Lowering max ability clamps the preferred band to what you can still ski (drops harder
-  // colours). Raising it never auto-adds colours. Keeps the band contiguous.
-  const setMaxDifficulty = (max: PisteColor) => {
-    const maxIdx = COLORS.indexOf(max);
-    const sel = COLORS.map((x, i) => (prefs.preferredColors.includes(x) ? i : -1)).filter((i) => i >= 0);
-    let preferredColors = prefs.preferredColors;
-    if (sel.length) {
-      const lo = Math.min(Math.min(...sel), maxIdx);
-      const hi = Math.min(Math.max(...sel), maxIdx);
-      preferredColors = COLORS.slice(lo, hi + 1);
-    }
+  const change = <K extends keyof Preferences>(key: K, value: Preferences[K]) => onChange({ ...prefs, [key]: value });
+  const setMaxDifficulty = (max: Color) => {
+    const ceiling = COLORS.indexOf(max);
+    const selected = COLORS.flatMap((c, i) => prefs.preferredColors.includes(c) ? [i] : []);
+    // Lowering the ceiling clamps the band; raising it never adds a new preferred color.
+    const preferredColors = selected.length
+      ? COLORS.slice(Math.min(selected[0], ceiling), Math.min(selected[selected.length - 1], ceiling) + 1)
+      : prefs.preferredColors;
     onChange({ ...prefs, maxDifficulty: max, preferredColors });
   };
-  const toggleLift = (lt: LiftType) => {
-    const has = prefs.allowedLiftTypes.includes(lt);
-    onChange({
-      ...prefs,
-      allowedLiftTypes: has ? prefs.allowedLiftTypes.filter((x) => x !== lt) : [...prefs.allowedLiftTypes, lt],
-    });
+  const toggleColor = (color: Color) => {
+    const index = allowedColors.indexOf(color);
+    const selected = allowedColors.flatMap((c, i) => prefs.preferredColors.includes(c) ? [i] : []);
+    if (!selected.length) return change('preferredColors', [color]);
+    const first = selected[0];
+    const last = selected[selected.length - 1];
+    // Extend through any gap, or shrink from the nearer end. Keep at least one preferred color.
+    if (index < first) change('preferredColors', allowedColors.slice(index, last + 1));
+    else if (index > last) change('preferredColors', allowedColors.slice(first, index + 1));
+    else if (first !== last) change('preferredColors', index - first <= last - index
+      ? allowedColors.slice(index + 1, last + 1) : allowedColors.slice(first, index));
   };
+  const setAllLifts = (enabled: boolean) => {
+    // Bulk operations only affect the lift types exposed here, not legacy/non-ski lift entries.
+    const other = prefs.allowedLiftTypes.filter(type => !ALL_LIFT_TYPES.includes(type));
+    change('allowedLiftTypes', enabled ? [...ALL_LIFT_TYPES, ...other] : other);
+  };
+  const goTo = (next: Screen) => {
+    moveFocus.current = true;
+    setScreen(next);
+  };
+  const choose = (apply: () => void) => { apply(); setPicker(null); };
+  const maxLabel = t(`color.${prefs.maxDifficulty}`);
+  const speedLabel = t(`prefs.skill.${prefs.skillLevel}`);
+  const liftTotals = { used: liftCount, total: ALL_LIFT_TYPES.length };
+  const liftSummary = liftCount === ALL_LIFT_TYPES.length ? t('prefs.filters.allLifts')
+    : t('prefs.liftTypes', liftTotals);
+  const compactLiftSummary = t(liftCount === ALL_LIFT_TYPES.length ? 'prefs.filters.allShort' : 'prefs.filters.liftCount', liftTotals);
+  const compactRouteSummary = t(`prefs.filters.objectiveShort.${route}`);
+  const pickerLabel = picker && t({
+    difficulty: 'prefs.filters.difficulty', pace: 'prefs.filters.pace', objective: 'prefs.filters.objective',
+    preferred: 'prefs.filters.colors',
+  }[picker]);
+  const titles: Record<Screen, string> = {
+    overview: t('prefs.chooseFilters'), route: t('prefs.filters.route'),
+    lifts: t('prefs.filters.lifts'), speeds: t('speeds.title'),
+  };
+  const backLabel = t('prefs.filters.backTo', { screen: titles.overview });
+  const shellOverview = titleInShell && screen === 'overview';
+  const focusScreen = (node: HTMLElement | null) => {
+    if (node && moveFocus.current) { moveFocus.current = false; node.focus(); }
+  };
+  const selected = t('app.routes.selected');
+  const pickItem = (label: string, active: boolean, onClick: () => void, leading?: ReactNode) => (
+    <PlanRow key={label} label={label} leading={leading} pressed={active}
+      trailing={active ? <FilterValue>{selected}</FilterValue> : false}
+      onClick={onClick} />
+  );
 
   return (
-    <Box>
-      <Tabs
-        value={tab}
-        onChange={(_, v: PrefTab) => setTab(v)}
-        variant="fullWidth"
-        sx={{ minHeight: 36, mb: 1.5, borderBottom: 1, borderColor: 'divider',
-              '& .MuiTab-root': { minHeight: 36, py: 0.5, textTransform: 'none', fontWeight: 600 } }}
-      >
-        {TABS.map((id) => (
-          <Tab
-            key={id}
-            value={id}
-            id={`prefs-tab-${id}`}
-            aria-controls={`prefs-panel-${id}`}
-            label={
-              <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
-                {t(`prefs.tab.${id}`)}
-                {(isTouched(id, prefs) || (id === 'route' && onLiveStatusSettings && prefs.useLiveStatus)) && (
-                  <Box component="span" aria-hidden
-                    sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: 'primary.main', flexShrink: 0 }} />
-                )}
-              </Box>
-            }
-          />
-        ))}
-      </Tabs>
-
-      <Box role="tabpanel" id="prefs-panel-skier" aria-labelledby="prefs-tab-skier" hidden={tab !== 'skier'}>
-      {tab === 'skier' && <>
-      <TextField
-        select size="small" fullWidth label={t('prefs.maxDifficulty')} sx={{ mb: 1.5 }}
-        value={prefs.maxDifficulty}
-        onChange={(e) => setMaxDifficulty(e.target.value as PisteColor)}
-      >
-        {COLORS.map((c) => <MenuItem key={c} value={c}>{t(`color.${c}`)}</MenuItem>)}
-      </TextField>
-
-      <TextField
-        select size="small" fullWidth label={t('prefs.skillLevel')} sx={{ mb: 2 }}
-        value={prefs.skillLevel}
-        onChange={(e) => onChange({ ...prefs, skillLevel: e.target.value as SkillLevel })}
-      >
-        {SKILL_LEVELS.map((s) => <MenuItem key={s} value={s}>{t(`prefs.skill.${s}`)}</MenuItem>)}
-      </TextField>
-
-      <Box sx={{ mb: 2, mt: -0.5 }}>
-        {/* A Button, not a Link: a disclosure is not navigation, and MUI's `underline="hover"`
-            leaves the underline stuck on after a tap on touch (sticky :hover), which reads as a
-            visited link. The chevron carries the affordance and cannot get stuck. */}
-        <Button
-          size="small" variant="text" color="inherit" onClick={() => setShowSpeedHelp((v) => !v)}
-          endIcon={showSpeedHelp ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-          sx={{ textTransform: 'none', fontWeight: 400, px: 0.5, ml: -0.5,
-                typography: 'caption', color: 'text.secondary' }}
-        >
-          {showSpeedHelp ? t('prefs.hide') : t('prefs.speedHelpLink')}
-        </Button>
-        <Collapse in={showSpeedHelp}>
-          <Box sx={{ mt: 0.75, p: 1, bgcolor: 'action.hover', borderRadius: 1 }}>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-              {t('prefs.speedHelpBody')}
-            </Typography>
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 0.75 }}>
-              {SPEED_COLORS.map((c) => (
-                <Chip key={c} size="small" variant="outlined"
-                  label={t('prefs.speedChip', { color: t(`color.${c}`), value: Math.round(trueSpeedMps(c, prefs.skillLevel) * 3.6) })} />
-              ))}
-            </Box>
-            {prefs.useMeasuredSpeeds && (
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-                {t('prefs.usingMeasured')}
-              </Typography>
-            )}
+    <Stack spacing={1} ref={shellOverview ? focusScreen : undefined} tabIndex={shellOverview ? -1 : undefined}>
+      {!shellOverview && <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, borderBottom: 1, borderColor: 'divider', minHeight: 41 }}>
+        {screen !== 'overview' && <PanelBackButton label={backLabel} onClick={() => goTo('overview')} />}
+        <Typography key={screen} component="h3" variant="subtitle1" tabIndex={-1} ref={focusScreen}
+          sx={{ fontWeight: 700, fontSize: '1.0625rem', lineHeight: 1.2, letterSpacing: '-.025em' }}>{titles[screen]}</Typography>
+      </Box>}
+      {screen === 'overview' && (
+        <Stack spacing={1.5} sx={{ pt: titleInShell ? 1.125 : 0 }}>
+          <Box component="section" aria-labelledby={skierHeadingId}>
+            <Box id={skierHeadingId} component="h3" sx={groupHeadingSx}>{t('prefs.filters.skier')}</Box>
+            <PlanRows>
+              <PlanRow compact label={t('prefs.filters.difficulty')} detail={difficulty === -1 ? undefined : t('prefs.filters.difficultyIncludes', {
+                colors: formatColors(allowedColors).toLocaleLowerCase(i18n.resolvedLanguage ?? i18n.language),
+              })} trailing={<PlanRowValue chevron><Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+                <FilterColorDot color={prefs.maxDifficulty} />{maxLabel}
+              </Box></PlanRowValue>} opensDialog onClick={() => setPicker('difficulty')} />
+              <PlanRow compact label={t('prefs.filters.pace')} trailing={<PlanRowValue chevron>{speedLabel}</PlanRowValue>}
+                opensDialog onClick={() => setPicker('pace')} />
+              {renderSpeeds && <PlanRow compact label={t('speeds.title')} onClick={() => goTo('speeds')} />}
+            </PlanRows>
           </Box>
-        </Collapse>
-      </Box>
-
-      {speedsSlot}
-      </>}
-      </Box>
-
-      <Box role="tabpanel" id="prefs-panel-route" aria-labelledby="prefs-tab-route" hidden={tab !== 'route'}>
-      {tab === 'route' && <>
-      {onLiveStatusSettings && (
-        <Button aria-haspopup="dialog" onClick={onLiveStatusSettings} size="small" sx={{ mb: 1 }}>
-          {t(prefs.useLiveStatus ? 'liveStatus.shortcutOn' : 'liveStatus.shortcutOff')}
-        </Button>
+          <Box component="section" aria-labelledby={routingHeadingId}>
+            <Box id={routingHeadingId} component="h3" sx={groupHeadingSx}>{t('prefs.filters.routing')}</Box>
+            <PlanRows>
+              <PlanRow compact label={t('prefs.filters.routeShort')} trailing={<PlanRowValue chevron>{compactRouteSummary}</PlanRowValue>}
+                onClick={() => goTo('route')} />
+              <PlanRow compact label={t('prefs.filters.liftsShort')} leading={<GondolaIcon sx={{ fontSize: 16 }} />}
+                trailing={<PlanRowValue chevron>{compactLiftSummary}</PlanRowValue>} onClick={() => goTo('lifts')} />
+            </PlanRows>
+          </Box>
+        </Stack>
       )}
-      <TextField
-        select size="small" fullWidth label={t('prefs.routeType')} sx={{ mb: 1.5 }}
-        value={prefs.routeType ?? 'balanced'}
-        onChange={(e) => onChange({ ...prefs, routeType: e.target.value as RouteType })}
-        helperText={t(`prefs.routeTypeHelp.${prefs.routeType ?? 'balanced'}`)}
-      >
-        {ROUTE_TYPES.map((rt) => <MenuItem key={rt} value={rt}>{t(`prefs.routeTypeLabel.${rt}`)}</MenuItem>)}
-      </TextField>
-
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>{t('prefs.preferredColors')}</Typography>
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mb: 2 }}>
-        {COLORS.map((c) => {
-          const on = prefs.preferredColors.includes(c);
-          return (
-            <Chip
-              key={c}
-              label={t(`color.${c}`)}
-              onClick={() => toggleColor(c)}
-              size="small"
-              variant={on ? 'filled' : 'outlined'}
-              color={on ? 'primary' : 'default'}
-              icon={
-                <Box
-                  component="span"
-                  sx={{
-                    width: 12,
-                    height: 12,
-                    borderRadius: '50%',
-                    ml: 0.75,
-                    bgcolor: SLOPE_HEX[c],
-                    border: '1px solid rgba(128,128,128,0.7)',
-                    flexShrink: 0,
-                  }}
-                />
-              }
-              sx={{ fontWeight: 600 }}
-            />
-          );
-        })}
-      </Box>
-
-      <FormControlLabel
-        control={<Checkbox size="small" checked={prefs.preferSkiing}
-          onChange={(e) => onChange({ ...prefs, preferSkiing: e.target.checked })} />}
-        label={<Typography variant="body2">{t('prefs.preferSkiing')}</Typography>}
-      />
-      {/* Off-piste and app-added bridges live here, not with the lift types: both are constraints
-          on which EDGES the router may use, exactly like "prefer skiing" above them. Grouped with
-          the lifts they forced that tab into a name ("Terrain") that two of its three settings
-          contradicted. */}
-      <FormControlLabel
-        control={<Checkbox size="small" checked={prefs.allowOffPiste}
-          onChange={(e) => onChange({ ...prefs, allowOffPiste: e.target.checked })} />}
-        label={<Typography variant="body2">{t('prefs.allowOffPiste')}</Typography>}
-      />
-      <FormControlLabel
-        control={<Checkbox size="small" checked={prefs.avoidSyntheticBridges}
-          onChange={(e) => onChange({ ...prefs, avoidSyntheticBridges: e.target.checked })} />}
-        label={<Typography variant="body2">{t('prefs.avoidBridges')}</Typography>}
-      />
-      </>}
-      </Box>
-
-      <Box role="tabpanel" id="prefs-panel-lifts" aria-labelledby="prefs-tab-lifts" hidden={tab !== 'lifts'}>
-      {tab === 'lifts' && <>
-      {/* No disclosure here: the eight chips ARE this tab, so a collapse would leave it empty but
-          for a count. (It also drops one of the two `Link component="button"` toggles whose
-          `underline="hover"` sticks on touch.) */}
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 0.75 }}>
-        {t('prefs.liftTypes', { used: prefs.allowedLiftTypes.length, total: ALL_LIFT_TYPES.length })}
-      </Typography>
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
-        {ALL_LIFT_TYPES.map((lt) => {
-          const on = prefs.allowedLiftTypes.includes(lt);
-          return (
-            <Chip
-              key={lt} label={t(`liftType.${lt}`)} onClick={() => toggleLift(lt)} size="small"
-              color={on ? 'primary' : 'default'} variant={on ? 'filled' : 'outlined'}
-            />
-          );
-        })}
-      </Box>
-      </>}
-      </Box>
-    </Box>
+      {screen === 'route' && (
+        <>
+          <PlanRows>
+            <PlanRow label={t('prefs.filters.objective')} detail={`${t(`prefs.routeTypeLabel.${route}`)} · ${t(`prefs.routeTypeHelp.${route}`)}`}
+              opensDialog onClick={() => setPicker('objective')} />
+            <PlanRow label={t('prefs.filters.colors')} detail={formatColors(prefs.preferredColors)}
+              opensDialog onClick={() => setPicker('preferred')} />
+            <FilterToggleRow toggle label={t('prefs.preferSkiing')} checked={prefs.preferSkiing} onChange={v => change('preferSkiing', v)} />
+            <FilterToggleRow toggle label={t('prefs.avoidBridges')} checked={prefs.avoidSyntheticBridges} onChange={v => change('avoidSyntheticBridges', v)} />
+            {onLiveStatusSettings && <PlanRow label={t(prefs.useLiveStatus ? 'liveStatus.shortcutOn' : 'liveStatus.shortcutOff')}
+              opensDialog onClick={onLiveStatusSettings} />}
+          </PlanRows>
+          <Alert severity="warning" sx={{ borderRadius: '9px', py: 0, px: 1.25 }}>
+            {!prefs.allowOffPiste && <>{t('prefs.filters.offPisteDisabled', { defaultValue: 'Off-piste routes are disabled.' })} </>}
+            {t('prefs.filters.offPisteWarning')}
+          </Alert>
+          <PlanRows>
+            <FilterToggleRow toggle label={t('prefs.allowOffPiste')} checked={prefs.allowOffPiste} onChange={v => change('allowOffPiste', v)} />
+          </PlanRows>
+        </>
+      )}
+      {screen === 'lifts' && (
+        <>
+          <Typography variant="caption" color="text.secondary" aria-live="polite">{liftSummary}</Typography>
+          <PlanRows>
+            {ALL_LIFT_TYPES.map(type => (
+                <FilterToggleRow key={type} label={t(`liftType.${type}`)} checked={prefs.allowedLiftTypes.includes(type)}
+                  onChange={checked => change('allowedLiftTypes', checked
+                    ? [...prefs.allowedLiftTypes, type] : prefs.allowedLiftTypes.filter(value => value !== type))} />
+            ))}
+          </PlanRows>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+            <Button variant="outlined" size="small" onClick={() => setAllLifts(true)}>{t('prefs.filters.selectAll')}</Button>
+            <Button variant="outlined" color="inherit" size="small" onClick={() => setAllLifts(false)}>{t('prefs.filters.clearSelection')}</Button>
+          </Box>
+        </>
+      )}
+      {screen === 'speeds' && renderSpeeds?.(true)}
+      <PlanDialog open={picker !== null} onClose={() => setPicker(null)} id={pickerTitleId} title={pickerLabel ?? ''}>
+        <DialogContent dividers sx={{ px: 1.75, py: 1.5 }}>
+          {picker === 'preferred' && (
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.25 }}>{t('prefs.filters.colorHelp')}</Typography>
+          )}
+          <PlanRows>
+            {picker === 'difficulty' && COLORS.map(c => pickItem(t(`color.${c}`), c === prefs.maxDifficulty,
+              () => choose(() => setMaxDifficulty(c)), <FilterColorDot color={c} />))}
+            {picker === 'pace' && SKILL_LEVELS.map(skill => pickItem(t(`prefs.skill.${skill}`), skill === prefs.skillLevel,
+              () => choose(() => change('skillLevel', skill))))}
+            {picker === 'objective' && ROUTE_TYPES.map(type => pickItem(t(`prefs.routeTypeLabel.${type}`), type === route,
+              () => choose(() => change('routeType', type))))}
+            {picker === 'preferred' && allowedColors.map(c => (
+                <FilterToggleRow key={c} label={t(`color.${c}`)} leading={<FilterColorDot color={c} />}
+                  checked={prefs.preferredColors.includes(c)} onChange={() => toggleColor(c)} />
+            ))}
+          </PlanRows>
+          {picker === 'pace' && <Box sx={{ mt: 1 }}>
+            <FilterDisclosure compact label={t('prefs.speedHelpLink')} open={speedHelp} id={speedHelpId} onToggle={() => setSpeedHelp(v => !v)}>
+              <Typography variant="caption" color="text.secondary">{t('prefs.speedHelpBody')}</Typography>
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 0.75 }}>
+                {COLORS.map(c => <Chip key={c} size="small" variant="outlined"
+                  label={t('prefs.speedChip', { color: t(`color.${c}`), value: Math.round(trueSpeedMps(c, prefs.skillLevel) * 3.6) })} />)}
+              </Box>
+              {prefs.useMeasuredSpeeds && <Typography variant="caption" color="text.secondary">{t('prefs.usingMeasured')}</Typography>}
+            </FilterDisclosure>
+          </Box>}
+          {picker === 'preferred' && <Button fullWidth variant="contained" onClick={() => setPicker(null)} sx={{ mt: 1.25 }}>
+            {t('common.done')}
+          </Button>}
+        </DialogContent>
+      </PlanDialog>
+    </Stack>
   );
 }

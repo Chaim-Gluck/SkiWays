@@ -1,4 +1,4 @@
-import type { GraphEdge, MeaningfulPoint, Preferences, Route, RouteRequest, ResortGraph, PisteColor, RouteObjective, RouteLabel, TextRef } from '../types/domain';
+import type { GraphEdge, Preferences, Route, RouteRequest, ResortGraph, PisteColor, RouteObjective, RouteLabel, TextRef } from '../types/domain';
 import { PISTE_COLOR_ORDER } from '../types/domain';
 import { GraphIndex } from './graphIndex';
 import { alternativeRoutes } from './alternatives';
@@ -6,17 +6,12 @@ import { longestDownhillRuns, longestDownhillPaths, longestDownhillPath } from '
 import { buildRoute } from './buildRoute';
 import { resolveClosedEdgeIds } from './closures';
 import { makeRouteComparator, pisteMetres, skiingTolerance } from './ranking';
-import { haversineM } from '../utils/geo';
 import { checkEdgeChain, checkRouteAvailability } from './routeAvailability';
 
 export interface PlanResult {
   routes: Route[];
   /** Present when no route could be found. A catalogue key, not a sentence — see TextRef. */
   error?: TextRef;
-  /** True when no lift-free ski route to the destination exists at the user's level. */
-  noLiftFreeRoute?: boolean;
-  /** Nearest ski-reachable (lift-free) named destination, suggested when noLiftFreeRoute. */
-  nearestSkiDestination?: { name: string; nodeId: string };
 }
 
 /** Ordered terrain a skier can distinguish, excluding connector-only variations. */
@@ -122,57 +117,6 @@ export function findLongestRuns(
 function colorRank(c: PisteColor | undefined): number {
   if (!c || c === 'unknown') return PISTE_COLOR_ORDER.length;
   return PISTE_COLOR_ORDER.indexOf(c);
-}
-
-/** Nodes reachable from `startId` using skiing only (pistes within level + connectors, no lifts). */
-function skiOnlyReachable(index: GraphIndex, startId: string, prefs: Preferences, closedEdgeIds: ReadonlySet<string>): Set<string> {
-  const maxRank = colorRank(prefs.maxDifficulty);
-  const seen = new Set<string>([startId]);
-  const queue = [startId];
-  while (queue.length) {
-    const cur = queue.shift()!;
-    for (const e of index.outEdges(cur)) {
-      if (closedEdgeIds.has(e.id)) continue;
-      if (e.kind === 'lift') continue;
-      if (e.kind === 'piste' && colorRank(e.color) > maxRank) continue;
-      if (prefs.avoidSyntheticBridges && e.synthetic && !e.custom) continue;
-      if (!seen.has(e.to)) {
-        seen.add(e.to);
-        queue.push(e.to);
-      }
-    }
-  }
-  return seen;
-}
-
-/** Find the nearest ski-reachable named destination to `toNodeId` (for a helpful suggestion). */
-function nearestSkiDestination(
-  graph: ResortGraph,
-  index: GraphIndex,
-  fromNodeId: string,
-  toNodeId: string,
-  prefs: Preferences,
-  closedEdgeIds: ReadonlySet<string>,
-): { skiable: boolean; suggestion?: { name: string; nodeId: string } } {
-  const reachable = skiOnlyReachable(index, fromNodeId, prefs, closedEdgeIds);
-  if (reachable.has(toNodeId)) return { skiable: true };
-
-  const toNode = index.node(toNodeId);
-  if (!toNode) return { skiable: false };
-  // Prefer "bottom" destinations you can ski to, nearest to the intended target.
-  let best: MeaningfulPoint | undefined;
-  let bestD = Infinity;
-  for (const p of graph.points) {
-    if (p.nodeId === fromNodeId || p.nodeId === toNodeId) continue;
-    if (!reachable.has(p.nodeId)) continue;
-    if (p.type !== 'lift_bottom' && p.type !== 'piste_bottom') continue;
-    const d = haversineM(toNode.point, p.point);
-    if (d < bestD) {
-      bestD = d;
-      best = p;
-    }
-  }
-  return { skiable: false, suggestion: best ? { name: best.name, nodeId: best.nodeId } : undefined };
 }
 
 /**
@@ -318,11 +262,6 @@ export function planRoutes(graph: ResortGraph, request: RouteRequest, now = new 
     return out;
   };
 
-  const withSkiNote = (routes: Route[]): PlanResult => {    const ski = nearestSkiDestination(graph, index, fromNodeId, toNodeId, prefs, closedEdgeIds);
-    if (!ski.skiable) return { routes, noLiftFreeRoute: true, nearestSkiDestination: ski.suggestion };
-    return { routes };
-  };
-
   // Finalize a set of edge-paths into deduped Route objects.
   const toRoutes = (paths: GraphEdge[][], objective: RouteObjective): Route[] => {
     const seen = new Set<string>();
@@ -442,7 +381,7 @@ export function planRoutes(graph: ResortGraph, request: RouteRequest, now = new 
     }
     reconcileLabels(routes);
     routes.forEach((r, i) => { r.id = `route-${i + 1}`; });
-    return withSkiNote(routes);
+    return { routes };
   }
 
   // Individual fastest / fewest_lifts / preferred: rank the shared pool, take up to 3 distinct.
@@ -450,5 +389,5 @@ export function planRoutes(graph: ResortGraph, request: RouteRequest, now = new 
   const routes = distinctTerrain(pool.slice().sort(makeRouteComparator(objective, prefs)))
     .slice(0, 3)
     .map((r, i) => { r.id = `route-${i + 1}`; r.objective = objective; r.labels = [objective]; return r; });
-  return withSkiNote(routes);
+  return { routes };
 }

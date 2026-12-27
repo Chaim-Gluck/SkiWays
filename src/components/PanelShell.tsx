@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
 import SwipeableDrawer from '@mui/material/SwipeableDrawer';
@@ -30,8 +31,12 @@ interface Props {
   onOpen: () => void;
   /** Shown in the sheet's own header. The desktop column has per-section headers instead. */
   title: string;
+  compactTitle?: boolean;
   /** The selected section's icon, shown beside the title — the same one its desktop header uses. */
   icon?: ReactNode;
+  headerLeading?: ReactNode;
+  headerAction?: ReactNode;
+  scrollKey?: string;
   children: ReactNode;
 }
 
@@ -47,7 +52,12 @@ interface Props {
  * still covers the viewport even with `hideBackdrop`, so the root is given `pointerEvents: none`
  * and the paper takes them back — without that the map is dead under a backdrop that isn't drawn.
  */
-export function PanelShell({ isMobile, open, onClose, onOpen, title, icon, children }: Props) {
+export function PanelShell({ isMobile, open, onClose, onOpen, title, compactTitle, icon, headerLeading, headerAction, scrollKey, children }: Props) {
+  const { t } = useTranslation();
+  const scrollBody = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (scrollBody.current) scrollBody.current.scrollTop = 0;
+  }, [scrollKey]);
   if (!isMobile) return <aside className="sidebar">{children}</aside>;
 
   return (
@@ -77,8 +87,10 @@ export function PanelShell({ isMobile, open, onClose, onOpen, title, icon, child
             // section (Preferences) into scrolling when it would otherwise have fitted.
             bottom: NAV_H,
             height: `calc(${SHEET_VH}vh - ${NAV_H})`,
-            borderTopLeftRadius: 16,
-            borderTopRightRadius: 16,
+            borderTop: 1,
+            borderColor: 'divider',
+            borderTopLeftRadius: 20,
+            borderTopRightRadius: 20,
             display: 'flex',
             flexDirection: 'column',
             overflow: 'hidden',
@@ -88,23 +100,28 @@ export function PanelShell({ isMobile, open, onClose, onOpen, title, icon, child
     >
       {/* Grabber + one title row. The title is the section's, not the app's: the bottom navigation
           bar below already says which tab is selected, so anything more repeats it. */}
-      <Box sx={{ flex: '0 0 auto', pt: 1, px: 1.5, pb: 0.5 }}>
-        <Box sx={{ width: 44, height: 5, borderRadius: 3, bgcolor: 'divider', mx: 'auto', mb: 1 }} />
+      <Box sx={{ flex: '0 0 auto', pt: 0.875, px: 1.5, pb: 0.5, borderBottom: 1, borderColor: 'divider' }}>
+        <Box sx={{ width: 36, height: 4, borderRadius: 3, bgcolor: 'divider', mx: 'auto', mb: 0.5 }} />
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          {headerLeading}
           {icon ? (
             <Box sx={{ display: 'flex', color: 'text.secondary', flexShrink: 0 }} aria-hidden>
               {icon}
             </Box>
           ) : null}
-          <Typography variant="subtitle1" sx={{ fontWeight: 700, flex: 1, minWidth: 0 }} noWrap>
+          <Typography component="h2" variant="subtitle1" sx={{
+            fontWeight: 800, flex: 1, minWidth: 0,
+            ...(compactTitle && { fontSize: '1.0625rem', fontWeight: 700, lineHeight: 1.2, letterSpacing: '-.025em' }),
+          }} noWrap>
             {title}
           </Typography>
-          <IconButton size="small" onClick={onClose} aria-label={title}>
+          {headerAction}
+          <IconButton size="small" onClick={onClose} aria-label={t('common.close')} sx={{ width: 40, height: 40, flexShrink: 0 }}>
             <CloseIcon fontSize="small" />
           </IconButton>
         </Box>
       </Box>
-      <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: 1.5, pb: 1.5 }}>
+      <Box ref={scrollBody} sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: 1.5, pt: 1.25, pb: 1.5 }}>
         {children}
       </Box>
     </SwipeableDrawer>

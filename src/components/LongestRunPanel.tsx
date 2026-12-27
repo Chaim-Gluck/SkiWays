@@ -1,26 +1,35 @@
 import { useTranslation } from 'react-i18next';
-import { useLanguage } from '../i18n/language-context';
-import { fmtDistance } from '../utils/format';
+import { bidiName, fmtDistance } from '../utils/format';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import Button from '@mui/material/Button';
 import Alert from '@mui/material/Alert';
-import Checkbox from '@mui/material/Checkbox';
-import FormControlLabel from '@mui/material/FormControlLabel';
 import IconButton from '@mui/material/IconButton';
+import Switch from '@mui/material/Switch';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import MapIcon from '@mui/icons-material/Map';
-import DownhillSkiingIcon from '@mui/icons-material/DownhillSkiing';
-import ClearIcon from '@mui/icons-material/Clear';
-import type { RouteStats } from '../types/domain';
+import { PISTE_COLOR_ORDER, type GraphEdge, type PisteColor, type RouteStats } from '../types/domain';
 import { tr } from '../utils/text';
+import { PisteColorMix } from './PisteColorMix';
+import { PlanFeature, PlanMetrics } from './PlanSurfaces';
+import { optionBPanelPalette } from '../themeStyles';
+
+const primarySx = {
+  minHeight: 38, px: 1.25, py: 0.875, borderRadius: '9px', fontSize: '0.75rem', fontWeight: 730,
+} as const;
+
+const chevronSx = {
+  width: 44, height: 44, color: 'text.secondary',
+  '&.Mui-focusVisible': { outline: '2px solid currentColor', outlineOffset: -2 },
+};
 
 export interface LongestRunView {
   distanceM: number;
   descentM: number;
   startName: string;
   endName: string;
+  edges?: readonly Pick<GraphEdge, 'kind' | 'color' | 'lengthM'>[];
   /** True when the run crosses a pipeline-inferred gap-fill, which may not be truly skiable. */
   usesInferred?: boolean;
   operatingStatus?: RouteStats['operatingStatus'];
@@ -32,13 +41,10 @@ interface Props {
   /** "Allow a bit of poling" — whether a shallow named piste still counts as skiing. */
   allowPoling: boolean;
   onAllowPolingChange: (value: boolean) => void;
-  onFind: () => void;
+  mapUnavailable?: boolean;
   onPrev: () => void;
   onNext: () => void;
   onShowOnMap: () => void;
-  /** Drops both the results and the map highlight - see App's `clearLongest`. */
-  onClear: () => void;
-  onSki: () => void;
 }
 
 export function LongestRunPanel({
@@ -46,80 +52,86 @@ export function LongestRunPanel({
   index,
   allowPoling,
   onAllowPolingChange,
-  onFind,
+  mapUnavailable,
   onPrev,
   onNext,
   onShowOnMap,
-  onClear,
-  onSki,
 }: Props) {
-  const { t } = useTranslation();
-  const { rtl } = useLanguage();
+  const { t, i18n } = useTranslation();
+  const rtl = i18n.dir() === 'rtl';
   const run = runs && runs.length ? runs[index] : null;
   const total = runs?.length ?? 0;
+  const whole = new Intl.NumberFormat(i18n.resolvedLanguage, { maximumFractionDigits: 0 });
+  const byColor = new Map<PisteColor, number>();
+  for (const { kind, color, lengthM } of run?.edges ?? []) {
+    if (kind !== 'lift' && color) byColor.set(color, (byColor.get(color) ?? 0) + lengthM);
+  }
+  const colors = [...PISTE_COLOR_ORDER, 'unknown' as const]
+    .map(color => ({ color, distanceM: byColor.get(color) ?? 0 }))
+    .filter(({ distanceM }) => distanceM > 0);
 
-  return (
-    <Box>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-        {t('longest.intro')}
-      </Typography>
-      <FormControlLabel
-        sx={{ mb: 0.5 }}
-        control={
-          <Checkbox
-            size="small"
-            checked={allowPoling}
-            onChange={(e) => onAllowPolingChange(e.target.checked)}
-          />
-        }
+  const poling = (
+    <Box sx={{ bgcolor: theme => optionBPanelPalette[theme.palette.mode].soft, borderRadius: '12px', overflow: 'hidden' }}>
+      <FormControlLabel labelPlacement="start"
+        sx={{ display: 'flex', justifyContent: 'space-between', gap: 1, m: 0, px: 1.25, py: 0.5, minHeight: 44,
+          '& .MuiFormControlLabel-label': { flex: 1 } }}
+        control={<Switch size="small" checked={allowPoling} onChange={(e) => onAllowPolingChange(e.target.checked)}
+          sx={{ '& .MuiSwitch-switchBase.Mui-checked': { color: theme => optionBPanelPalette[theme.palette.mode].accent } }}
+          slotProps={{ input: { role: 'switch' } }} />}
         label={
-          <Box>
-            <Typography variant="body2">{t('longest.allowPoling')}</Typography>
-            <Typography variant="caption" color="text.secondary">{t('longest.allowPolingHint')}</Typography>
+          <Box component="span" sx={{ display: 'block' }}>
+            <Typography component="span" variant="body2" sx={{ display: 'block', fontSize: '0.8125rem', fontWeight: 710, lineHeight: 1.45 }}>{t('longest.allowPoling')}</Typography>
+            <Typography component="span" variant="caption" color="text.secondary" sx={{ display: 'block', fontSize: '0.6875rem', lineHeight: 1.45 }}>{t('longest.allowPolingHint')}</Typography>
           </Box>
         }
       />
-      <Button variant="outlined" fullWidth onClick={onFind}>
-        {t('longest.find')}
-      </Button>
+    </Box>
+  );
 
-      {run && (
-        <Box sx={{ mt: 1.5 }}>
-          {total > 1 && (
-            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1, mb: 0.5 }}>
-              <IconButton size="small" onClick={onPrev} aria-label={t('longest.prev')}>{rtl ? <ChevronRightIcon /> : <ChevronLeftIcon />}</IconButton>
-              <Typography variant="body2" color="text.secondary">{t('longest.position', { index: index + 1, total })}</Typography>
-              <IconButton size="small" onClick={onNext} aria-label={t('longest.next')}>{rtl ? <ChevronLeftIcon /> : <ChevronRightIcon />}</IconButton>
-            </Box>
-          )}
-          <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1 }}>
-            <Typography variant="h5" sx={{ fontWeight: 700 }}>{fmtDistance(run.distanceM)}</Typography>
-            <Typography variant="body2" color="text.secondary">⬇ {t('longest.descent', { distance: fmtDistance(run.descentM) })}</Typography>
-          </Box>
-          <Typography variant="body2" sx={{ my: 0.5 }}>
-            <Box component="span" sx={{ color: 'success.main', fontWeight: 600 }}>{run.startName}</Box>
-            {' → '}
-            <Box component="span" sx={{ color: 'error.main', fontWeight: 600 }}>{run.endName}</Box>
-          </Typography>
-          {run.usesInferred && (
-            <Alert severity="warning" sx={{ py: 0, my: 0.5 }}>
-              {t('longest.inferredWarning')}
-            </Alert>
-          )}
-          {run.operatingStatus && (
-            <Alert severity={run.operatingStatus.applied ? 'info' : 'warning'} sx={{ py: 0, my: 0.5 }}>
-              {tr(t, run.operatingStatus.notice)}
-            </Alert>
-          )}
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
-            <Button size="small" variant="outlined" startIcon={<MapIcon />} onClick={onShowOnMap}>{t('common.showOnMap')}</Button>
-            <Button size="small" variant="contained" startIcon={<DownhillSkiingIcon />} onClick={onSki}>{t('longest.skiThisRun')}</Button>
-            {/* Finding the longest runs paints them on the map, so there has to be a way to take
-                them off again - otherwise the highlight outlives the question that produced it. */}
-            <Button size="small" color="inherit" startIcon={<ClearIcon />} onClick={onClear} sx={{ color: 'text.secondary' }}>{t('common.clear')}</Button>
-          </Box>
-        </Box>
+  if (!run) return (
+    <Box sx={{ display: 'grid', gap: 1 }}>
+      <PlanFeature compact label={t('longest.findLabel')}
+      title={t('longest.findDescent')} hint={t('longest.intro')} />
+      {poling}
+      {runs === null && !mapUnavailable ? (
+      <Typography role="status" variant="body2" color="text.secondary">{t('longest.searching')}</Typography>
+      ) : (
+      <Alert severity="warning" variant="outlined">
+        {t(mapUnavailable ? 'app.status.loadFailedTitle' : 'longest.noResults')}
+      </Alert>
       )}
+    </Box>
+  );
+
+  return (
+    <Box sx={{ display: 'grid', gap: 1 }}>
+      <Box aria-live="polite" aria-atomic="true">
+        <PlanFeature compact label={t('longest.position', { index: index + 1, total })}
+          title={t('longest.endpoints', { start: bidiName(run.startName), finish: bidiName(run.endName) })}
+          hint={t('longest.resultIntro')}
+          labelActions={total > 1 && <Box sx={{ display: 'flex', flexShrink: 0, my: -0.625, marginInlineEnd: -0.625 }}>
+            <IconButton aria-label={t('longest.prev')} title={t('longest.prev')} onClick={onPrev} sx={chevronSx}>
+              {rtl ? <ChevronRightIcon sx={{ fontSize: 18 }} /> : <ChevronLeftIcon sx={{ fontSize: 18 }} />}
+            </IconButton>
+            <IconButton aria-label={t('longest.next')} title={t('longest.next')} onClick={onNext} sx={chevronSx}>
+              {rtl ? <ChevronLeftIcon sx={{ fontSize: 18 }} /> : <ChevronRightIcon sx={{ fontSize: 18 }} />}
+            </IconButton>
+          </Box>} />
+      </Box>
+      {poling}
+      <PlanMetrics compact readings={[
+        [t('iconicDetails.distance'), <bdi key="distance">{fmtDistance(run.distanceM)}</bdi>],
+        [t('iconicDetails.descent'), <bdi key="descent">{t('units.m', { value: whole.format(run.descentM) })}</bdi>],
+        [t('closed.groupLifts'), whole.format(0)],
+      ]} />
+      <PisteColorMix colors={colors} distance={fmtDistance} />
+      {run.usesInferred && <Alert severity="warning" sx={{ py: 0 }}>{t('longest.inferredWarning')}</Alert>}
+      {run.operatingStatus && (
+        <Alert severity={run.operatingStatus.applied ? 'info' : 'warning'} sx={{ py: 0 }}>
+          {tr(t, run.operatingStatus.notice)}
+        </Alert>
+      )}
+      <Button fullWidth variant="contained" onClick={onShowOnMap} sx={primarySx}>{t('common.showOnMap')}</Button>
     </Box>
   );
 }

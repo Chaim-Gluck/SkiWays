@@ -1,21 +1,20 @@
-import { useState } from 'react';
+import { Fragment, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Route } from '../types/domain';
+import type { Route, RouteLabel } from '../types/domain';
 import { fmtClock, fmtDistance, fmtDuration } from '../utils/format';
-import { routeLabelKey } from '../utils/routeLabels';
+import { routeLabelKey, routeOptionLabels } from '../utils/routeLabels';
 import { tr } from '../utils/text';
 import Box from '@mui/material/Box';
-import Paper from '@mui/material/Paper';
 import Typography from '@mui/material/Typography';
-import Chip from '@mui/material/Chip';
 import Button from '@mui/material/Button';
-import Alert from '@mui/material/Alert';
-import List from '@mui/material/List';
-import ListItem from '@mui/material/ListItem';
-import ListItemButton from '@mui/material/ListItemButton';
-import ListItemText from '@mui/material/ListItemText';
 import IconButton from '@mui/material/IconButton';
 import BlockIcon from '@mui/icons-material/Block';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import ExpandLessIcon from '@mui/icons-material/ExpandLess';
+import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
+import { GondolaIcon } from './GondolaIcon';
+import { PlanFeature, PlanMetrics, PlanRow, PlanRows } from './PlanSurfaces';
+import { RouteEstimateNotes, RoutePlanningNotices } from './RoutePlanningNotices';
 
 const ROUTE_COLORS = ['#ff9800', '#3949ab', '#00897b'];
 const SLOPE_HEX: Record<string, string> = {
@@ -29,22 +28,99 @@ interface Props {
   selectedRange: [number, number] | null;
   onStepClick: (routeIndex: number, fromLeg: number, toLeg: number) => void;
   onMarkClosed: (key: string, label: string) => void;
+  onShowOnMap?: () => void;
+  detailOnly?: boolean;
+  inlineDetail?: boolean;
+  endpoints?: string[];
+  onNavigate?: () => void;
 }
 
-export function RouteOptions({ routes, selectedIndex, onSelect, selectedRange, onStepClick, onMarkClosed }: Props) {
+function Endpoints({ names }: { names: string[] }) {
+  const { i18n } = useTranslation();
+  if (!names.length) return null;
+  if (names.length === 1) return <bdi>{names[0]}</bdi>;
+  return <><bdi>{names[0]}</bdi>{i18n.dir() === 'rtl' ? ' \u2190 ' : ' \u2192 '}<bdi>{names[1]}</bdi></>;
+}
+
+export function RouteComparison({ routes, selectedIndex, expandedIndex, onToggleDetails, expandedDetails, onMap, endpoints, showTitle = true }: {
+  routes: Route[];
+  selectedIndex: number;
+  expandedIndex: number | null;
+  onToggleDetails: (index: number) => void;
+  expandedDetails: ReactNode;
+  onMap: () => void;
+  endpoints: string[];
+  showTitle?: boolean;
+}) {
+  const { t } = useTranslation();
+  const disclosureId = useId();
+  const optionLabels = routeOptionLabels(routes);
   return (
     <Box>
-      {routes.map((r, i) => (
+      {showTitle && <Typography component="h3" variant="subtitle1" sx={{ fontWeight: 800 }}>{t('app.routes.compare')}</Typography>}
+      {endpoints.length > 0 && (
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 0.75 }}>
+          <Endpoints names={endpoints} />
+        </Typography>
+      )}
+      <PlanRows>
+        {routes.map((route, index) => {
+          const labels = optionLabels[index].map(label => t(routeLabelKey(label)));
+          const clock = route.stats.timingMode === 'arrive_by' && route.stats.startTime
+            ? t('preview.leave', { time: fmtClock(route.stats.startTime) })
+            : route.stats.arriveTime && t('preview.eta', { time: fmtClock(route.stats.arriveTime) });
+          const expanded = index === expandedIndex;
+          const contentId = `${disclosureId}-option-${index}`;
+          return (
+            <Fragment key={route.id}>
+              <PlanRow pressed={index === selectedIndex} onClick={() => onToggleDetails(index)}
+                disclosure={{ expanded, controls: contentId }}
+                label={[...(labels.length ? labels : [t('preview.option', { index: index + 1, total: routes.length })]),
+                  fmtDuration(route.stats.totalDurationS)].join(' \u00b7 ')}
+                detail={<>
+                  {[fmtDistance(route.stats.totalDistanceM), t('route.lifts', { count: route.stats.liftCount }), clock]
+                    .filter(Boolean).join(' \u00b7 ')}
+                  {!expanded && <RoutePlanningNotices route={route} compact />}
+                </>}
+                trailing={<Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0, color: 'text.secondary' }}>
+                  {index === selectedIndex && <Typography component="span" variant="caption">{t('app.routes.selected')}</Typography>}
+                  {expanded ? <ExpandLessIcon fontSize="small" /> : <ExpandMoreIcon fontSize="small" />}
+                </Box>} />
+              <Box id={contentId} hidden={!expanded} sx={expanded ? { p: 1.25, bgcolor: 'background.paper' } : { border: 'none' }}>
+                {expanded && expandedDetails}
+              </Box>
+            </Fragment>
+          );
+        })}
+      </PlanRows>
+      <Button variant="contained" fullWidth onClick={onMap} sx={{ mt: 1, borderRadius: '9px' }}>{t('app.routes.selectedOnMap')}</Button>
+    </Box>
+  );
+}
+
+export function RouteOptions({ routes, selectedIndex, onSelect, selectedRange, onStepClick, onMarkClosed,
+  onShowOnMap, detailOnly, inlineDetail, endpoints = [], onNavigate }: Props) {
+  const optionLabels = routeOptionLabels(routes);
+  return (
+    <Box>
+      {routes.map((r, i) => (!detailOnly || i === selectedIndex) && (
         <RouteCard
           key={r.id}
           route={r}
+          labels={optionLabels[i]}
           index={i}
+          total={routes.length}
           color={ROUTE_COLORS[i % ROUTE_COLORS.length]}
           selected={i === selectedIndex}
           selectedRange={i === selectedIndex ? selectedRange : null}
           onSelect={() => onSelect(i)}
           onStepClick={onStepClick}
           onMarkClosed={onMarkClosed}
+          onShowOnMap={i === selectedIndex ? onShowOnMap : undefined}
+          endpoints={endpoints}
+          onNavigate={onNavigate}
+          detailOnly={detailOnly}
+          inlineDetail={inlineDetail}
         />
       ))}
     </Box>
@@ -52,143 +128,110 @@ export function RouteOptions({ routes, selectedIndex, onSelect, selectedRange, o
 }
 
 function RouteCard({
-  route, index, color, selected, selectedRange, onSelect, onStepClick, onMarkClosed,
+  route, labels, index, total, color, selected, selectedRange, onSelect, onStepClick, onMarkClosed,
+  onShowOnMap, detailOnly, inlineDetail, endpoints, onNavigate,
 }: {
   route: Route;
+  labels: readonly RouteLabel[];
   index: number;
+  total: number;
   color: string;
   selected: boolean;
   selectedRange: [number, number] | null;
   onSelect: () => void;
   onStepClick: (routeIndex: number, fromLeg: number, toLeg: number) => void;
   onMarkClosed: (key: string, label: string) => void;
+  onShowOnMap?: () => void;
+  detailOnly?: boolean;
+  inlineDetail?: boolean;
+  endpoints: string[];
+  onNavigate?: () => void;
 }) {
   const { t } = useTranslation();
-  const [showSteps, setShowSteps] = useState(false);
+  const [stepsOpen, setStepsOpen] = useState<boolean | null>(null);
+  const showSteps = stepsOpen ?? selected;
+  const stepsId = useId();
   const s = route.stats;
   const colorParts = Object.entries(s.colorBreakdownM).filter(([, m]) => (m ?? 0) > 0);
-  const usesLiftDownhill = route.legs.some((l) => l.kind === 'lift' && l.isDownload);
-  const usesInferred = route.legs.some((l) => l.synthetic && !l.custom);
-  const usesCustom = route.legs.some((l) => l.custom);
+  const routeLabels = labels.map(label => t(routeLabelKey(label)));
+  const optionLabel = t('preview.option', { index: index + 1, total });
+  const title = [...(routeLabels.length ? routeLabels : [optionLabel]), fmtDuration(s.totalDurationS)].join(' \u00b7 ');
+  const leaveBy = s.timingMode === 'arrive_by' && !!s.startTime;
+  const clock = leaveBy ? s.startTime : s.arriveTime;
 
   return (
-    <Paper
-      variant="outlined"
-      onClick={onSelect}
-      sx={{
-        p: 1.25, mb: 1, cursor: 'pointer', borderRadius: 2,
-        borderColor: selected ? 'primary.main' : 'divider',
-        borderWidth: selected ? 2 : 1,
-        bgcolor: selected ? 'action.selected' : 'background.paper',
-      }}
-    >
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-        <Box sx={{ width: 14, height: 14, borderRadius: '4px', bgcolor: color, flexShrink: 0 }} />
-        <Typography sx={{ fontWeight: 700 }} variant="h6">{fmtDuration(s.totalDurationS)}</Typography>
-        <Typography variant="body2" color="text.secondary">{fmtDistance(s.totalDistanceM)}</Typography>
-        {route.labels && route.labels.length > 0 && (
-          <Box sx={{ ml: 'auto', display: 'flex', gap: 0.5, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-            {route.labels.map((label) => (
-              <Chip key={label} size="small" color="primary" variant="outlined" label={t(routeLabelKey(label))} sx={{ height: 20 }} />
-            ))}
-          </Box>
-        )}
-      </Box>
-
-      {usesLiftDownhill && <Alert severity="warning" icon={false} sx={{ py: 0, my: 0.5 }}>🚠⬇ {t('route.liftDownhill')}</Alert>}
-      {usesInferred && <Alert severity="warning" sx={{ py: 0, my: 0.5 }}>{t('route.inferredWarning')}</Alert>}
-      {usesCustom && <Alert severity="info" icon={false} sx={{ py: 0, my: 0.5 }}>★ {t('route.usesCustom')}</Alert>}
-      {s.operatingStatus && (
-        <Alert severity={s.operatingStatus.applied ? 'info' : 'warning'} sx={{ py: 0, my: 0.5 }}>
-          {tr(t, s.operatingStatus.notice)}
-        </Alert>
-      )}
-
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, mt: 0.75 }}>
-        <Typography variant="body2">⬇ {t('route.descent', { distance: fmtDistance(s.descentM) })}</Typography>
-        <Typography variant="body2">🚠 {t('route.lifts', { count: s.liftCount })}</Typography>
-        <Typography variant="body2">🎿 {t('route.longestRun', { distance: fmtDistance(s.longestDownhillStreakM) })}</Typography>
-      </Box>
+    <Box sx={{ display: 'grid', gap: 0.875, mb: 1 }}>
+      {inlineDetail ? null : detailOnly
+        ? <PlanFeature label={t('app.routes.selectedRoute')} title={title}
+          hint={endpoints.length > 0 ? <Endpoints names={endpoints} /> : undefined} />
+        : <PlanRows>
+          <PlanRow label={title} detail={optionLabel} pressed={selected} onClick={onSelect}
+            leading={<Box aria-hidden sx={{ width: 9, height: 9, borderRadius: '50%', bgcolor: color }} />} />
+        </PlanRows>}
+      {!inlineDetail && <PlanMetrics readings={[
+        [t('app.routes.distance'), fmtDistance(s.totalDistanceM)],
+        [t('app.routes.liftUse'), t('route.lifts', { count: s.liftCount })],
+        ...(clock ? [[t(leaveBy ? 'route.leaveBy' : 'app.routes.eta'), fmtClock(clock)] as const] : []),
+      ]} />}
 
       {colorParts.length > 0 && (
-        <Box sx={{ display: 'flex', height: 6, borderRadius: 3, overflow: 'hidden', mt: 0.75 }}>
+        <Box sx={{ display: 'flex', height: 6, borderRadius: 3, overflow: 'hidden' }}>
           {colorParts.map(([c, m]) => (
             <Box key={c} sx={{ flex: m ?? 0, bgcolor: SLOPE_HEX[c] ?? '#ff9800' }} title={`${t(`color.${c}`)}: ${fmtDistance(m ?? 0)}`} />
           ))}
         </Box>
       )}
 
-      {(s.startTime || s.arriveTime) &&
-        (s.timingMode === 'arrive_by' ? (
-          // In arrive-by mode the departure time IS the answer, so it cannot be one more grey
-          // number under the colour bar next to an arrival the user typed in themselves.
-          <Alert severity="info" icon={false} sx={{ py: 0, my: 0.5 }}>
-            {t('route.leaveBy')}{' '}
-            <Box component="span" sx={{ fontWeight: 800 }}>{fmtClock(s.startTime)}</Box>
-            {' · '}
-            {t('route.arriveAt')} {fmtClock(s.arriveTime)}
-          </Alert>
-        ) : (
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
-            {t('route.departAt')}{' '}
-            <Box component="span" sx={{ fontWeight: 700, color: 'text.primary' }}>{fmtClock(s.startTime)}</Box>
-            {' · '}
-            {t('route.arriveAt')}{' '}
-            <Box component="span" sx={{ fontWeight: 700, color: 'text.primary' }}>{fmtClock(s.arriveTime)}</Box>
-          </Typography>
-        ))}
+      <RoutePlanningNotices route={route} />
 
-      {route.warnings.length > 0 && (
-        <Box component="ul" sx={{ pl: 2, my: 0.5 }}>
-          {route.warnings.slice(0, 4).map((w, i) => (
-            <Typography key={i} component="li" variant="body2" color={w.code === 'lift_closing_soon' ? 'error' : 'warning.main'}>
-              {tr(t, w.message)}
-            </Typography>
-          ))}
-        </Box>
+      {!detailOnly && (
+        <Button size="small" aria-expanded={showSteps} aria-controls={showSteps ? stepsId : undefined}
+          endIcon={showSteps ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+          onClick={() => setStepsOpen(!showSteps)}>
+          {showSteps ? t('route.hideSteps') : t('route.showSteps', { count: route.steps.length })}
+        </Button>
       )}
 
-      <Button size="small" onClick={(e) => { e.stopPropagation(); setShowSteps((v) => !v); }}>
-        {showSteps ? t('route.hideSteps') : t('route.showSteps', { count: route.steps.length })}
-      </Button>
-
       {showSteps && (
-        <List dense disablePadding>
+        <Box id={stepsId}>
+        <PlanRows>
           {route.steps.map((step, i) => {
             const active = !!selectedRange && selectedRange[0] === step.fromLeg && selectedRange[1] === step.toLeg;
-            const icon =
-              step.kind === 'lift'
-                ? step.isDownload ? '🚠⬇' : '🚠'
-                : step.custom ? '★' : step.synthetic ? '⚠' : step.kind === 'connector' ? '↔' : '🎿';
+            const icon = step.color && step.kind === 'piste' && !step.custom && !step.synthetic ? <Box aria-hidden sx={{ width: 9, height: 9,
+              borderRadius: '50%', bgcolor: SLOPE_HEX[step.color], flexShrink: 0, border: '1px solid', borderColor: 'divider' }} />
+              : <Box component="span" aria-hidden sx={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center' }}>
+                {step.kind === 'lift' ? <><GondolaIcon fontSize="small" />{step.isDownload && <ArrowDownwardIcon sx={{ fontSize: 14 }} />}</>
+                  : step.custom ? '★' : step.synthetic ? '⚠' : '↔'}
+              </Box>;
             return (
-              <ListItem
-                key={i}
-                disableGutters
-                secondaryAction={
+              <PlanRow key={i} leading={icon} label={tr(t, step.label)} pressed={active} trailing={false}
+                onClick={() => onStepClick(index, step.fromLeg, step.toLeg)}
+                detail={`${fmtDistance(step.distanceM)} · ${fmtDuration(step.durationS)}`}
+                tools={
                   step.closureKey ? (
-                    <IconButton edge="end" size="small" title={t('route.markClosed', { name: tr(t, step.closureLabel!) })}
-                      onClick={(e) => { e.stopPropagation(); onMarkClosed(step.closureKey!, tr(t, step.closureLabel!)); }}>
+                    <IconButton size="small" aria-label={t('route.markClosed', { name: tr(t, step.closureLabel!) })}
+                      title={t('route.markClosed', { name: tr(t, step.closureLabel!) })} sx={{ mx: 0.5, flexShrink: 0 }}
+                      onClick={() => onMarkClosed(step.closureKey!, tr(t, step.closureLabel!))}>
                       <BlockIcon fontSize="small" />
                     </IconButton>
                   ) : undefined
                 }
-              >
-                <ListItemButton
-                  selected={active}
-                  sx={{ borderRadius: 1 }}
-                  onClick={(e) => { e.stopPropagation(); onStepClick(index, step.fromLeg, step.toLeg); }}
-                >
-                  <ListItemText
-                    primary={<><Box component="span" sx={{ mr: 0.5 }}>{icon}</Box>{tr(t, step.label)}</>}
-                    secondary={`${fmtDistance(step.distanceM)} · ${fmtDuration(step.durationS)}`}
-                    slotProps={{ primary: { variant: 'body2' }, secondary: { variant: 'caption' } }}
-                  />
-                </ListItemButton>
-              </ListItem>
+              />
             );
           })}
-        </List>
+        </PlanRows>
+        </Box>
       )}
-    </Paper>
+      {onNavigate && <Button variant="contained" fullWidth onClick={onNavigate} sx={{ borderRadius: '9px' }}>{t('app.routes.navigate')}</Button>}
+      {onShowOnMap && <Box><Button size="small" onClick={onShowOnMap}>{t('common.showOnMap')}</Button></Box>}
+      <Box component="details" sx={{ px: 1, py: 0.75, border: 1, borderColor: 'divider', borderRadius: '10px' }}>
+        <Typography component="summary" variant="body2" sx={{ cursor: 'pointer', fontWeight: 750 }}>{t('app.routes.moreMetrics')}</Typography>
+        <Typography variant="body2">{t('route.descent', { distance: fmtDistance(s.descentM) })}</Typography>
+        <Typography variant="body2">{t('route.longestRun', { distance: fmtDistance(s.longestDownhillStreakM) })}</Typography>
+        {s.startTime && <Typography variant="body2">{t('route.departAt')} {fmtClock(s.startTime)}</Typography>}
+        {s.arriveTime && <Typography variant="body2">{t('route.arriveAt')} {fmtClock(s.arriveTime)}</Typography>}
+        <RouteEstimateNotes route={route} />
+      </Box>
+    </Box>
   );
 }

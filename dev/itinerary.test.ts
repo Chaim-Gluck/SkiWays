@@ -9,6 +9,7 @@ import { planWithApproach } from '../src/routing/approach';
 import { descentPlanSections, descentPlanStops, unchangedDescentSections } from '../src/routing/descentPlanStops';
 import { findRouteStart } from '../src/routing/routeStart';
 import type { GraphEdge, GraphNode, ResortGraph, RouteRequest } from '../src/types/domain';
+import { insertItineraryPoint, type OrderedPoint } from '../src/utils/itineraryPoints';
 
 const top: GraphNode = { id: 'top', kind: 'lift_station', point: { lon: 10, lat: 46.006, ele: 1500 } };
 const bottom: GraphNode = { id: 'bottom', kind: 'lift_station', point: { lon: 10, lat: 46, ele: 1200 } };
@@ -29,6 +30,39 @@ const request: RouteRequest = {
   resortId: 'fixture', fromNodeId: top.id, toNodeId: bottom.id, timing: { mode: 'now' },
   prefs: { ...DEFAULT_PREFERENCES, routeType: 'fastest' },
 };
+
+test('divider insertion keeps exact stop order, IDs, labels and piste anchors', () => {
+  const start: OrderedPoint = { nodeId: 'pin-a', label: 'Pinned start', anchor: {
+    nodeId: 'pin-a', candidate: { edge: piste, point: bend },
+  } };
+  const finish = { nodeId: bottom.id, label: 'Meet here' };
+  const first = { id: 'via-2', nodeId: top.id } as const;
+  const second = { id: 'via-5', nodeId: 'junction' } as const;
+  const chosen = { nodeId: 'new' };
+  const original = [start, first, second, finish];
+  assert.deepEqual(insertItineraryPoint(original, 'before-start', chosen), [chosen, start, first, second, finish]);
+  assert.deepEqual(insertItineraryPoint(original, 'before-via-2', chosen), [start, chosen, first, second, finish]);
+  assert.deepEqual(insertItineraryPoint(original, 'before-via-5', chosen), [start, first, chosen, second, finish]);
+  assert.deepEqual(insertItineraryPoint(original, 'before-destination', chosen), [start, first, second, chosen, finish]);
+  assert.deepEqual(insertItineraryPoint(original, 'after-destination', chosen), [start, first, second, finish, chosen]);
+  assert.equal(insertItineraryPoint(original, 'before-via-1', chosen), null);
+  assert.equal(insertItineraryPoint(original, 'before-start', { nodeId: null }), null);
+  assert.deepEqual(original, [start, first, second, finish]);
+});
+
+test('unselected endpoints are not promoted to stops and an in-progress lift stays first', () => {
+  const empty = { nodeId: null };
+  const station = { nodeId: bottom.id };
+  const inLift: OrderedPoint = { nodeId: 'in-lift', anchor: {
+    nodeId: 'in-lift', candidate: { edge: lift, point: { lon: 10, lat: 46.003, ele: 1350 } },
+  } };
+  assert.equal(insertItineraryPoint([empty, empty], 'before-start', station), null);
+  assert.equal(insertItineraryPoint([empty, empty], 'after-destination', station), null);
+  assert.equal(insertItineraryPoint([inLift, station], 'before-start', { nodeId: top.id }), null);
+  assert.equal(insertItineraryPoint([station, station], 'before-destination', inLift), null);
+  assert.equal(insertItineraryPoint([station, station], 'after-destination', inLift), null);
+  assert.deepEqual(insertItineraryPoint([station, station], 'before-start', inLift), [inLift, station, station]);
+});
 
 test('ordered pins on one piste split the mapped direction and preserve parent closures', () => {
   const stop = { lon: 10.0005, lat: 46.0045, ele: null };

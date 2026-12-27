@@ -1,37 +1,28 @@
-import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLanguage } from './i18n/language-context';
 import { tr } from './utils/text';
-import { bidiName, fmtClock } from './utils/format';
+import { bidiName, fmtClock, fmtDistance, fmtDuration } from './utils/format';
+import { pointNameForNode } from './utils/pointNames';
+import { pointPisteColors } from './utils/pointPisteColors';
 import Button from '@mui/material/Button';
-import MenuItem from '@mui/material/MenuItem';
-import ToggleButton from '@mui/material/ToggleButton';
-import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
-import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import AltRouteIcon from '@mui/icons-material/AltRoute';
 import SearchIcon from '@mui/icons-material/Search';
 import FilterHdrIcon from '@mui/icons-material/FilterHdr';
-import LinkIcon from '@mui/icons-material/Link';
 import DoNotDisturbOnIcon from '@mui/icons-material/DoNotDisturbOn';
 import TuneIcon from '@mui/icons-material/Tune';
 import AppBar from '@mui/material/AppBar';
 import Toolbar from '@mui/material/Toolbar';
 import IconButton from '@mui/material/IconButton';
-import Select from '@mui/material/Select';
-import InputLabel from '@mui/material/InputLabel';
-import ListSubheader from '@mui/material/ListSubheader';
-import FormControl from '@mui/material/FormControl';
-import Menu from '@mui/material/Menu';
+import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
+import CircularProgress from '@mui/material/CircularProgress';
 import IosShareIcon from '@mui/icons-material/IosShare';
 import Tooltip from '@mui/material/Tooltip';
 import Alert from '@mui/material/Alert';
 import Tabs from '@mui/material/Tabs';
 import Tab from '@mui/material/Tab';
 import Snackbar from '@mui/material/Snackbar';
-import Link from '@mui/material/Link';
-import AlertTitle from '@mui/material/AlertTitle';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
-import LightbulbOutlinedIcon from '@mui/icons-material/LightbulbOutlined';
 import BottomNavigation from '@mui/material/BottomNavigation';
 import BottomNavigationAction from '@mui/material/BottomNavigationAction';
 import Badge from '@mui/material/Badge';
@@ -43,15 +34,18 @@ import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
 import DialogActions from '@mui/material/DialogActions';
 import { PanelShell } from './components/PanelShell';
+import { ResortPicker } from './components/ResortPicker';
+import { SharePointPopover } from './components/SharePointPopover';
+import { SharedDestinationCard } from './components/SharedDestinationCard';
 import LightModeIcon from '@mui/icons-material/LightMode';
 import DarkModeIcon from '@mui/icons-material/DarkMode';
 import Box from '@mui/material/Box';
+import Stack from '@mui/material/Stack';
 import Paper from '@mui/material/Paper';
 import Fab from '@mui/material/Fab';
 import EmojiEventsIcon from '@mui/icons-material/EmojiEvents';
 import StarIcon from '@mui/icons-material/Star';
 import BarChartIcon from '@mui/icons-material/BarChart';
-import Collapse from '@mui/material/Collapse';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import MyLocationIcon from '@mui/icons-material/MyLocation';
@@ -72,14 +66,15 @@ import type {
 import type { GeoFeatureCollection, ResortIndexEntry } from './data/resortData';
 import { loadResortGeo, loadResortGraph, loadResortIndex } from './data/resortData';
 import { getResort, RESORTS } from './config/resorts';
-import { countryCode, flagDataUrl } from './utils/flags';
 import { loadPreferences, savePreferences } from './state/preferences';
 import { loadVoiceGuidance, saveVoiceGuidance } from './state/voiceGuidance';
 import { SavedDataDialog } from './components/SavedDataDialog';
 import { SavedPlacesDialog } from './components/SavedPlacesDialog';
-import BookmarkAddOutlinedIcon from '@mui/icons-material/BookmarkAddOutlined';
-import { loadSavedPlaces, MAX_SAVED_PLACES, savePlaces, type SavedPlace, type SavedPlaceAnchor } from './state/savedPlaces';
-import { matchSavedPlacePin, resolveSavedPlace } from './routing/savedPlace';
+import { UtilityMapPickHint } from './components/UtilityMapPickHint';
+import { loadSavedPlaces, MAX_SAVED_PLACES, savePlaces, type SavedPlace, type SavedPlaceAnchor, type PlaceToSave } from './state/savedPlaces';
+import { insertItineraryPoint, type InsertionTarget, type OrderedPoint } from './utils/itineraryPoints';
+import { SAVED_KEYS } from './state/savedStorage';
+import { matchSavedPlacePin, resolveSavedPlace, savedPlaceAnchorForPoint } from './routing/savedPlace';
 import {
   clearSavedNavigation, isNavigationRecent, loadSavedNavigation, saveNavigation, saveNavigationPoint, type SavedNavigation,
 } from './state/navigationRecovery';
@@ -116,9 +111,10 @@ import { useNavigationVoice } from './hooks/useNavigationVoice';
 import { useAndroidTrip } from './hooks/useAndroidTrip';
 import { AndroidNavigation, androidWebOrigin, isAndroidApp } from './native/android';
 import { createLockedTrip } from './native/lockedTrip';
-import type { VoiceSample } from './routing/navigationVoice';
+import { voiceCueAt, type VoiceSample } from './routing/navigationVoice';
 import { NavOverlay, type SimulatedPosition } from './components/NavOverlay';
 import { LiveStatusNotice } from './components/LiveStatusNotice';
+import { ResortClosureNotice } from './components/ResortClosureNotice';
 import { navRunChip } from './components/navChip';
 import type { NavRender } from './components/MapView';
 import { MeasuredSpeedsPanel } from './components/MeasuredSpeedsPanel';
@@ -130,22 +126,27 @@ import { MapView, type LonLat, type RouteFeatureCollection } from './components/
 import { PointPicker } from './components/PointPicker';
 import { ArriveTimePicker } from './components/ArriveTimePicker';
 import { AccordionSection } from './components/AccordionSection';
+import { mapControlButtonSx, panelTabsSx } from './components/panelStyles';
+import { PanelBackButton, PlanDialog, PlanFeature, PlanMetrics, PlanRow, PlanRows } from './components/PlanSurfaces';
+import { PanelTaskList } from './components/PanelTaskList';
+import type { ElevationEndpoint } from './utils/resortStats';
 import { PreferencesPanel } from './components/PreferencesPanel';
-import { RouteOptions } from './components/RouteOptions';
+import { RouteComparison, RouteOptions } from './components/RouteOptions';
+import { RoutePlanningNotices } from './components/RoutePlanningNotices';
 import { CustomLinkPanel, type LinkColor, type LinkDirection } from './components/CustomLinkPanel';
 import { ClosedPanel } from './components/ClosedPanel';
 import { LongestRunPanel } from './components/LongestRunPanel';
 import { ResortStatsPanel } from './components/ResortStatsPanel';
-import { IconicRoutesPanel } from './components/IconicRoutesPanel';
+import { IconicLandmarksPreview, IconicRoutesPanel } from './components/IconicRoutesPanel';
 import type { IconicRouteOverview } from './data/iconicRoutes';
 
-type ResortTab = 'longest' | 'iconic' | 'stats' | 'statusPilot';
+type ResortTab = 'overview' | 'longest' | 'iconic' | 'stats' | 'statusPilot';
 const EMPTY_ROUTE_FEATURES: RouteFeatureCollection = { type: 'FeatureCollection', features: [] };
 import { RoutePreview } from './components/RoutePreview';
 import { LongestPreview } from './components/LongestPreview';
 import { Logo } from './components/Logo';
 import { LanguagePicker } from './components/LanguagePicker';
-import { AppBarOverflow } from './components/AppBarOverflow';
+import { AppBarOverflow, type MoreDialog } from './components/AppBarOverflow';
 import { AboutDialog } from './components/AboutDialog';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LiveStatusSettingsDialog } from './components/LiveStatusSettingsDialog';
@@ -162,7 +163,10 @@ const liveStatusResorts = MADONNA_STATUS_AVAILABLE ? RESORTS.filter(resort => re
 const otherStatusResorts = MADONNA_STATUS_AVAILABLE ? RESORTS.filter(resort => resort.id !== MADONNA_STATUS_RESORT) : [];
 
 /** A custom-link endpoint: an existing graph node, or an arbitrary map point. */
-type PointTarget = 'from' | 'to' | `via-${number}`;
+type ExistingPointTarget = 'from' | 'to' | `via-${number}`;
+type PointTarget = ExistingPointTarget | InsertionTarget;
+const isInsertionTarget = (target: PointTarget): target is InsertionTarget => target.startsWith('before-') || target === 'after-destination';
+const isStartTarget = (target: PointTarget) => target === 'from' || target === 'before-start';
 interface ViaStop {
   id: `via-${number}`;
   nodeId: string | null;
@@ -228,27 +232,13 @@ function parseDeepLink(): {
   }
 }
 
-/** One selectable picker row: a resort under a single country (multi-country resorts yield one per country). */
-interface ResortOption {
-  id: string;
-  name: string;
-  country: string;
-}
-
 /**
- * A transient bottom notice: primary text, optional title, a trailing link, and a tip line.
+ * A transient bottom notice, or a resort-specific closure reminder translated at render.
  * `severity` is carried explicitly — it used to be sniffed by regex-matching English words in
  * `text`, which silently degrades to "info" the moment the copy is translated.
  */
-interface PopupNotice {
-  text: string;
-  severity?: 'warning' | 'success' | 'info';
-  title?: string;
-  href?: string;
-  hrefLabel?: string;
-  tip?: string;
-  assumedOpenResortId?: string;
-}
+type PopupNotice = { text: string; severity: 'warning' | 'success' | 'info' }
+  | { assumedOpenResortId: string };
 
 /** Loading/error banner state. See the `status` state for why this isn't a plain string. */
 type StatusState =
@@ -275,6 +265,7 @@ export default function App() {
   const [deepLinkActive, setDeepLinkActive] = useState(deepLink.lat != null && deepLink.lon != null);
   /** Map is showing the whole-of-Europe flags view; only picking a resort leaves it. */
   const [globalView, setGlobalView] = useState(false);
+  const [globalViewHintDismissed, setGlobalViewHintDismissed] = useState(false);
   /** Bumped on every resort selection so the map re-frames even when the id is unchanged. */
   const [resortFrameSeq, setResortFrameSeq] = useState(0);
   const [graph, setGraph] = useState<ResortGraph | null>(null);
@@ -298,13 +289,13 @@ export default function App() {
   const [viaStops, setViaStops] = useState<ViaStop[]>([]);
   const descentSections = useRef(new Map<string, ReadonlySet<string>>());
   const [pinMode, setPinMode] = useState<PointTarget | null>(null);
+  const [pinMiss, setPinMiss] = useState(false);
   const [edgeStart, setEdgeStart] = useState<EdgeStart | null>(null);
   const [startChoices, setStartChoices] = useState<StartCandidate[]>([]);
   const [choiceTarget, setChoiceTarget] = useState<PointTarget>('from');
   const startSequence = useRef(0);
   const startRequest = useRef(0);
   const [previewDismissed, setPreviewDismissed] = useState(false);
-  const [longestDismissed, setLongestDismissed] = useState(false);
   const isMobile = useMediaQuery('(max-width:820px)');
   // Narrower than the tablet breakpoint: this is the width at which the AppBar itself runs out of
   // room, which is a different question from whether the controls become a bottom sheet.
@@ -314,30 +305,49 @@ export default function App() {
 
   const [timingMode, setTimingMode] = useState<'now' | 'arrive_by'>('now');
   const [arriveTime, setArriveTime] = useState<string>(() => nowLocalDatetime());
-  const [showWhen, setShowWhen] = useState(false);
-  const [resortTab, setResortTab] = useState<ResortTab>('longest');
+  const [timingDialog, setTimingDialog] = useState<'mode' | 'arrival' | null>(null);
+  const [clearPlanOpen, setClearPlanOpen] = useState(false);
+  const [draftArrival, setDraftArrival] = useState('');
+  const [detailedPlan, setDetailedPlan] = useState<PlanResult | null>(null);
+  const [compareArrivalPlan, setCompareArrivalPlan] = useState<PlanResult | null>(null);
+  const [openDestinationPicker, setOpenDestinationPicker] = useState(false);
+  const [resortTab, setResortTab] = useState<ResortTab>('overview');
+  const [iconicScreen, setIconicScreen] = useState<'catalog' | 'detail' | 'empty'>('catalog');
+  const [featuredIconicId, setFeaturedIconicId] = useState<string>();
+  const [statsFocus, setStatsFocus] = useState<(ElevationEndpoint & { end: 'highest' | 'lowest' }) | null>(null);
   const showStatusPilot = resortId === 'cervinia-zermatt' && import.meta.env.DEV;
   const wantsLiveStatus = prefs.useLiveStatus && MADONNA_STATUS_AVAILABLE && resortId === MADONNA_STATUS_RESORT;
-  const visibleResortTab = resortTab === 'statusPilot' && !showStatusPilot ? 'longest' : resortTab;
+  const visibleResortTab = resortTab === 'statusPilot' && !showStatusPilot ? 'overview' : resortTab;
   // Custom links and About are once-a-session actions, so they live in the AppBar overflow menu as
   // dialogs rather than each claiming a panel card and a bottom-nav slot.
   const [linksOpen, setLinksOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [savedDataOpen, setSavedDataOpen] = useState(false);
-  const [placesMode, setPlacesMode] = useState<PointTarget | 'manage' | null>(null);
-  const [places, setPlaces] = useState<SavedPlace[]>([]);
+  const [placesMode, setPlacesMode] = useState<PointTarget | 'manage' | 'create' | null>(null);
+  const [places, setPlaces] = useState<SavedPlace[] | null>(() => {
+    try {
+      return loadSavedPlaces();
+    } catch (error) {
+      console.warn('Could not read saved places.', error);
+      return null;
+    }
+  });
   const [placePin, setPlacePin] = useState<SavedPlaceAnchor | null>(null);
+  const [placeToSave, setPlaceToSave] = useState<PlaceToSave | null>(null);
   const [pickingPlacePin, setPickingPlacePin] = useState(false);
   const placePinRestorePanel = useRef(false);
   const [liveStatusSettingsOpen, setLiveStatusSettingsOpen] = useState(false);
-  const openLiveStatusSettings = MADONNA_STATUS_AVAILABLE ? () => setLiveStatusSettingsOpen(true) : undefined;
+  const [moreDialog, setMoreDialog] = useState<{ target: MoreDialog; anchor: HTMLElement } | null>(null);
+  const openLiveStatusSettings = MADONNA_STATUS_AVAILABLE ? () => {
+    setMoreDialog(null);
+    setLiveStatusSettingsOpen(true);
+  } : undefined;
   const overflowMenuId = useId();
   const [overflowMenu, setOverflowMenu] = useState<{ anchor: HTMLElement; source: 'appBar' | 'speaker' } | null>(null);
 
   const [plan, setPlan] = useState<PlanResult | null>(null);
   const [planTimingMode, setPlanTimingMode] = useState<TimingMode>('now');
   const planStatusSignature = useRef<string | null>(null);
-  const longestStatusSignature = useRef<string | null>(null);
   const [selectedRoute, setSelectedRoute] = useState(0);
   const [selectedRange, setSelectedRange] = useState<[number, number] | null>(null);
   const [popup, setPopup] = useState<string | PopupNotice | null>(null);
@@ -355,12 +365,19 @@ export default function App() {
    * Held as a key + optional detail rather than a finished sentence, so a language switch
    * re-renders it in the new language instead of freezing whatever was current when it was set.
    */
-  const [status, setStatus] = useState<StatusState>({ kind: 'loadingResorts' });
+  const [indexStatus, setIndexStatus] = useState<StatusState>({ kind: 'loadingResorts' });
+  const [mapStatus, setMapStatus] = useState<StatusState>(null);
+  const status = indexStatus ?? mapStatus;
+  const [indexRetry, setIndexRetry] = useState(0);
+  const [mapRetry, setMapRetry] = useState(0);
+  const [offline, setOffline] = useState(() => !navigator.onLine);
+  const [offlineDismissed, setOfflineDismissed] = useState(false);
   const [focusGeometry, setFocusGeometry] = useState<[number, number][] | null>(null);
   const [iconicSelection, setIconicSelection] = useState<{ resortId: string; name: string; route: IconicRouteOverview } | null>(null);
   const [iconicStart, setIconicStart] = useState<{
     route: IconicRouteOverview;
     entry: string | null;
+    showEntries?: boolean;
     locating?: boolean;
     error?: string;
   } | null>(null);
@@ -371,7 +388,11 @@ export default function App() {
   } | null>(null);
   const [fitRequest, setFitRequest] = useState<{ coords: [number, number][]; seq: number } | null>(null);
   const fitSeq = useRef(0);
-  const [longestRuns, setLongestRuns] = useState<(LongestRun & { startName: string; endName: string })[] | null>(null);
+  const [longestResult, setLongestResult] = useState<{
+    graph: ResortGraph; key: string; signature: string;
+    runs: (LongestRun & { startName: string; endName: string })[];
+  } | null>(null);
+  const [longestMap, setLongestMap] = useState<'hidden' | 'pending' | 'visible'>('hidden');
   const [longestIdx, setLongestIdx] = useState(0);
   const [longestApproach, setLongestApproach] = useState<'offer' | 'locating' | 'noFix' | 'noMatch' | 'noRoute' | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
@@ -392,6 +413,9 @@ export default function App() {
   const previewAsked = useRef(false);
   const [following, setFollowing] = useState(true);
   const [navRoute, setNavRoute] = useState<Route | null>(null);
+  const [reviewedNavRoute, setReviewedNavRoute] = useState<Route | null>(null);
+  const [rerouteRequest, setRerouteRequest] = useState<Route | null>(null);
+  const rerouting = !!navRoute && rerouteRequest === navRoute;
   const { id: androidTripId, preview: androidTripPreview, state: androidState, start: startAndroidTrip,
     stop: stopAndroidTrip, update: updateAndroidTrip, acceptSnapshot: acceptAndroidSnapshot } = useAndroidTrip(navRoute);
   const androidLive = isAndroidApp && !!navRoute && !previewMode && !simPos && !androidTripPreview;
@@ -409,16 +433,33 @@ export default function App() {
   const toggleSection = (id: string) => setOpenSection((cur) => (cur === id ? '' : id));
 
   const geolocated = useRef(false);
-  const [shareAnchor, setShareAnchor] = useState<null | HTMLElement>(null);
-  const [sharePrompt, setSharePrompt] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const mapActionColumn = useRef<HTMLDivElement>(null);
+  const sharePopoverId = useId();
+  const [sharePrompt, setSharePrompt] = useState<{
+    resortId: string; nodeId: string; name?: string; point: LonLat; inspectionPoint?: LonLat;
+  } | null>(null);
   const sharedApplied = useRef(false);
 
   useEffect(() => savePreferences(prefs), [prefs]);
 
+  useEffect(() => {
+    const online = () => { setOffline(false); setOfflineDismissed(false); };
+    const disconnected = () => setOffline(true);
+    window.addEventListener('online', online);
+    window.addEventListener('offline', disconnected);
+    return () => {
+      window.removeEventListener('online', online);
+      window.removeEventListener('offline', disconnected);
+    };
+  }, []);
+
   // Load resort index + pick default (by geolocation, else Madonna).
   useEffect(() => {
+    let current = true;
     loadResortIndex()
       .then((entries) => {
+        if (!current) return;
         setIndex(entries);
         const hasDefault = entries.some((e) => e.id === DEFAULT_RESORT_ID);
         const linked = deepLink.resortId && entries.some((e) => e.id === deepLink.resortId);
@@ -430,7 +471,7 @@ export default function App() {
         setResortId(
           linked ? deepLink.resortId! : savedResort ?? (hasDefault ? DEFAULT_RESORT_ID : entries[0]?.id ?? DEFAULT_RESORT_ID),
         );
-        setStatus(null);
+        setIndexStatus(null);
         if (!linked && !savedResort && !geolocated.current && 'geolocation' in navigator) {
           geolocated.current = true;
           navigator.geolocation.getCurrentPosition(
@@ -439,20 +480,22 @@ export default function App() {
               // large ski area's extent + a nearby town); otherwise keep the default (Madonna)
               // instead of jumping to the nearest Alp from afar.
               const near = nearestResort(entries, pos.coords.longitude, pos.coords.latitude, 50_000);
-              if (near) setResortId(near.id);
+              if (near && current) setResortId(near.id);
             },
             () => {},
             { timeout: 5000 },
           );
         }
       })
-      .catch((e) => setStatus({ kind: 'errorResorts', detail: String(e) }));
+      .catch((e) => { if (current) setIndexStatus({ kind: 'errorResorts', detail: String(e) }); });
+    return () => { current = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [indexRetry]);
 
   // Load graph + geo + custom edges when resort changes.
   useEffect(() => {
     if (!resortId) return;
+    let current = true;
     setGraph(null);
     setGeo(null);
     setPlan(null);
@@ -463,7 +506,7 @@ export default function App() {
     setPreviewPrompt(null);
     navProgress.current = null;
     setSelectedRange(null);
-    setLongestRuns(null);
+    setLongestResult(null);
     setLongestIdx(0);
     setFocusGeometry(null);
     setIconicSelection(null);
@@ -478,26 +521,34 @@ export default function App() {
     setViaStops([]);
     descentSections.current.clear();
     setPinMode(null);
+    setPinMiss(false);
+    setTimingDialog(null);
+    setClearPlanOpen(false);
     setCustomEdges(loadCustomEdges(resortId));
     setCustomNodes(loadCustomNodes(resortId));
     setLinkFrom(null);
     setLinkTo(null);
     setLinkPinMode(null);
     setPlacesMode(null);
+    setPlaceToSave(null);
     setPlacePin(null);
     setPickingPlacePin(false);
     const cl = loadClosures(resortId);
     setClosedKeys(cl);
     closedRef.current = cl;
-    setStatus({ kind: 'loadingResort' });
+    setMapStatus({ kind: 'loadingResort' });
     Promise.all([loadResortGraph(resortId), loadResortGeo(resortId)])
       .then(([g, ge]) => {
+        if (!current) return;
         setGraph(g);
         setGeo(ge);
-        setStatus(null);
+        setMapStatus(null);
       })
-      .catch((e) => setStatus({ kind: 'errorResort', detail: String(e) }));
-  }, [resortId]);
+      .catch((e) => {
+        if (current) setMapStatus({ kind: 'errorResort', detail: String(e) });
+      });
+    return () => { current = false; };
+  }, [resortId, mapRetry]);
 
   const [routingGraph, routingGeo] = useMemo(() => (
     MADONNA_STATUS_AVAILABLE && graph && geo
@@ -571,18 +622,14 @@ export default function App() {
     if (previousStatusSignature.current === statusTrial.signature) return;
     previousStatusSignature.current = statusTrial.signature;
     const invalidatePlan = planTimingMode === 'now' && planStatusSignature.current !== statusTrial.signature;
-    const invalidateLongest = longestStatusSignature.current !== statusTrial.signature;
-    const hadResults = (invalidatePlan && !!plan) || (invalidateLongest && !!longestRuns);
+    const invalidateLongest = longestResult !== null && longestResult.signature !== statusTrial.signature;
+    const hadResults = (invalidatePlan && !!plan) || (invalidateLongest && !!longestResult.runs.length);
     if (invalidatePlan) {
       setPlan(null);
       setSelectedRange(null);
     }
-    if (invalidateLongest) {
-      setLongestRuns(null);
-      setFocusGeometry(null);
-    }
     if (hadResults) notify(t('statusTrial.resultsChanged'), 'warning');
-  }, [statusTrial.signature, plan, planTimingMode, longestRuns, notify, t]);
+  }, [statusTrial.signature, plan, planTimingMode, longestResult, notify, t]);
 
   const planningContext = (mode: TimingMode) => {
     const at = Date.now();
@@ -637,60 +684,6 @@ export default function App() {
   }, [routingGeo, customEdges]);
 
   const resortEntry = index?.find((e) => e.id === resortId);
-  // Build picker rows grouped by country; a resort whose country lists several (e.g. "Italy /
-  // Switzerland") appears once under EACH country, sorted country-then-name for grouped headers.
-  const resortOptions = useMemo<ResortOption[]>(() => {
-    const opts = (index ?? []).flatMap((r) =>
-      r.country.split('/').map((c) => ({ id: r.id, name: r.name, country: c.trim() })),
-    );
-    return opts.sort((a, b) => a.country.localeCompare(b.country) || a.name.localeCompare(b.name));
-  }, [index]);
-  // Flatten into <ListSubheader> country headers + <MenuItem> rows for the grouped Select.
-  const resortMenuItems = useMemo(() => {
-    const items: ReactNode[] = [];
-    let lastCountry: string | null = null;
-    for (const o of resortOptions) {
-      if (o.country !== lastCountry) {
-        items.push(
-          <ListSubheader
-            key={`country-${o.country}`}
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 0.75,
-              bgcolor: 'background.default',
-              color: 'primary.main',
-              fontSize: 11,
-              fontWeight: 700,
-              letterSpacing: '0.08em',
-              textTransform: 'uppercase',
-              lineHeight: '32px',
-              borderBottom: 1,
-              borderColor: 'divider',
-              pointerEvents: 'none',
-            }}
-          >
-            <Box
-              component="img"
-              src={flagDataUrl(countryCode(o.country))}
-              alt=""
-              sx={{ width: 18, height: 12, borderRadius: '2px', flexShrink: 0 }}
-            />
-            <bdi>{o.country}</bdi>
-          </ListSubheader>,
-        );
-        lastCountry = o.country;
-      }
-      // Indent via inline style, not `sx`: the RTL emotion plugin rewrites padding-left to
-      // padding-right, which would indent from the wrong side inside this LTR-pinned menu.
-      items.push(
-        <MenuItem key={`${o.country}-${o.id}`} value={o.id} style={{ paddingLeft: 24 }}>
-          <bdi>{o.name}</bdi>
-        </MenuItem>,
-      );
-    }
-    return items;
-  }, [resortOptions]);
   // Shared resort selection (used by both the picker and the map's overview dots). The "assumed
   // open" status notice itself is driven by the resortId effect below (gated once per resort/day).
   // Selecting is also the ONLY way out of the map's global (flags) view — hence the seq bump, so
@@ -702,31 +695,30 @@ export default function App() {
       stopAndroidTrip();
     }
     setResortId(id);
+    setStatsFocus(null);
+    setFeaturedIconicId(undefined);
     setDeepLinkActive(false);
     setGlobalView(false);
     setResortFrameSeq((n) => n + 1);
   }, [resortId, stopAndroidTrip]);
-  const handleEnterGlobalView = useCallback(() => setGlobalView(true), []);
+  const handleEnterGlobalView = useCallback(() => {
+    setStatsFocus(null);
+    setGlobalViewHintDismissed(false);
+    setGlobalView(true);
+  }, []);
   // Only spend the daily notice once we know a usable live report is not being applied.
   useEffect(() => {
     if (resumeOffer || wantsLiveStatus) {
-      setPopup(existing => typeof existing === 'object' && existing?.assumedOpenResortId ? null : existing);
+      setPopup(existing => existing && typeof existing === 'object' && 'assumedOpenResortId' in existing ? null : existing);
       return;
     }
     if (!resortId || !shouldShowStatusNotice(resortId)) {
-      setPopup(existing => typeof existing === 'object' && existing?.assumedOpenResortId
+      setPopup(existing => existing && typeof existing === 'object' && 'assumedOpenResortId' in existing
         && existing.assumedOpenResortId !== resortId ? null : existing);
       return;
     }
-    setPopup({
-      assumedOpenResortId: resortId,
-      title: t('app.statusNotice.title'),
-      text: t('app.statusNotice.text'),
-      href: getResort(resortId)?.infoUrl,
-      hrefLabel: t('app.statusNotice.hrefLabel'),
-      tip: t('app.statusNotice.tip'),
-    });
-  }, [resortId, wantsLiveStatus, resumeOffer, t]);
+    setPopup({ assumedOpenResortId: resortId });
+  }, [resortId, wantsLiveStatus, resumeOffer]);
   const center: LonLat =
     deepLinkActive && deepLink.lon != null && deepLink.lat != null
       ? { lon: deepLink.lon, lat: deepLink.lat }
@@ -959,7 +951,7 @@ export default function App() {
       ? (simPos ? { ...simPos, speed: simPos.advanceMps } : null)
       : live.tracking ? live.position : null;
     // Use the map's review gate, including closures held for review after the feed expires.
-    if (!voicePath || navNeedsReview || !navRoute || !navData || navData.offRoute || !position) return null;
+    if (!voicePath || rerouting || navNeedsReview || !navRoute || !navData || navData.offRoute || !position) return null;
     const { snap, step, rem } = navData;
     const uncertain = (leg: number) => {
       const edge = edgeMap.get(navRoute.legs[leg]?.edgeId);
@@ -973,7 +965,7 @@ export default function App() {
       uncertainNext: step.next != null && uncertain(step.next.fromLeg),
       previewJump: previewMode && simPos?.previewJump,
     };
-  }, [navData, navRoute, voicePath, navNeedsReview, previewMode, simPos, live.tracking, live.position, edgeMap,
+  }, [navData, navRoute, voicePath, rerouting, navNeedsReview, previewMode, simPos, live.tracking, live.position, edgeMap,
     openEvidence.skiOuts, openEvidence.pisteAccess]);
   const navVoice = useNavigationVoice(voicePath, voiceSample, previewMode ? 'preview' : 'live',
     voiceGuidance && !androidLive && !nativePreview, language, t, notify);
@@ -1122,6 +1114,8 @@ export default function App() {
     navVoice.disable();
     if (overflowMenu?.source === 'speaker') setOverflowMenu(null);
     setNavRoute(null);
+    setReviewedNavRoute(null);
+    setRerouteRequest(null);
     setNavClosureHold(null);
     navProgress.current = null;
     waypointProgress.current = null;
@@ -1176,11 +1170,11 @@ export default function App() {
    * Start over: drop both the inputs and everything computed from them in one action.
    *
    * `exitNav` above does the *outputs* half and deliberately keeps From/To so re-planning is one
-   * tap; this is the other intent — clear the form too. It stops at plan-owned state: the map
-   * highlight (`focusGeometry`) belongs to the Longest-runs section, and planning already nulls it,
-   * so there is never a stale route highlight left behind for this to clean up.
+   * tap; this is the other intent — clear the form too, without changing other map highlights.
    */
   const clearPlan = () => {
+    setClearPlanOpen(false);
+    setOpenSection('plan');
     descentSections.current.clear();
     setFromNodeId(null);
     setEdgeStart(null);
@@ -1191,6 +1185,8 @@ export default function App() {
     setViaStops([]);
     setFromCustom(null);
     setToCustom(null);
+    setTimingMode('now');
+    setArriveTime(nowLocalDatetime());
     setPinMode(null);
     setPlan(null);
     setSelectedRoute(0);
@@ -1199,13 +1195,8 @@ export default function App() {
   };
   // On mobile the bottom sheet must never overlap the navigation overlay.
   useEffect(() => { if (navRoute) setPanelOpen(false); }, [navRoute]);
-  // Closing or reopening a run changes the question the Longest card answers, so a previously
-  // computed answer is stale — same reasoning as the "allow poling" checkbox, which clears it too.
-  useEffect(() => {
-    setLongestRuns(null);
-    setFocusGeometry(null);
-  }, [closedKeys]);
-  const rerouteFromHere = () => {
+  useEffect(() => { setFocusGeometry(null); }, [closedKeys]);
+  const runReroute = useEffectEvent(() => {
     if (navRoute?.signedCircuit) {
       notify(t('app.resort.iconicNoReroute'), 'warning');
       return;
@@ -1257,7 +1248,25 @@ export default function App() {
     if (nativePreview) stopAndroidTrip();
     setNavRoute(routes[0]);
     beginAndroidNavigation(routes[0]);
-  };
+  });
+  useEffect(() => {
+    if (!rerouting) return;
+    let calculation: number | undefined;
+    // Let the paused banner paint before the synchronous route search starts.
+    const paint = requestAnimationFrame(() => {
+      calculation = requestAnimationFrame(() => {
+        try {
+          runReroute();
+        } finally {
+          setRerouteRequest(null);
+        }
+      });
+    });
+    return () => {
+      cancelAnimationFrame(paint);
+      if (calculation !== undefined) cancelAnimationFrame(calculation);
+    };
+  }, [rerouteRequest, rerouting]);
 
   const rememberNavigation = (route: Route) => {
     if (route.signedCircuit) {
@@ -1379,7 +1388,7 @@ export default function App() {
       .map(point => ({ ...point, id: `via-${++startSequence.current}` })));
     setResumeOffer(null);
     setResumeError(null);
-    setSharePrompt(false);
+    setSharePrompt(null);
     sharedApplied.current = true;
     setPopup(null);
     setFocusGeometry(null);
@@ -1486,7 +1495,53 @@ export default function App() {
     setFocusGeometry(null);
   }, []);
 
+  const orderedPoints = useMemo<OrderedPoint[]>(() => [
+    { nodeId: fromNodeId, label: fromCustom ?? undefined, anchor: activeEdgeStart ?? undefined },
+    ...viaStops,
+    { nodeId: toNodeId, label: toCustom ?? undefined, anchor: finishAnchor?.nodeId === toNodeId ? finishAnchor : undefined },
+  ], [fromNodeId, fromCustom, activeEdgeStart, viaStops, toNodeId, toCustom, finishAnchor]);
+  const pointPickContext = useMemo(() => ({ orderedPoints, effectiveGraph, navRoute, globalView, resortId }),
+    [orderedPoints, effectiveGraph, navRoute, globalView, resortId]);
+  const currentPointPickContext = useRef(pointPickContext);
+  currentPointPickContext.current = pointPickContext;
+
+  const beginPointPick = () => {
+    startRequest.current++;
+    setPinMode(null);
+    setPinMiss(false);
+    setStartChoices([]);
+  };
+
+  const applyPointOrder = useCallback((arranged: OrderedPoint[]) => {
+    const first = arranged[0], last = arranged.at(-1)!;
+    startRequest.current++;
+    setPinMode(null);
+    setStartChoices([]);
+    setFromNodeId(first.nodeId);
+    setFromCustom(first.label ?? null);
+    setEdgeStart(first.anchor ?? null);
+    setToNodeId(last.nodeId);
+    setToCustom(last.label ?? null);
+    setFinishAnchor(last.anchor ?? null);
+    setViaStops(arranged.slice(1, -1).map(point => ({ ...point, id: point.id ?? `via-${++startSequence.current}` })));
+    invalidateItinerary();
+  }, [invalidateItinerary]);
+
+  const insertPoint = useCallback((target: InsertionTarget, point: OrderedPoint) => {
+    const arranged = insertItineraryPoint(orderedPoints, target, point);
+    if (!arranged) {
+      notify(t('app.waypoints.insertUnavailable'), 'warning');
+      return;
+    }
+    applyPointOrder(arranged);
+    if (target === 'before-start' && point.anchor?.candidate.edge.kind === 'lift') setTimingMode('now');
+  }, [orderedPoints, applyPointOrder, notify, t]);
+
   const chooseDestination = useCallback((target: Exclude<PointTarget, 'from'>, nodeId: string, label?: string, anchor?: EdgeStart) => {
+    if (isInsertionTarget(target)) {
+      insertPoint(target, { nodeId, label, anchor });
+      return;
+    }
     startRequest.current++;
     setStartChoices([]);
     if (target === 'to') {
@@ -1497,18 +1552,19 @@ export default function App() {
       setViaStops(stops => stops.map(stop => stop.id === target ? { id: target, nodeId, label, anchor } : stop));
     }
     invalidateItinerary();
-  }, [invalidateItinerary]);
+  }, [invalidateItinerary, insertPoint]);
 
   const chooseEdgePoint = useCallback((candidate: StartCandidate, target: PointTarget, savedLabel?: string) => {
     const nodeId = `route-start-${++startSequence.current}`;
+    const pisteLabel = [candidate.edge.pisteRef, candidate.edge.pisteName].filter(Boolean).join(' · ');
     if (target !== 'from') {
-      const pisteLabel = [candidate.edge.pisteRef, candidate.edge.pisteName].filter(Boolean).join(' · ');
       chooseDestination(target, nodeId, savedLabel ?? (pisteLabel || t('app.startPoint.pinned')), { candidate, nodeId });
       return;
     }
+    startRequest.current++;
     setEdgeStart({ candidate, nodeId });
     setFromNodeId(nodeId);
-    setFromCustom(savedLabel ?? null);
+    setFromCustom(savedLabel ?? (candidate.edge.kind === 'piste' ? pisteLabel || t('app.startPoint.unnamedPiste') : null));
     setStartChoices([]);
     setPlan(null);
     setSelectedRange(null);
@@ -1527,18 +1583,62 @@ export default function App() {
     setFromCustom(label);
   }, [activeEdgeStart, invalidateItinerary]);
 
-  const openSavedPlaces = (mode: PointTarget | 'manage') => {
+  useEffect(() => {
+    const syncPlaces = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== SAVED_KEYS.places) return;
+      try {
+        setPlaces(loadSavedPlaces());
+      } catch (error) {
+        console.warn('Could not read saved places.', error);
+        setPlaces(null);
+        notify(t('savedPlaces.readError'), 'warning');
+      }
+    };
+    window.addEventListener('storage', syncPlaces);
+    return () => window.removeEventListener('storage', syncPlaces);
+  }, [notify, t]);
+
+  const openSavedPlaces = (mode: PointTarget | 'manage' | 'create', fixedPlace?: PlaceToSave) => {
     try {
-      setPlaces(loadSavedPlaces());
+      const stored = loadSavedPlaces();
+      setPlaces(stored);
+      if (mode !== 'manage' && mode !== 'create' && !stored.some(place => place.resortId === resortId)) {
+        notify(t('savedPlaces.empty'));
+        return false;
+      }
       setPlacePin(null);
+      setPlaceToSave(fixedPlace ?? null);
       setPinMode(null);
       startRequest.current++;
       setPlacesMode(mode);
+      return true;
     } catch (error) {
       console.warn('Could not read saved places.', error);
+      setPlaces(null);
       notify(t('savedPlaces.readError'), 'warning');
+      return false;
     }
   };
+  const openMoreDialog = (target: MoreDialog, anchor: HTMLElement) => {
+    switch (target) {
+      case 'places': if (!openSavedPlaces('manage')) return; break;
+      case 'liveStatus': setLiveStatusSettingsOpen(true); break;
+      case 'links': setLinksOpen(true); break;
+      case 'backup': setSavedDataOpen(true); break;
+      case 'about': setAboutOpen(true); break;
+    }
+    setMoreDialog({ target, anchor });
+  };
+  const closeMoreDialog = (target: MoreDialog, close: () => void) => {
+    close();
+    setMoreDialog(current => current?.target === target ? null : current);
+  };
+  const moreBack = (target: MoreDialog, close: () => void) => moreDialog?.target === target
+    ? { label: t('app.backToMore'), onClick: () => {
+      closeMoreDialog(target, close);
+      if (moreDialog.anchor.isConnected) setOverflowMenu({ anchor: moreDialog.anchor, source: 'appBar' });
+    } } : undefined;
+  const closePlaces = () => { setPlacesMode(null); setPlaceToSave(null); };
   const savePlaceList = async (next: SavedPlace[]) => {
     try {
       await savePlaces(next);
@@ -1551,7 +1651,7 @@ export default function App() {
     }
   };
   const useSavedPlace = (place: SavedPlace) => {
-    if (!placesMode || placesMode === 'manage' || navRoute) return;
+    if (!placesMode || placesMode === 'manage' || placesMode === 'create' || navRoute) return;
     const match = effectiveGraph?.resortId === resortId ? resolveSavedPlace(effectiveGraph, place) : null;
     if (!match) {
       notify(t('savedPlaces.noMatch'), 'warning');
@@ -1570,10 +1670,10 @@ export default function App() {
 
   const pickPointAt = useCallback((target: PointTarget, point: LonLat, radiusM: number,
     options?: { locationLabel?: string; tapDistancePx?: TapDistancePx }) => {
-    if (!effectiveGraph) return;
-    const { node, candidates } = findRouteStart(effectiveGraph, { ...point, ele: null }, radiusM, target === 'from', options?.tapDistancePx);
+    if (!effectiveGraph) return false;
+    const { node, candidates } = findRouteStart(effectiveGraph, { ...point, ele: null }, radiusM, isStartTarget(target), options?.tapDistancePx);
     if (node) {
-      const label = options?.locationLabel ?? node.name ?? t('app.startPoint.pinned');
+      const label = options?.locationLabel ?? pointNameForNode(effectiveGraph.points, node.id) ?? node.name ?? t('app.startPoint.pinned');
       if (target === 'from') chooseStartNode(node.id, label);
       else chooseDestination(target, node.id, label);
     } else if (candidates.length === 1 && candidates[0].edge.kind === 'piste') chooseEdgePoint(candidates[0], target);
@@ -1581,12 +1681,14 @@ export default function App() {
       setChoiceTarget(target);
       setStartChoices(candidates);
     }
-    else notify(t('app.startPoint.noMatch'), 'warning');
-  }, [effectiveGraph, chooseEdgePoint, chooseStartNode, chooseDestination, notify, t]);
+    else return false;
+    return true;
+  }, [effectiveGraph, chooseEdgePoint, chooseStartNode, chooseDestination, t]);
 
   // Enter map-pin mode; on mobile also minimise the sheet so the map is tappable.
   const enterPinMode = (which: PointTarget) => {
     startRequest.current++;
+    setPinMiss(false);
     setPinMode((cur) => {
       const next = cur === which ? null : which;
       if (next && isMobile) setPanelOpen(false);
@@ -1603,6 +1705,17 @@ export default function App() {
       return next;
     });
   };
+  const cancelRoutePin = () => {
+    startRequest.current++;
+    setPinMode(null);
+    setPinMiss(false);
+    if (isMobile) setPanelOpen(true);
+  };
+  const cancelLinkPin = () => {
+    setLinkPinMode(null);
+    setLinksOpen(true);
+    if (isMobile) setPanelOpen(true);
+  };
 
   const pickLocationFor = (which: PointTarget) => {
     if (!effectiveGraph || !('geolocation' in navigator)) {
@@ -1610,22 +1723,26 @@ export default function App() {
       return;
     }
     const request = ++startRequest.current;
+    const stillCurrent = () => currentPointPickContext.current === pointPickContext
+      && startRequest.current === request;
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        if (graphForStart.current !== effectiveGraph || startRequest.current !== request) return;
+        if (!stillCurrent()) return;
         const { latitude: lat, longitude: lon, accuracy } = pos.coords;
         if (!(accuracy > 0 && accuracy <= 40)) {
           notify(t('app.startPoint.inaccurate'), 'warning');
           return;
         }
-        pickPointAt(which, { lat, lon }, Math.max(20, accuracy), { locationLabel: t('app.point.myLocation') });
+        if (!pickPointAt(which, { lat, lon }, Math.max(20, accuracy), { locationLabel: t('app.point.myLocation') })) {
+          notify(t('app.startPoint.noMatch'), 'warning');
+        }
       },
-      () => notify(t('app.notice.geoFailedPick'), 'warning'),
+      () => { if (stillCurrent()) notify(t('app.notice.geoFailedPick'), 'warning'); },
       { timeout: 5000, enableHighAccuracy: true },
     );
   };
 
-  const doPlan = (fromId: string | null = fromNodeId, toId: string | null = toNodeId, stops = viaStops) => {
+  const doPlan = (fromId: string | null = fromNodeId, toId: string | null = toNodeId, stops = viaStops, showResults = true) => {
     if (selected?.signedCircuit) {
       notify(t('app.resort.iconicUsePreset'), 'info');
       return;
@@ -1675,20 +1792,22 @@ export default function App() {
     setSelectedRoute(0);
     setSelectedRange(null);
     setFocusGeometry(null);
-    setPanelOpen(false);
-    // Bring the results into view: on mobile this selects the Plan tab (which carries the results);
-    // on desktop the form and results are pinned open, so this only closes any secondary section.
-    setOpenSection('routes');
+    setDetailedPlan(null);
+    if (showResults && !navRoute) {
+      const foundRoute = result.routes.length > 0;
+      setPanelOpen(!foundRoute);
+      setOpenSection(foundRoute ? 'plan' : 'routes');
+    }
     setPreviewDismissed(false);
     if (result.error) {
-      notify(tr(t, result.error), 'warning');
+      if (!showResults || navRoute) notify(tr(t, result.error), 'warning');
       return;
     }
     // Frame the route we're about to show, the way the longest-run finder does. Without this the
     // camera stays wherever the user last left it, which after picking A and B is often nowhere
     // near the route.
     const first = result.routes[0];
-    if (first) {
+    if (first && showResults && !navRoute) {
       const coords = first.legs.flatMap((l) => {
         const edge = edgeMap.get(l.edgeId);
         return edge ? edge.geometry.map((p) => [p.lon, p.lat] as [number, number]) : [];
@@ -1698,12 +1817,6 @@ export default function App() {
         setFitRequest({ coords, seq: fitSeq.current });
       }
     }
-    const codes = new Set(result.routes.flatMap((r) => r.warnings.map((w) => w.code)));
-    const notes: string[] = [];
-    if (codes.has('missing_opening_hours')) notes.push(t('app.notes.missingHours'));
-    if (codes.has('using_default_wait')) notes.push(t('app.notes.defaultWait'));
-    if (codes.has('using_default_speed')) notes.push(t('app.notes.defaultSpeed'));
-    if (notes.length) notify(notes.join('\n'));
   };
 
   // ---- Share a location ------------------------------------------------------------------
@@ -1730,7 +1843,7 @@ export default function App() {
   };
 
   const shareMyLocation = () => {
-    setShareAnchor(null);
+    setShareOpen(false);
     const msg = t('app.share.msgMe');
     const me = t('app.point.myLocation');
     if (userPos) { void shareCoord({ lon: userPos.lon, lat: userPos.lat }, me, msg); return; }
@@ -1756,14 +1869,17 @@ export default function App() {
     setToNodeId(dest.id);
     setToCustom(deepLink.toName ? `📍 ${deepLink.toName}` : '📍 Shared location');
     setOpenSection('plan');
-    setSharePrompt(true);
+    setSharePrompt({
+      resortId, nodeId: dest.id, name: deepLink.toName?.trim() || undefined,
+      point: { lon: deepLink.toLon, lat: deepLink.toLat },
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [effectiveGraph, resortId, resumeOffer]);
 
   // "Navigate" on the shared-location prompt: fetch the recipient's current location, set it as
   // the start, and run the route straight away (passing ids explicitly to avoid a stale-state race).
   const navigateToShared = (toId: string | null) => {
-    setSharePrompt(false);
+    setSharePrompt(null);
     if (!toId) return;
     if (!('geolocation' in navigator)) {
       notify(t('app.notice.geoUnavailableFrom'), 'warning');
@@ -1824,13 +1940,13 @@ export default function App() {
   const addCustomLink = (color: LinkColor, direction: LinkDirection) => {
     if (!linkFrom || !linkTo) {
       notify(t('app.notice.linkPickBoth'), 'warning');
-      return;
+      return false;
     }
     const a = resolveLinkEnd(linkFrom);
     const b = resolveLinkEnd(linkTo);
     if (!a || !b || a.id === b.id) {
       notify(t('app.notice.linkPickDistinct'), 'warning');
-      return;
+      return false;
     }
     const len = distance3dM(a.point, b.point);
     const stamp = Date.now();
@@ -1870,6 +1986,7 @@ export default function App() {
       }),
       'success',
     );
+    return true;
   };
 
   /** Drop custom nodes no longer referenced by any custom edge. */
@@ -1899,8 +2016,8 @@ export default function App() {
   };
 
   const nodeLabelFor = (nodeId: string): string => {
-    const p = graph?.points.find((x) => x.nodeId === nodeId);
-    if (p) return bidiName(p.name);
+    const pointName = graph && pointNameForNode(graph.points, nodeId);
+    if (pointName) return bidiName(pointName);
     if (nodeId.startsWith('cn-')) {
       const cn = customNodes.find((n) => n.id === nodeId);
       return cn?.point.ele != null
@@ -1931,57 +2048,57 @@ export default function App() {
     return nodeId;
   };
 
-  const computeLongestRun = () => {
-    if (!effectiveGraph) return;
+  const longestKey = JSON.stringify([
+    prefs.allowPoling, prefs.maxDifficulty, prefs.allowOffPiste, prefs.avoidSyntheticBridges, closedKeys, statusTrial.signature,
+  ]);
+  const longestRuns = effectiveGraph?.resortId === resortId && longestResult?.graph === effectiveGraph
+    && longestResult.key === longestKey ? longestResult.runs : null;
+  const currentLongest = longestRuns?.[longestIdx] ?? null;
+  const longestSectionActive = openSection === 'longest' && visibleResortTab === 'longest' && !navRoute;
+  const computeLongestRuns = useEffectEvent((graph: ResortGraph, key: string) => {
     const context = planningContext('now');
-    const res = findLongestRuns(effectiveGraph, prefs, 3, context.closedKeys);
-    if (!res.length) {
-      setLongestRuns(null);
-      notify(t('app.notice.longestNone'), 'warning');
-      return;
-    }
-    const named = res.map((r) => ({
+    const runs = findLongestRuns(graph, prefs, 3, context.closedKeys).map(r => ({
       ...r,
       startName: nodeLabelFor(r.startNodeId),
       endName: nodeLabelFor(r.endNodeId),
       usesInferred: r.edges.some((e) => e.synthetic && !e.custom),
       operatingStatus: routeStatus(r.edges.map(edge => edge.id), context),
     }));
-    longestStatusSignature.current = context.signature;
-    setLongestRuns(named);
+    setLongestResult({ graph, key, signature: context.signature, runs });
     setLongestIdx(0);
-    // Showing the longest run is a highlight, not a route — clear any route options so only
-    // one thing glows on the map at a time. Navigation goes with them: it is a full-screen mode
-    // that owns the whole map, so leaving it running under the longest-run highlight showed two
-    // answers at once (the manoeuvre card and the Preview strip on top of the run just asked for).
-    stopNavigation();
+  });
+  const showLongestOnMap = useCallback(() => {
     setPlan(null);
     setSelectedRange(null);
-    setFocusGeometry(named[0].coords);
-    setLongestDismissed(false);
-    setOpenSection('longest');
-    // The card's tab is local state, so it could still be on Iconic or Stats from an earlier
-    // visit. Computing runs is a request to see them.
-    setResortTab('longest');
-    // On mobile, reveal the map. The three runs are a HIGHLIGHT, and a highlight the sheet is
-    // covering is not an answer. This was deliberately the other way round until the floating
-    // LongestPreview card existed: closing the sheet then left an anonymous glowing line with no
-    // way back to the list. The card carries the identity (rank, distance, descent, start -> end),
-    // prev/next, and a Details button that reopens this section, so the list is one tap away and
-    // the map is free. Desktop keeps the panel: there it is a sidebar, so closing it is pure loss.
+    setFocusGeometry(null);
+    setLongestMap('visible');
     if (isMobile) setPanelOpen(false);
-  };
+  }, [isMobile]);
+  useEffect(() => {
+    if (!longestSectionActive) {
+      setLongestMap('hidden');
+      return;
+    }
+    if (!effectiveGraph || effectiveGraph.resortId !== resortId) return;
+    if (longestRuns === null) {
+      computeLongestRuns(effectiveGraph, longestKey);
+    } else if (!longestRuns.length && longestMap !== 'hidden') {
+      setLongestMap('hidden');
+      setPanelOpen(true);
+    } else if (longestRuns.length && longestMap === 'pending') {
+      showLongestOnMap();
+    }
+  }, [effectiveGraph, longestKey, longestMap, longestRuns, longestSectionActive, resortId, showLongestOnMap]);
 
   const stepLongest = (delta: number) => {
     if (!longestRuns || longestRuns.length === 0) return;
     const next = (longestIdx + delta + longestRuns.length) % longestRuns.length;
     setLongestIdx(next);
-    setPlan(null);
-    setSelectedRange(null);
-    setFocusGeometry(longestRuns[next].coords);
   };
 
-  const currentLongest = longestRuns && longestRuns.length ? longestRuns[longestIdx] : null;
+  const mapLongest = longestSectionActive && longestMap === 'visible' && !plan && !focusGeometry
+    ? currentLongest : null;
+  const mapFocusGeometry = focusGeometry ?? mapLongest?.coords ?? null;
   const iconicInputs = useRef({ prefs, signature: statusTrial.signature });
   iconicInputs.current = { prefs, signature: statusTrial.signature };
   const approachInputs = useRef({ run: currentLongest, prefs, signature: statusTrial.signature });
@@ -2261,9 +2378,11 @@ export default function App() {
     }
     if (!pinMode || !effectiveGraph) return;
     startRequest.current++;
-    pickPointAt(pinMode, point, 32, { tapDistancePx });
-    setPinMode(null);
-    if (isMobile) setPanelOpen(true);
+    if (pickPointAt(pinMode, point, 32, { tapDistancePx })) {
+      cancelRoutePin();
+    } else {
+      setPinMiss(true);
+    }
   };
 
   const handleStepClick = (routeIndex: number, fromLeg: number, toLeg: number) => {
@@ -2288,7 +2407,7 @@ export default function App() {
         setSelectedRange(null);
         notify(t('statusTrial.routeChanged'), 'warning');
       }
-    } else if (fromNodeId && toNodeId) doPlan();
+    } else if (fromNodeId && toNodeId) doPlan(fromNodeId, toNodeId, viaStops, false);
   };
 
   const markClosed = (key: string, label: string) => {
@@ -2323,24 +2442,28 @@ export default function App() {
   };
 
   const points = graph?.points ?? [];
+  const pickerPisteColors = useMemo(() => routingGraph ? pointPisteColors(routingGraph) : undefined, [routingGraph]);
 
   const startCandidateLabel = ({ edge }: StartCandidate) => edge.kind === 'lift'
     ? t(edge.isDownload ? 'app.startPoint.liftDown' : 'app.startPoint.liftUp', {
       name: bidiName(edge.liftName || t('step.lift.any')),
     })
     : [edge.pisteRef, edge.pisteName].filter(Boolean).join(' · ') || t('app.startPoint.unnamedPiste');
-  const approachChoices = (owner: NonNullable<typeof approachPin>['owner'], locating: boolean, locate: () => void) => {
+  const approachChoices = (owner: NonNullable<typeof approachPin>['owner'], locating: boolean, locate: () => void,
+    options?: { locationLabel?: string; locationDetail?: string; between?: ReactNode }) => {
     const choices = approachPin?.owner === owner ? approachPin.choices : undefined;
     return (
       <>
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
-          <Button variant="outlined" disabled={!effectiveGraph} loading={locating} onClick={locate}>
-            {t('picker.myLocation')}
-          </Button>
-          <Button variant="outlined" disabled={!effectiveGraph || locating} onClick={() => enterApproachPinMode(owner)}>
-            {t('picker.pinOnMap')}
-          </Button>
-        </Box>
+        <PlanRows>
+          <PlanRow compact label={options?.locationLabel ?? t('picker.myLocation')}
+            detail={locating ? <span role="status">{t('app.resume.locating')}</span> : (options?.locationDetail ?? t('app.approach.gpsChoiceHint'))}
+            leading={locating ? <CircularProgress size={16} aria-hidden /> : <MyLocationIcon sx={{ fontSize: 16, color: 'text.secondary' }} />}
+            disabled={!effectiveGraph || locating} onClick={locate} />
+          {options?.between}
+          <PlanRow compact label={t('picker.pinOnMap')} detail={t('app.approach.pinChoiceHint')}
+            leading={<PlaceOutlinedIcon sx={{ fontSize: 16, color: 'text.secondary' }} />}
+            disabled={!effectiveGraph || locating} onClick={() => enterApproachPinMode(owner)} />
+        </PlanRows>
         {!!choices?.length && (
           <Box sx={{ mt: 1 }}>
             <Typography variant="body2" sx={{ mb: 0.5 }}>{t('app.startPoint.choose')}</Typography>
@@ -2355,34 +2478,23 @@ export default function App() {
       </>
     );
   };
-  const fromLabel = activeEdgeStart ? startCandidateLabel(activeEdgeStart.candidate)
+  const fromLabel = startingOnLift ? startCandidateLabel(activeEdgeStart.candidate)
+    : activeEdgeStart ? fromCustom ?? startCandidateLabel(activeEdgeStart.candidate)
     : fromCustom ?? (fromNodeId ? nodeLabelFor(fromNodeId) : null);
   const toLabel = toCustom ?? (toNodeId ? nodeLabelFor(toNodeId) : null);
+  const navDestinationId = navRoute?.legs.at(-1)?.toNodeId;
+  const navDestinationLabel = navDestinationId
+    ? (navDestinationId === toNodeId ? toLabel : null) ?? nodeLabelFor(navDestinationId)
+    : undefined;
+  const navArrived = androidReading?.reason === 'arrived' || (!isAndroidApp && !previewMode && !simPos
+    && voiceSample != null && voiceSample.position.accuracy > 0
+    && Date.now() - voiceSample.position.ts <= 10_000
+    && (navData?.passed ?? 0) === (navRoute?.waypoints?.length ?? 0)
+    && voiceCueAt(voiceSample)?.atLeg === Infinity);
   const viaMarkers = useMemo(() => viaStops.flatMap((stop, i) => {
     const point = stop.nodeId ? nodeMap.get(stop.nodeId)?.point : undefined;
     return point ? [{ lon: point.lon, lat: point.lat, number: i + 1 }] : [];
   }), [viaStops, nodeMap]);
-  const nextWaypoint = navRoute?.waypoints?.[androidReading?.passed ?? navData?.passed ?? 0];
-  type OrderedPoint = Omit<ViaStop, 'id'> & { id?: ViaStop['id'] };
-  const orderedPoints: OrderedPoint[] = [
-    { nodeId: fromNodeId, label: fromLabel ?? undefined, anchor: activeEdgeStart ?? undefined },
-    ...viaStops,
-    { nodeId: toNodeId, label: toCustom ?? undefined, anchor: finishAnchor?.nodeId === toNodeId ? finishAnchor : undefined },
-  ];
-  const applyPointOrder = (arranged: OrderedPoint[]) => {
-    const first = arranged[0], last = arranged.at(-1)!;
-    startRequest.current++;
-    setPinMode(null);
-    setStartChoices([]);
-    setFromNodeId(first.nodeId);
-    setFromCustom(first.label ?? null);
-    setEdgeStart(first.anchor ?? null);
-    setToNodeId(last.nodeId);
-    setToCustom(last.label ?? null);
-    setFinishAnchor(last.anchor ?? null);
-    setViaStops(arranged.slice(1, -1).map(point => ({ ...point, id: point.id ?? `via-${++startSequence.current}` })));
-    invalidateItinerary();
-  };
   const canMovePoint = (index: number, offset: number) => (
     !navRoute && !!orderedPoints[index]?.nodeId && !!orderedPoints[index + offset]?.nodeId
     && !(startingOnLift && Math.min(index, index + offset) === 0)
@@ -2394,12 +2506,12 @@ export default function App() {
     applyPointOrder(arranged);
   };
   const pointArrows = (index: number, label: string) => (
-    <>
+    <Box sx={{ display: 'flex', flexShrink: 0, visibility: orderedPoints[index]?.nodeId ? 'visible' : 'hidden' }}>
       <IconButton size="small" disabled={!canMovePoint(index, -1)} onClick={() => movePoint(index, -1)}
         aria-label={t('app.waypoints.moveEarlier', { label })}><ExpandLessIcon /></IconButton>
       <IconButton size="small" disabled={!canMovePoint(index, 1)} onClick={() => movePoint(index, 1)}
         aria-label={t('app.waypoints.moveLater', { label })}><ExpandMoreIcon /></IconButton>
-    </>
+    </Box>
   );
   const planSummary =
     fromLabel || toLabel
@@ -2421,30 +2533,129 @@ export default function App() {
   const locateActive = live.tracking || !!simPos || !!androidReading;
   const locateTip = !locateActive ? t('app.locate.show') : following ? t('app.locate.following') : t('app.locate.recenter');
 
-  // Mobile bottom navigation. "Route options" is folded into the Plan tab, giving 5 fixed tabs.
+  // Mobile bottom navigation. "Route options" is folded into the Plan tab.
   const mobileTab = openSection === 'routes' ? 'plan' : openSection;
   // The Plan card carries its own two-tab strip (form / results). Its value IS `openSection`, not a
-  // second piece of state: every existing `setOpenSection('routes')` call site already means "show
-  // me the options", so the strip inherits them all and cannot drift. Clamped to 'plan' whenever
+  // second piece of state: `setOpenSection('routes')` means "show me the options", so the strip
+  // inherits those actions and cannot drift. Clamped to 'plan' whenever
   // there is nothing to show, otherwise clearing a route (or changing resort) leaves a blank card.
-  const hasOptions = !!plan && (plan.noLiftFreeRoute || plan.routes.length > 0);
+  const hasOptions = !!plan && (!!plan.error || plan.routes.length > 0);
   const planTab: 'plan' | 'routes' = openSection === 'routes' && hasOptions ? 'routes' : 'plan';
+  const canClearPlan = !navRoute && (!!fromNodeId || !!toNodeId || viaStops.length > 0 || timingMode !== 'now' || !!plan);
+  const clearPlanAction = canClearPlan && (
+    <Button size="small" color="inherit" aria-haspopup="dialog" onClick={() => setClearPlanOpen(true)}
+      sx={{ color: 'text.secondary', flexShrink: 0, whiteSpace: 'nowrap', minHeight: 36, px: 1 }}>
+      {t('app.plan.clear')}
+    </Button>
+  );
+  const arrivalResult = selected?.stats.timingMode === 'arrive_by' && selected.stats.startTime && compareArrivalPlan !== plan
+    ? selected : null;
+  const showRouteOnMap = () => {
+    setPreviewDismissed(false);
+    setDetailedPlan(null);
+    setOpenSection('plan');
+    setPanelOpen(false);
+  };
+  const toggleRouteDetails = (index: number) => {
+    setSelectedRange(null);
+    if (detailedPlan === plan && index === selectedRoute) {
+      setDetailedPlan(null);
+    } else {
+      setSelectedRoute(index);
+      setDetailedPlan(plan);
+    }
+  };
+  const planTitle = planTab === 'plan' ? t('app.plan.title')
+    : plan?.error ? t('app.routes.noRouteTitle')
+    : arrivalResult ? t('app.routes.arriveResultTitle')
+    : t('app.routes.compare');
   const showSec = (key: string) =>
     !isMobile || (key === 'routes' ? mobileTab === 'plan' : mobileTab === key);
   const selectMobileTab = (v: string) => {
-    if (panelOpen && v === mobileTab) { setPanelOpen(false); return; }
+    setStatsFocus(null);
+    if (panelOpen && v === mobileTab) { closePanel(); return; }
     setOpenSection(v);
     setPanelOpen(true);
   };
+  const closePanel = () => {
+    setLongestMap(current => current === 'pending' ? 'hidden' : current);
+    setPanelOpen(false);
+  };
+  const shownStatsPoint = openSection === 'longest' && visibleResortTab === 'stats'
+    && !globalView && !navRoute && !pinMode && !linkPinMode && !pickingPlacePin && !selectingApproachPin
+    && (!isMobile || !panelOpen) ? statsFocus : null;
+  const shownSharedDestination = sharePrompt && sharePrompt.resortId === resortId && sharePrompt.nodeId === toNodeId
+    && openSection === 'plan' && !plan && !globalView && !navRoute && !pinMode && !linkPinMode
+    && !pickingPlacePin && !selectingApproachPin && (!isMobile || !panelOpen) ? sharePrompt : null;
+  const sharedInspectionPoint = shownSharedDestination?.inspectionPoint;
   // The sheet carries a single title instead of the per-section accordion headers the desktop
   // column uses. Falls back to Plan so the header is never blank mid-transition.
   const sectionHeader = ({
-    plan: { title: t('app.plan.title'), icon: <SearchIcon fontSize="small" /> },
-    longest: { title: t('app.resort.title'), icon: <FilterHdrIcon fontSize="small" /> },
-    closed: { title: t('app.closed.title'), icon: <DoNotDisturbOnIcon fontSize="small" /> },
-    prefs: { title: t('app.prefs.title'), icon: <TuneIcon fontSize="small" /> },
+    plan: { title: planTitle, icon: planTab === 'routes' ? <AltRouteIcon fontSize="small" /> : <SearchIcon fontSize="small" /> },
+    longest: {
+      title: visibleResortTab === 'stats' ? t('app.resort.resortStats')
+        : visibleResortTab === 'longest' ? t(longestRuns?.length ? 'longest.resultsHeading' : 'longest.findHeading')
+        : visibleResortTab === 'iconic' ? t(iconicScreen === 'detail' ? 'app.resort.iconicDetailsHeading'
+          : iconicScreen === 'empty' ? 'app.resort.iconicEmpty' : 'app.resort.iconicCatalogHeading')
+        : visibleResortTab === 'statusPilot' ? t('statusPilot.tab') : t('app.resort.explore'),
+      icon: null,
+    },
+    closed: { title: t(wantsLiveStatus || closedKeys.length ? 'closed.overviewTitle' : 'closed.emptyTitle'), icon: <DoNotDisturbOnIcon fontSize="small" /> },
+    prefs: { title: t('prefs.chooseFilters'), icon: <TuneIcon fontSize="small" /> },
   } as Record<string, { title: string; icon: ReactNode }>)[mobileTab]
     ?? { title: t('app.plan.title'), icon: <SearchIcon fontSize="small" /> };
+  const editPlanDestination = () => {
+    setOpenDestinationPicker(true);
+    setOpenSection('plan');
+  };
+  const resortPlaces = places?.filter(place => place.resortId === resortId) ?? [];
+  const hasSavedPlaces = resortPlaces.length > 0;
+  const saveSelectedPoint = (point: OrderedPoint, label?: string | null) => {
+    if (!point.nodeId || navRoute || globalView || effectiveGraph?.resortId !== resortId) return undefined;
+    const anchor = savedPlaceAnchorForPoint(effectiveGraph, point.nodeId, point.anchor);
+    if (!anchor) return undefined;
+    const name = (label ?? point.label ?? nodeLabelFor(point.nodeId)).replace(/[\u2066-\u2069]/g, '').trim() || t('app.startPoint.pinned');
+    return () => openSavedPlaces('create', { name, anchor });
+  };
+  const insertPicker = (target: InsertionTarget, label: string, end: 'start' | 'finish' | number) => (
+    <PointPicker key={target} insertionLabel={label} label={label} end={end} points={points} valueNodeId={null}
+      insertionHint={target === 'before-start' ? t('app.waypoints.prependHint')
+        : target === 'after-destination' ? t('app.waypoints.extendHint') : undefined}
+      pisteColors={pickerPisteColors} disabled={!!navRoute} hasSavedPlaces={hasSavedPlaces}
+      onPickerOpened={beginPointPick}
+      onPick={id => chooseDestination(target, id)} onUseLocation={() => pickLocationFor(target)}
+      onPinMode={() => enterPinMode(target)} onSavedPlaces={() => openSavedPlaces(target)} pinActive={pinMode === target} />
+  );
+  const destinationPicker = <PointPicker
+    label={t('app.plan.destination')} end="finish" points={points} valueNodeId={toNodeId} customLabel={toCustom}
+    pisteColors={pickerPisteColors}
+    onPick={id => chooseDestination('to', id)} onUseLocation={() => pickLocationFor('to')}
+    onPinMode={() => enterPinMode('to')} onSavedPlaces={() => openSavedPlaces('to')} pinActive={pinMode === 'to'}
+    onSavePoint={saveSelectedPoint(orderedPoints.at(-1)!, toLabel)}
+    onPickerOpened={beginPointPick}
+    disabled={!!navRoute} hasSavedPlaces={hasSavedPlaces}
+    initialStage={openDestinationPicker ? 'choose' : undefined}
+    onPickerClosed={openDestinationPicker ? () => setOpenDestinationPicker(false) : undefined}
+    actions={(toNodeId || viaStops.length > 0) ? pointArrows(orderedPoints.length - 1, t('app.plan.destination')) : undefined}
+  />;
+  const startPicker = <PointPicker
+    label={t('app.plan.startPoint')} end="start" points={points} valueNodeId={fromNodeId} customLabel={fromLabel}
+    pisteColors={pickerPisteColors}
+    onPick={id => chooseStartNode(id, null)} onUseLocation={() => pickLocationFor('from')}
+    onPinMode={() => enterPinMode('from')} onSavedPlaces={() => openSavedPlaces('from')} pinActive={pinMode === 'from'}
+    onSavePoint={saveSelectedPoint(orderedPoints[0], fromLabel)}
+    onPickerOpened={beginPointPick}
+    disabled={!!navRoute} hasSavedPlaces={hasSavedPlaces}
+    actions={(fromNodeId || viaStops.length > 0) ? pointArrows(0, t('app.plan.startPoint')) : undefined}
+  />;
+  const selectResortTab = (tab: ResortTab) => {
+    setStatsFocus(null);
+    setFeaturedIconicId(undefined);
+    setIconicScreen('catalog');
+    if (tab !== 'iconic') setIconicSelection(null);
+    if (tab === 'longest' && visibleResortTab !== 'longest') setLongestMap('pending');
+    setResortTab(tab);
+  };
 
   // The sheet's open/close, backdrop and swipe-to-dismiss now belong to PanelShell's MUI drawer.
 
@@ -2517,38 +2728,8 @@ export default function App() {
           <Box sx={{ display: 'flex', alignItems: 'center' }}>
             <Logo className="logo-mark" />
           </Box>
-          {status && (
-            <Typography variant="body2" color="text.secondary" noWrap dir={dir} sx={{ display: { xs: 'none', sm: 'block' } }}>
-              {'detail' in status
-                ? t(`app.status.${status.kind}`, { detail: status.detail })
-                : t(`app.status.${status.kind}`)}
-            </Typography>
-          )}
           <Box sx={{ flex: 1 }} />
-          <FormControl
-            size="small"
-            // Fluid, not stepped: the picker takes whatever the brand and the buttons leave over,
-            // so a 430px phone gets a wider picker than a 360px one without another breakpoint.
-            // It shares the slack with the spacer above and freezes at maxWidth, after which the
-            // spacer absorbs the rest.
-            sx={{ flex: '1 1 auto', minWidth: { xs: 88, sm: 170 }, maxWidth: 280 }}
-          >
-            <InputLabel id="resort-picker-label">{t('app.resort.picker')}</InputLabel>
-            <Select
-              labelId="resort-picker-label"
-              label={t('app.resort.picker')}
-              value={index ? resortId : ''}
-              // Resort and country names are never translated, so the menu stays left-aligned even
-              // in Hebrew — a column of Latin names ragged-right is harder to scan than ragged-left.
-              MenuProps={{ slotProps: { paper: { dir: 'ltr' } } }}
-              renderValue={() => <bdi>{resortEntry?.shortName ?? resortEntry?.name ?? ''}</bdi>}
-              onChange={(e) => {
-                selectResort(e.target.value);
-              }}
-            >
-              {resortMenuItems}
-            </Select>
-          </FormControl>
+          <ResortPicker resorts={index} selected={resortEntry} onSelect={selectResort} />
           {/* Below sm the bar cannot hold both icon buttons beside the brand and the resort
               picker, so they collapse into the overflow menu too. See AppBarOverflow. */}
           {!isNarrow && (
@@ -2564,7 +2745,7 @@ export default function App() {
           <AppBarOverflow
             compact={isNarrow}
             linkCount={linkGroupCount}
-            liveStatus={openLiveStatusSettings ? { enabled: prefs.useLiveStatus, onOpen: openLiveStatusSettings } : undefined}
+            liveStatus={openLiveStatusSettings ? { enabled: prefs.useLiveStatus } : undefined}
             menuId={overflowMenuId}
             anchor={overflowMenu?.source === 'appBar' || voiceMenuOpen ? overflowMenu.anchor : null}
             appBarMenuOpen={overflowMenu?.source === 'appBar'}
@@ -2573,10 +2754,7 @@ export default function App() {
             voiceGuidance={voiceGuidance}
             onVoiceChange={onVoiceChange}
             onRetryVoice={(voicePath || nativePreview) && voiceStatus === 'retry' ? retryNavigationVoice : undefined}
-            onCustomLinks={() => setLinksOpen(true)}
-            onAbout={() => setAboutOpen(true)}
-            onSavedData={() => setSavedDataOpen(true)}
-            onSavedPlaces={() => openSavedPlaces('manage')}
+            onOpenDialog={openMoreDialog}
           />
         </Toolbar>
       </AppBar>
@@ -2585,14 +2763,27 @@ export default function App() {
         <PanelShell
           isMobile={isMobile}
           open={panelOpen}
-          onClose={() => setPanelOpen(false)}
+          onClose={closePanel}
           onOpen={() => setPanelOpen(true)}
           title={sectionHeader.title}
+          compactTitle={mobileTab === 'closed' || mobileTab === 'prefs' || (mobileTab === 'longest'
+            && (visibleResortTab === 'longest' || (visibleResortTab === 'iconic' && iconicScreen === 'empty')))}
           icon={sectionHeader.icon}
+          scrollKey={`${mobileTab}:${planTab}:${visibleResortTab}:${iconicScreen}`}
+          headerLeading={mobileTab === 'longest' && (visibleResortTab === 'longest' || visibleResortTab === 'iconic' || visibleResortTab === 'stats') ? (
+            <PanelBackButton label={t('app.resort.backToResort')} onClick={() => selectResortTab('overview')} />
+          ) : undefined}
+          headerAction={mobileTab === 'plan' ? clearPlanAction : mobileTab === 'longest' && visibleResortTab === 'statusPilot' ? (
+            <Button size="small" color="inherit" sx={{ color: 'text.secondary', flexShrink: 0 }}
+              onClick={() => selectResortTab('overview')}>
+              {t('app.resort.backToResort')}
+            </Button>
+          ) : undefined}
         >
           {showSec('plan') && (
           <AccordionSection
-            title={t('app.plan.title')}
+            title={planTitle}
+            headerAction={clearPlanAction}
             // No header icon on this card: the tab strip below carries the same SearchIcon on its
             // Plan tab ~40 px lower, and two identical glyphs in one card read as a mistake. This
             // is the only card with tabs, so it is the only header that is a title over a labelled
@@ -2610,11 +2801,9 @@ export default function App() {
                 says where the results are going to land. */}
             <Tabs
               value={planTab}
-              onChange={(_, v: 'plan' | 'routes') => setOpenSection(v)}
+              onChange={(_, v: 'plan' | 'routes') => { setOpenSection(v); setDetailedPlan(null); }}
               variant="fullWidth"
-              sx={{ minHeight: 40, mb: 1.5, borderBottom: 1, borderColor: 'divider',
-                    '& .MuiTab-root': { minHeight: 40, py: 0.5, textTransform: 'none', fontWeight: 600 },
-                    '& .MuiTab-icon': { mb: 0 } }}
+              sx={panelTabsSx}
             >
               {/* Same two glyphs as the mobile Plan / Route-options FABs, so the button you tapped
                   and the tab it lands on are visibly the same thing. */}
@@ -2636,156 +2825,95 @@ export default function App() {
           <Box role="tabpanel" id="plan-panel-plan" aria-labelledby="plan-tab-plan" hidden={planTab !== 'plan'}>
           {planTab === 'plan' && (
           <div className="panel">
-            <Button size="small" variant="outlined" startIcon={<BookmarkAddOutlinedIcon />}
-              aria-haspopup="dialog" disabled={!!navRoute || effectiveGraph?.resortId !== resortId}
-              onClick={() => openSavedPlaces('manage')} sx={{ mb: 1.5 }}>
-              {t('savedPlaces.saveForLater')}
-            </Button>
+            <Stack spacing={1}>
             {selected?.fixedDescentStart !== undefined && (
               <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
                 {t('longest.editJunctions')}
               </Typography>
             )}
-            {fromNodeId && (
-              <Button size="small" disabled={!!navRoute || startingOnLift}
-                onClick={() => applyPointOrder([{ nodeId: null }, ...orderedPoints])} sx={{ mb: 0.5 }}>
-                {t('app.waypoints.prepend')}
-              </Button>
-            )}
-            <PointPicker
-              label={t('app.plan.from')}
-              end="start"
-              points={points}
-              valueNodeId={fromNodeId}
-              customLabel={fromCustom ?? (activeEdgeStart ? startCandidateLabel(activeEdgeStart.candidate) : null)}
-              onPick={(id) => chooseStartNode(id, null)}
-              onUseLocation={() => pickLocationFor('from')}
-              onPinMode={() => enterPinMode('from')}
-              onSavedPlaces={() => openSavedPlaces('from')}
-              pinActive={pinMode === 'from'}
-              disabled={!!navRoute}
-              actions={<Box sx={{ marginInlineStart: 'auto', display: 'flex' }}>{pointArrows(0, t('app.plan.from'))}</Box>}
-            />
-            {startingOnLift && <Typography variant="caption" color="text.secondary">
-              {t('app.waypoints.liftStartStaysFirst')}
-            </Typography>}
+            <PlanRows key={resortId}>
+            {fromNodeId && !startingOnLift && insertPicker('before-start', t('app.waypoints.prepend'), 'start')}
+            {startPicker}
             {viaStops.map((stop, i) => (
+              <Fragment key={stop.id}>
+              {insertPicker(`before-${stop.id}`, t('app.waypoints.insertStop', { number: i + 1 }), i + 1)}
               <PointPicker
-                key={stop.id}
                 label={t('app.waypoints.stop', { number: i + 1 })}
                 end={i + 1}
                 points={points}
+                pisteColors={pickerPisteColors}
                 valueNodeId={stop.nodeId}
-                customLabel={stop.label}
+                customLabel={stop.label ?? (stop.nodeId ? nodeLabelFor(stop.nodeId) : undefined)}
                 onPick={(id) => chooseDestination(stop.id, id)}
                 onUseLocation={() => pickLocationFor(stop.id)}
                 onPinMode={() => enterPinMode(stop.id)}
                 onSavedPlaces={() => openSavedPlaces(stop.id)}
+                onSavePoint={saveSelectedPoint(stop)}
+                onRemoveStop={() => {
+                  startRequest.current++;
+                  setViaStops(stops => stops.filter(existing => existing.id !== stop.id));
+                  if (pinMode === stop.id || pinMode === `before-${stop.id}`) setPinMode(null);
+                  invalidateItinerary();
+                }}
+                onPickerOpened={beginPointPick}
+                hasSavedPlaces={hasSavedPlaces}
                 pinActive={pinMode === stop.id}
                 disabled={!!navRoute}
-                actions={
-                  <Box sx={{ marginInlineStart: 'auto', display: 'flex' }}>
-                    {pointArrows(i + 1, t('app.waypoints.stop', { number: i + 1 }))}
-                    <IconButton size="small" disabled={!!navRoute} aria-label={t('app.waypoints.remove', { number: i + 1 })}
-                      onClick={() => {
-                        startRequest.current++;
-                        setViaStops(stops => stops.filter(existing => existing.id !== stop.id));
-                        if (pinMode === stop.id) setPinMode(null);
-                        invalidateItinerary();
-                      }}><CloseIcon /></IconButton>
-                  </Box>
-                }
+                actions={pointArrows(i + 1, t('app.waypoints.stop', { number: i + 1 }))}
               />
+              </Fragment>
             ))}
-            <Button size="small" disabled={!!navRoute} onClick={() => {
-              const id: ViaStop['id'] = `via-${++startSequence.current}`;
-              setViaStops(stops => [...stops, { id, nodeId: null }]);
-              invalidateItinerary();
-            }} sx={{ mb: 1.5 }}>
-              {t('app.waypoints.add')}
-            </Button>
-            <PointPicker
-              label={t('app.plan.to')}
-              end="finish"
-              points={points}
-              valueNodeId={toNodeId}
-              customLabel={toCustom}
-              onPick={(id) => chooseDestination('to', id)}
-              onUseLocation={() => pickLocationFor('to')}
-              onPinMode={() => enterPinMode('to')}
-              onSavedPlaces={() => openSavedPlaces('to')}
-              pinActive={pinMode === 'to'}
-              disabled={!!navRoute}
-              actions={<Box sx={{ marginInlineStart: 'auto', display: 'flex' }}>
-                {pointArrows(orderedPoints.length - 1, t('app.plan.to'))}
-              </Box>}
-            />
-            {toNodeId && (
-              <Button size="small" disabled={!!navRoute}
-                onClick={() => applyPointOrder([...orderedPoints, { nodeId: null }])} sx={{ mb: 1.5 }}>
-                {t('app.waypoints.extend')}
-              </Button>
-            )}
+            {insertPicker('before-destination', t('app.waypoints.insertStop', { number: viaStops.length + 1 }), viaStops.length + 1)}
+            {destinationPicker}
+            {toNodeId && insertPicker('after-destination', t('app.waypoints.extend'), 'finish')}
+            <PlanRow label={t('app.plan.departure')} detail={timingMode === 'now' ? t('app.plan.now') : t('app.plan.arrivalSummary', { time: fmtClock(arriveTime) })}
+              edit={{ label: t('picker.change') }}
+              disabled={!!navRoute} opensDialog onClick={() => setTimingDialog('mode')} />
+            </PlanRows>
+            {startingOnLift && <Typography variant="caption" color="text.secondary">
+              {t('app.waypoints.liftStartStaysFirst')}
+            </Typography>}
+            <PlanDialog open={timingDialog !== null && !navRoute} onClose={() => setTimingDialog(null)}
+              id="plan-timing-title" title={t(timingDialog === 'arrival' ? 'app.plan.arriveBy' : 'app.plan.chooseTiming')}>
+              <DialogContent dividers sx={{ px: 1.5, py: 1.25 }}>
+                {timingDialog === 'arrival' ? <>
+                  <Typography variant="caption" color="text.secondary">{t('app.plan.deviceTime')}</Typography>
+                  <ArriveTimePicker value={draftArrival} onChange={setDraftArrival} />
+                </> : (
+                  <PlanRows>
+                    <PlanRow label={t('app.plan.leaveNow')} pressed={timingMode === 'now'}
+                      trailing={timingMode === 'now' ? t('app.routes.selected') : undefined} onClick={() => {
+                      setTimingMode('now'); setTimingDialog(null);
+                    }} />
+                    <PlanRow label={t('app.plan.arriveBy')} pressed={timingMode === 'arrive_by'}
+                      trailing={timingMode === 'arrive_by' ? t('app.routes.selected') : undefined} disabled={startingOnLift} onClick={() => {
+                      setDraftArrival(arriveTime); setTimingDialog('arrival');
+                    }} />
+                  </PlanRows>
+                )}
+              </DialogContent>
+              {timingDialog === 'arrival' && (
+                <DialogActions>
+                  <Button variant="contained" fullWidth disabled={startingOnLift || !draftArrival} onClick={() => {
+                    setTimingMode('arrive_by'); setArriveTime(draftArrival); setTimingDialog(null);
+                  }}>{t('app.plan.useArrival', { time: fmtClock(draftArrival) })}</Button>
+                </DialogActions>
+              )}
+            </PlanDialog>
 
-            <Box sx={{ mb: 1.5 }}>
-              {/* Collapsed by default, because "now" is the answer almost every time and the
-                  expanded control is a label line plus a toggle row for a setting nobody touched.
-                  The summary carries the state (same convention as the tab labels and the collapsed
-                  accordion summaries), so folding it away never hides what was chosen. */}
-              <Button
-                size="small" variant="text" color="inherit" onClick={() => setShowWhen((v) => !v)}
-                endIcon={showWhen ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-                sx={{ textTransform: 'none', fontWeight: 400, px: 0.5, ml: -0.5,
-                      typography: 'body2', color: 'text.secondary' }}
-              >
-                {timingMode === 'now'
-                  ? t('app.plan.whenNow')
-                  : t('app.plan.whenArriveBy', { time: fmtClock(arriveTime) })}
-              </Button>
-              <Collapse in={showWhen}>
-                <Box sx={{ mt: 0.5 }}>
-                  <ToggleButtonGroup
-                    exclusive
-                    size="small"
-                    value={timingMode}
-                    onChange={(_, v) => v && setTimingMode(v)}
-                  >
-                    <ToggleButton value="now">{t('app.plan.now')}</ToggleButton>
-                    <ToggleButton value="arrive_by" disabled={startingOnLift}>{t('app.plan.arriveBy')}</ToggleButton>
-                  </ToggleButtonGroup>
-                  {timingMode === 'arrive_by' && (
-                    <ArriveTimePicker value={arriveTime} onChange={setArriveTime} />
-                  )}
-                </Box>
-              </Collapse>
-            </Box>
-
-            <Box sx={{ display: 'flex', gap: 1 }}>
+            {fromNodeId && toNodeId && (
               <Button
                 variant="contained"
                 size="large"
                 fullWidth
                 onClick={() => doPlan()}
                 disabled={!graph || !!navRoute}
-                sx={{ flex: 1 }}
+                sx={{ borderRadius: '9px' }}
               >
                 {t('app.plan.find')}
               </Button>
-              {/* Only shown when there is actually something to clear: a permanently disabled
-                  button is clutter on the first screen a user ever sees. */}
-              {(fromNodeId || toNodeId || viaStops.length > 0 || pinMode || plan) && (
-                <Button
-                  variant="outlined"
-                  size="large"
-                  color="inherit"
-                  onClick={clearPlan}
-                  disabled={!!navRoute}
-                  sx={{ flex: '0 0 auto', borderColor: 'divider', color: 'text.secondary' }}
-                >
-                  {t('app.plan.clear')}
-                </Button>
-              )}
-            </Box>
+            )}
+            </Stack>
             {/* "Share my location" is not part of planning - it is a safety utility you want most
                 when you are NOT filling this form - so it lives on the map FAB stack instead. */}
           </div>
@@ -2795,46 +2923,52 @@ export default function App() {
           <Box role="tabpanel" id="plan-panel-routes" aria-labelledby="plan-tab-routes" hidden={planTab !== 'routes'}>
           {planTab === 'routes' && plan && (
             <>
-              {plan.noLiftFreeRoute && (
-                <Alert severity="warning" sx={{ mb: 1 }}>
-                  <strong>{t('app.routes.noLiftFree')}</strong>
-                  {plan.nearestSkiDestination ? (
-                    <>
-                      {' '}{t('app.routes.nearestDest')}{' '}
-                      <Box
-                        component="button"
-                        type="button"
-                        onClick={() => {
-                          setToNodeId(plan.nearestSkiDestination!.nodeId);
-                          setToCustom(null);
-                        }}
-                        sx={{ background: 'none', border: 0, p: 0, color: 'primary.main', cursor: 'pointer', font: 'inherit', textDecoration: 'underline' }}
-                      >
-                        <bdi>{plan.nearestSkiDestination.name}</bdi>
-                      </Box>{' '}
-                      {t('app.routes.tapToSet')}
-                    </>
-                  ) : (
-                    ` ${t('app.routes.tryLower')}`
-                  )}
-                </Alert>
+              {plan.error && (
+                <Stack spacing={1}>
+                  <Alert severity="warning" variant="outlined">{tr(t, plan.error)}</Alert>
+                  <PlanRows>
+                    <PlanRow label={t('app.routes.reviewFilters')} detail={t('app.routes.filtersHint')} onClick={() => setOpenSection('prefs')} />
+                    <PlanRow label={t('app.routes.checkClosures')} onClick={() => setOpenSection('closed')} />
+                    <PlanRow label={t('app.routes.chooseAnotherDestination')} onClick={editPlanDestination} opensDialog />
+                  </PlanRows>
+                </Stack>
               )}
 
               {plan.routes.length > 0 && (
-                <RouteOptions
-                  routes={plan.routes}
-                  selectedIndex={selectedRoute}
-                  onSelect={(i) => { setSelectedRoute(i); setSelectedRange(null); }}
-                  selectedRange={selectedRange}
-                  onStepClick={handleStepClick}
-                  onMarkClosed={markClosed}
-                />
-              )}
-              {plan.routes.length > 0 && !navRoute && (
-                <Button variant="contained" color="success" fullWidth startIcon={<PlayArrowIcon style={{ transform: rtl ? 'scaleX(-1)' : undefined }} />} onClick={startNav} sx={{ mt: 1 }}>
-                  {t('app.routes.startNav')}
-                </Button>
-              )}
+                arrivalResult ? (
+                  <Stack spacing={0.875}>
+                    <PlanFeature label={t('app.routes.departureNeeded')} title={t('preview.leave', { time: fmtClock(arrivalResult.stats.startTime) })}
+                      hint={arrivalResult.stats.arriveTime && t('app.routes.estimatedArrival', { time: fmtClock(arrivalResult.stats.arriveTime) })} />
+                    <PlanMetrics readings={[
+                      [t('app.routes.distance'), fmtDistance(arrivalResult.stats.totalDistanceM)],
+                      [t('app.routes.travelTime'), fmtDuration(arrivalResult.stats.totalDurationS)],
+                      [t('app.routes.liftUse'), t('route.lifts', { count: arrivalResult.stats.liftCount })],
+                    ]} />
+                    <RoutePlanningNotices route={arrivalResult} />
+                    <Button variant="contained" fullWidth onClick={() => { setCompareArrivalPlan(plan); setDetailedPlan(plan); }}
+                      sx={{ borderRadius: '9px' }}>{t('app.routes.reviewSelected')}</Button>
+                    <Box><Button size="small" onClick={() => setCompareArrivalPlan(plan)}>{t('app.routes.backToCompare')}</Button></Box>
+                  </Stack>
+                ) : (
+                  <RouteComparison routes={plan.routes} selectedIndex={selectedRoute} showTitle={false}
+                    endpoints={[fromLabel, toLabel].filter((value): value is string => !!value)}
+                    expandedIndex={detailedPlan === plan ? selectedRoute : null}
+                    onToggleDetails={toggleRouteDetails}
+                    expandedDetails={detailedPlan === plan && (
+                      <RouteOptions
+                        routes={plan.routes}
+                        detailOnly
+                        inlineDetail
+                        selectedIndex={selectedRoute}
+                        onSelect={(i) => { setSelectedRoute(i); setSelectedRange(null); }}
+                        selectedRange={selectedRange}
+                        onStepClick={handleStepClick}
+                        onMarkClosed={markClosed}
+                        onNavigate={!navRoute ? startNav : undefined}
+                      />
+                    )}
+                    onMap={showRouteOnMap} />
+                ))}
             </>
           )}
           </Box>
@@ -2850,20 +2984,34 @@ export default function App() {
             open={openSection === 'longest'}
             onToggle={() => toggleSection('longest')}
           >
-            {/* Unlike the Plan card the tab value is NOT `openSection`: the tab can stay selected
-                while the sheet closes to reveal its map preview. The tabs stay text-only and
-                the header keeps its icon - the Plan card gives its icon up only because its tabs
-                carry the mobile FABs' glyphs, which these have no counterpart for. */}
+            {visibleResortTab === 'overview' ? (
+              <Box>
+                {!isMobile && <Typography component="h3" variant="subtitle1" sx={{ fontWeight: 800, mb: 0.75 }}>{t('app.resort.explore')}</Typography>}
+                {openSection === 'longest' && (panelOpen || !isMobile) && (
+                  <IconicRoutesPanel key={resortId} resortId={resortId} graph={routingGraph}
+                    featured={{
+                      preferredId: resortId === MADONNA_STATUS_RESORT ? 'spinale-direttissima' : undefined,
+                      onView: route => {
+                        selectResortTab('iconic');
+                        setFeaturedIconicId(route.id);
+                      },
+                    }} />
+                )}
+                <PanelTaskList tasks={[
+                  { id: 'longest', label: t('longest.find'), icon: <EmojiEventsIcon fontSize="small" />, onClick: () => selectResortTab('longest') },
+                  { id: 'iconic', label: t('app.resort.iconicHeading'), icon: <StarIcon fontSize="small" />, onClick: () => selectResortTab('iconic') },
+                  { id: 'stats', label: t('app.resort.resortStats'), icon: <BarChartIcon fontSize="small" />, onClick: () => selectResortTab('stats') },
+                  ...(showStatusPilot ? [{ id: 'statusPilot', label: t('statusPilot.tab'), icon: <InfoOutlinedIcon fontSize="small" />,
+                    onClick: () => selectResortTab('statusPilot') }] : []),
+                ]} />
+              </Box>
+            ) : !isMobile && <>
+            <Button size="small" onClick={() => selectResortTab('overview')} sx={{ mb: 0.5 }}>{t('app.resort.explore')}</Button>
             <Tabs
               value={visibleResortTab}
-              onChange={(_, v: ResortTab) => {
-                if (v !== 'iconic') setIconicSelection(null);
-                setResortTab(v);
-              }}
+              onChange={(_, v: ResortTab) => selectResortTab(v)}
               variant={showStatusPilot ? 'scrollable' : 'fullWidth'}
-              sx={{ minHeight: 40, mb: 1.5, borderBottom: 1, borderColor: 'divider',
-                    '& .MuiTab-root': { minHeight: 40, py: 0.5, textTransform: 'none', fontWeight: 600,
-                                        gap: 0.5, '& .MuiSvgIcon-root': { fontSize: 18 } } }}
+              sx={panelTabsSx}
             >
               <Tab value="longest" id="resort-tab-longest" aria-controls="resort-panel-longest"
                    icon={<EmojiEventsIcon />} iconPosition="start"
@@ -2879,44 +3027,28 @@ export default function App() {
                      label={t('statusPilot.tab')} />
               )}
             </Tabs>
+            </>}
 
-          <Box role="tabpanel" id="resort-panel-longest" aria-labelledby="resort-tab-longest" hidden={visibleResortTab !== 'longest'}>
+          <Box role={isMobile ? undefined : 'tabpanel'} id="resort-panel-longest" aria-labelledby={isMobile ? undefined : 'resort-tab-longest'} hidden={visibleResortTab !== 'longest'}>
           {visibleResortTab === 'longest' && (
           <LongestRunPanel
             runs={longestRuns}
             index={longestIdx}
             allowPoling={prefs.allowPoling}
-            onAllowPolingChange={(value) => {
-              setPrefs((p) => ({ ...p, allowPoling: value }));
-              // The shown runs were scored under the old setting, so they no longer answer the
-              // question the checkbox now asks. Clear them rather than leave a stale answer on screen.
-              setLongestRuns(null);
-            }}
-            onFind={computeLongestRun}
+            onAllowPolingChange={value => setPrefs(p => ({ ...p, allowPoling: value }))}
+            mapUnavailable={!!status && 'detail' in status}
             onPrev={() => stepLongest(-1)}
             onNext={() => stepLongest(1)}
-            onShowOnMap={() => {
-              if (!currentLongest) return;
-              setPlan(null);
-              setSelectedRange(null);
-              setFocusGeometry(currentLongest.coords);
-              setLongestDismissed(false);
-              // The button is named "Show on map", so on mobile it has to actually reveal the map.
-              if (isMobile) setPanelOpen(false);
-            }}
-            onSki={skiSelectedDescent}
-            onClear={() => {
-              setLongestRuns(null);
-              setLongestIdx(0);
-              setFocusGeometry(null);
-            }}
+            onShowOnMap={showLongestOnMap}
           />
           )}
           </Box>
 
-          <Box role="tabpanel" id="resort-panel-iconic" aria-labelledby="resort-tab-iconic" hidden={visibleResortTab !== 'iconic'}>
+          <Box role={isMobile ? undefined : 'tabpanel'} id="resort-panel-iconic" aria-labelledby={isMobile ? undefined : 'resort-tab-iconic'} hidden={visibleResortTab !== 'iconic'}>
             {visibleResortTab === 'iconic' && (
-              <IconicRoutesPanel key={resortId} resortId={resortId} graph={routingGraph} selectedId={iconicMapPreview?.route.id}
+              <IconicRoutesPanel key={resortId} resortId={resortId} graph={routingGraph} selectedId={iconicMapPreview?.route.id} initialRouteId={featuredIconicId}
+                onBackToResort={isMobile ? undefined : () => selectResortTab('overview')}
+                onScreenChange={setIconicScreen}
                 onSelect={selectIconicPreview} onClear={() => setIconicSelection(null)}
                 onSki={route => {
                   if (route.routing) {
@@ -2928,13 +3060,17 @@ export default function App() {
             )}
           </Box>
 
-          <Box role="tabpanel" id="resort-panel-stats" aria-labelledby="resort-tab-stats" hidden={visibleResortTab !== 'stats'}>
+          <Box role={isMobile ? undefined : 'tabpanel'} id="resort-panel-stats" aria-labelledby={isMobile ? undefined : 'resort-tab-stats'} hidden={visibleResortTab !== 'stats'}>
           {visibleResortTab === 'stats' && effectiveGraph && (
-            <ResortStatsPanel graph={effectiveGraph} pointCount={points.length} />
+            <ResortStatsPanel graph={effectiveGraph} pointCount={points.length}
+              onLocate={navRoute || globalView ? undefined : (point, end) => {
+                setStatsFocus({ ...point, end });
+                if (isMobile) setPanelOpen(false);
+              }} />
           )}
           </Box>
           {showStatusPilot && (
-            <Box role="tabpanel" id="resort-panel-status-pilot" aria-labelledby="resort-tab-status-pilot"
+            <Box role={isMobile ? undefined : 'tabpanel'} id="resort-panel-status-pilot" aria-labelledby={isMobile ? undefined : 'resort-tab-status-pilot'}
                  hidden={visibleResortTab !== 'statusPilot'}>
               <Suspense fallback={<Typography variant="body2">{t('statusPilot.loading')}</Typography>}>
                 {resortId === 'cervinia-zermatt' && CerviniaStatusPilot && (
@@ -2957,6 +3093,7 @@ export default function App() {
           >
           <ClosedPanel
             closedKeys={closedKeys}
+            resortName={resortEntry?.name}
             closable={closable}
             onClose={closeFromPicker}
             onReopen={reopenClosure}
@@ -2965,18 +3102,18 @@ export default function App() {
             liveStatusRefresh={wantsLiveStatus ? { refresh: madonnaTrial.refresh, busy: madonnaTrial.busy } : undefined}
             localStatusTrial={statusTrial.enabled}
             reportedClosures={reportedClosures}
-            liveStatusApplied={liveStatusApplied}
+            liveStatusApplied={statusTrial.enabled && statusTrial.usableReport}
             waitingForLiveStatus={waitingForLiveStatus}
+            operatorReport={wantsLiveStatus && (
+              <ErrorBoundary fallback={(retry) => (
+                <Alert severity="warning" action={<Button color="inherit" size="small" onClick={retry}>{t('liveStatus.retryDisplay')}</Button>}>
+                  {t('liveStatus.displayError')}
+                </Alert>
+              )}>
+                <MadonnaStatusPilot preview={madonnaTrial.preview} trial={madonnaTrial} detailDialog />
+              </ErrorBoundary>
+            )}
           />
-          {wantsLiveStatus && (
-            <ErrorBoundary fallback={(retry) => (
-              <Alert severity="warning" action={<Button color="inherit" size="small" onClick={retry}>{t('liveStatus.retryDisplay')}</Button>}>
-                {t('liveStatus.displayError')}
-              </Alert>
-            )}>
-              <MadonnaStatusPilot preview={madonnaTrial.preview} trial={madonnaTrial} />
-            </ErrorBoundary>
-          )}
           </AccordionSection>
           )}
 
@@ -2992,8 +3129,13 @@ export default function App() {
           <PreferencesPanel
             prefs={prefs}
             onChange={setPrefs}
+            titleInShell={isMobile}
             onLiveStatusSettings={openLiveStatusSettings}
-            speedsSlot={<MeasuredSpeedsPanel measured={measured} estimatedByColor={estimatedByColor} minSamples={MIN_SAMPLES} onApply={applyMeasured} onReset={resetMeasured} />}
+            renderSpeeds={openByDefault => <MeasuredSpeedsPanel measured={measured} estimatedByColor={estimatedByColor}
+              minSamples={MIN_SAMPLES} onApply={applyMeasured} onReset={resetMeasured} openByDefault={openByDefault}
+              standalone appliedColors={prefs.useMeasuredSpeeds
+                ? (['green', 'blue', 'red', 'black'] as const).filter(color => prefs.speeds.skiSpeedByColor[color] != null) : []}
+              canReset={!navRoute && !androidState?.active && !androidState?.starting} />}
           />
           </AccordionSection>
           )}
@@ -3013,15 +3155,16 @@ export default function App() {
             geo={effectiveGeo}
             routeFC={iconicMapPreview ? EMPTY_ROUTE_FEATURES : routeFC}
             selectedRange={selectedRange}
-            from={focusGeometry || iconicMapPreview ? null : pointFor(fromNodeId)}
-            to={focusGeometry || iconicMapPreview ? null : pointFor(toNodeId)}
-            waypoints={focusGeometry || iconicMapPreview ? undefined : viaMarkers}
+            from={mapFocusGeometry || iconicMapPreview ? null : pointFor(fromNodeId)}
+            to={mapFocusGeometry || iconicMapPreview || sharedInspectionPoint ? null : pointFor(toNodeId)}
+            waypoints={mapFocusGeometry || iconicMapPreview ? undefined : viaMarkers}
             iconicWaypoints={iconicMarkers}
             linkFrom={linkEndPos(linkFrom)}
             linkTo={linkEndPos(linkTo)}
-            focusGeometry={iconicMapPreview ? null : focusGeometry}
+            focusGeometry={iconicMapPreview ? null : mapFocusGeometry}
             closedGeometry={closedGeometry}
             fitRequest={fitRequest}
+            inspectionPoint={sharedInspectionPoint ?? shownStatsPoint}
             onMapClick={handleMapClick}
             userPosition={userPos}
             positionSimulated={previewMode && !!(simPos || previewReading?.position)}
@@ -3039,12 +3182,90 @@ export default function App() {
             resortFrameSeq={resortFrameSeq}
             allowOffPiste={prefs.allowOffPiste}
           />
+          {shownSharedDestination && (
+            <SharedDestinationCard
+              name={shownSharedDestination.name ?? t('app.sharePrompt.unnamed')} dir={dir} isMobile={isMobile}
+              onShowOnMap={() => {
+                setFollowing(false);
+                setSharePrompt({ ...shownSharedDestination, inspectionPoint: { ...shownSharedDestination.point } });
+              }}
+              onDismiss={() => setSharePrompt(null)} onNavigate={() => navigateToShared(shownSharedDestination.nodeId)}
+            />
+          )}
+          {status && !navRoute && !resumeOffer && !pinMode && !linkPinMode && !pickingPlacePin && !selectingApproachPin && (
+            <Paper variant="outlined" dir={dir} sx={{
+              position: 'absolute', insetInline: 0, mx: 'auto', zIndex: 6,
+              ...('detail' in status
+                ? { bottom: isMobile ? 'calc(66px + env(safe-area-inset-bottom, 0px))' : 16, width: 'min(380px, calc(100% - 20px))' }
+                : { top: 12, width: 'min(410px, calc(100% - 112px))' }),
+              p: 1.375, borderRadius: '15px', boxShadow: 4,
+            }}>
+              {'detail' in status ? (
+                <>
+                  <Typography variant="subtitle2" role="alert">{t('app.status.loadFailedTitle')}</Typography>
+                  <Typography variant="body2" color="text.secondary">{t('app.status.loadFailedHelp')}</Typography>
+                  <Button variant="contained" fullWidth sx={{ mt: 1 }} onClick={() => {
+                    if (status.kind === 'errorResorts') {
+                      setIndexStatus({ kind: 'loadingResorts' }); setIndexRetry(value => value + 1);
+                    } else {
+                      setMapRetry(value => value + 1);
+                    }
+                  }}>{t('app.status.retry')}</Button>
+                </>
+              ) : <Stack direction="row" spacing={1} role="status" sx={{ alignItems: 'center' }}>
+                <CircularProgress size={16} aria-hidden />
+                <Typography variant="body2">{t(`app.status.${status.kind}`)}</Typography>
+              </Stack>}
+            </Paper>
+          )}
+          {offline && !offlineDismissed && !status && !statusNotice && !navRoute && !resumeOffer && !pinMode && !linkPinMode
+            && !pickingPlacePin && !selectingApproachPin && (
+            <Paper variant="outlined" dir={dir}
+              sx={{ position: 'absolute', bottom: isMobile ? 'calc(66px + env(safe-area-inset-bottom, 0px))' : 16,
+                insetInline: 0, mx: 'auto', width: 'min(380px, calc(100% - 20px))', zIndex: 6, borderRadius: '15px', p: 1.375, boxShadow: 4 }}>
+              <Alert severity="warning" sx={{ py: 0.5 }}>
+                <Typography variant="subtitle2">{t('app.status.offlineTitle')}</Typography>
+                <Typography variant="body2">{t('app.status.offlineHelp')}</Typography>
+              </Alert>
+              <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 0.5 }}>
+                <Button size="small" onClick={() => setOfflineDismissed(true)}>{t('common.dismiss')}</Button>
+              </Box>
+            </Paper>
+          )}
+          {shownStatsPoint && (
+            <Paper variant="outlined" dir={dir} sx={{
+              position: 'absolute', insetInline: 0, mx: 'auto', bottom: isMobile ? 'calc(66px + env(safe-area-inset-bottom, 0px))' : 16,
+              width: 'fit-content', maxWidth: 'calc(100% - 108px)', zIndex: 6, px: 1.25, py: 0.75, borderRadius: 3, boxShadow: 4,
+            }}>
+              <Typography variant="subtitle2" role="status">
+                {t(`app.resort.${shownStatsPoint.end}`)} · {t('units.m', { value: Math.round(shownStatsPoint.meters) })}
+              </Typography>
+              {shownStatsPoint.name && <Typography variant="body2"><bdi>{shownStatsPoint.name}</bdi></Typography>}
+              {shownStatsPoint.offPiste && <Typography variant="caption" color="warning.main" sx={{ display: 'block' }}>{t('app.resort.offPiste')}</Typography>}
+              <Button size="small" onClick={() => {
+                setStatsFocus(null);
+                setPanelOpen(true);
+              }}>{t('app.resort.backToStats')}</Button>
+            </Paper>
+          )}
           {/* Peripheral, unmissable marker that the position on screen is not real. */}
           {previewMode && <div className="preview-frame" aria-hidden="true" />}
-          {globalView && (
-            <div className="pin-hint" dir={dir} data-testid="global-view-hint">
-              {t('app.globalHint')}
-            </div>
+          {globalView && !globalViewHintDismissed && !status && !navRoute && !pinMode && !linkPinMode
+            && !pickingPlacePin && !selectingApproachPin && !resumeOffer && (
+            <Paper variant="outlined" dir={dir} data-testid="global-view-hint" sx={{
+              position: 'absolute', top: 12, insetInline: 0, mx: 'auto', zIndex: 4,
+              width: 'fit-content', maxWidth: 'min(360px, calc(100% - 112px))', py: 0.5,
+              paddingInlineStart: 1.25, paddingInlineEnd: 0.5, borderRadius: 2, boxShadow: 3,
+              display: 'flex', alignItems: 'center', gap: 0.5,
+            }}>
+              <Typography component="p" variant="caption" color="text.secondary">
+                {t('app.globalHint')}
+              </Typography>
+              <IconButton size="small" aria-label={t('common.dismiss')} onClick={() => setGlobalViewHintDismissed(true)}
+                sx={{ width: 36, height: 36, flexShrink: 0 }}>
+                <CloseIcon fontSize="small" />
+              </IconButton>
+            </Paper>
           )}
           {statusNotice && (
             <LiveStatusNotice key={`${resortId}:${statusNotice.key}`} notice={statusNotice}
@@ -3052,26 +3273,35 @@ export default function App() {
               visible={!globalView && !pinMode && !linkPinMode && !pickingPlacePin && !selectingApproachPin && !resumeOffer}
               navigating={!!navRoute} preview={previewMode} dir={dir} busy={statusTrial.busy} onRefresh={statusTrial.refresh} />
           )}
-          {pinMode && <div className="pin-hint" dir={dir}>{t('app.pinHintPoint', { which: pinMode === 'from' ? t('app.plan.from')
-            : pinMode === 'to' ? t('app.plan.to') : t('app.waypoints.stop', { number: viaStops.findIndex(stop => stop.id === pinMode) + 1 }) })}</div>}
-          {linkPinMode && <div className="pin-hint" dir={dir}>{t('app.pinHintLink', { which: linkPinMode === 'from' ? t('app.link.fromWord') : t('app.link.toWord') })}</div>}
+          {pinMode && <Paper variant="outlined" dir={dir} sx={{
+            position: 'absolute', insetInline: 0, mx: 'auto', zIndex: 7,
+            ...(pinMiss ? { bottom: isMobile ? 'calc(66px + env(safe-area-inset-bottom, 0px))' : 16, width: 'min(380px, calc(100% - 20px))' }
+              : { top: 12, width: 'max-content', maxWidth: 'calc(100% - 112px)' }),
+            p: 1, borderRadius: '15px',
+            bgcolor: 'background.paper', textAlign: 'center', boxShadow: 4,
+          }}>
+            {pinMiss ? <Alert severity="warning" sx={{ py: 0.5, textAlign: 'start' }}>
+              <Typography variant="subtitle2">{t('app.pinRecovery.title')}</Typography>
+              <Typography variant="caption">{t('app.pinRecovery.hint')}</Typography>
+            </Alert> : <Box role="status">
+              <Typography variant="subtitle2">{t('app.pinRecovery.pickTitle')}</Typography>
+              <Typography variant="caption" color="text.secondary">{t('app.pinHintPoint', { which: isStartTarget(pinMode) ? t('app.plan.startPoint')
+                : pinMode === 'to' || pinMode === 'after-destination' ? t('app.plan.destination')
+                  : t('app.waypoints.stop', { number: pinMode === 'before-destination' ? viaStops.length + 1
+                    : viaStops.findIndex(stop => stop.id === pinMode || `before-${stop.id}` === pinMode) + 1 }) })}</Typography>
+            </Box>}
+            <Box sx={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 0.5 }}>
+              {pinMiss && <Button size="small" onClick={() => setPinMiss(false)}>{t('app.pinRecovery.again')}</Button>}
+              <Button size="small" color="inherit" onClick={cancelRoutePin}>{t('common.cancel')}</Button>
+            </Box>
+          </Paper>}
+          {linkPinMode && <UtilityMapPickHint dir={dir} onCancel={cancelLinkPin}
+            hint={t('app.pinHintLink', { which: linkPinMode === 'from' ? t('app.link.fromWord') : t('app.link.toWord') })} />}
           {pickingPlacePin && (
-            <Paper className="pin-hint" dir={dir} sx={{
-              zIndex: 7, maxWidth: 'calc(100% - 104px)', width: 'max-content',
-              pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 1,
-            }}>
-              <span role="status">{t('savedPlaces.pinHint')}</span>
-              <Button size="small" color="inherit" onClick={finishPlacePin}>{t('common.cancel')}</Button>
-            </Paper>
+            <UtilityMapPickHint dir={dir} onCancel={finishPlacePin} hint={t('savedPlaces.pinHint')} />
           )}
           {selectingApproachPin && (
-            <Paper className="pin-hint" dir={dir} sx={{
-              zIndex: 7, maxWidth: 'calc(100% - 104px)', width: 'max-content',
-              pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 1,
-            }}>
-              <span role="status">{t('app.approach.pinHint')}</span>
-              <Button size="small" color="inherit" onClick={returnFromApproachPin}>{t('common.cancel')}</Button>
-            </Paper>
+            <UtilityMapPickHint dir={dir} onCancel={returnFromApproachPin} hint={t('app.approach.pinHint')} />
           )}
           {/* Positioned with an inline style, not `sx`: the RTL emotion plugin rewrites left/right in
               generated CSS whatever the container's dir is, and these buttons must stay put in
@@ -3088,6 +3318,7 @@ export default function App() {
               Keyed on `navRoute` rather than on the variable's fallback: the variable is absent when
               not navigating, and `calc(0px + 6px)` would quietly lift these buttons from 12 to 6. */}
           <Box
+            ref={mapActionColumn}
             style={{ position: 'absolute', right: 12 }}
             sx={{
               top: navRoute ? 'calc(var(--nav-banner-h, 0px) + 6px)' : '12px',
@@ -3103,7 +3334,11 @@ export default function App() {
                 color={locateActive && following ? 'primary' : 'default'}
                 onClick={onLocateToggle}
                 aria-label={locateTip}
-                sx={locateActive && following ? undefined : { bgcolor: 'background.paper', color: 'text.primary' }}
+                sx={[mapControlButtonSx, locateActive && following && {
+                  bgcolor: 'primary.main', color: 'primary.contrastText', borderColor: 'primary.main',
+                  '&:hover': { bgcolor: 'primary.dark' },
+                  '&.Mui-focusVisible': { outlineColor: 'primary.contrastText' },
+                }]}
               >
                 {locateActive && !following ? <LocationSearchingIcon /> : <MyLocationIcon />}
               </Fab>
@@ -3116,31 +3351,23 @@ export default function App() {
               <Fab
                 size="small"
                 aria-label={t('app.share.button')}
-                onClick={(e) => setShareAnchor(e.currentTarget)}
-                sx={{ bgcolor: 'background.paper', color: 'text.primary' }}
+                aria-haspopup="dialog" aria-expanded={shareOpen} aria-controls={shareOpen ? sharePopoverId : undefined}
+                onClick={() => setShareOpen(true)}
+                sx={mapControlButtonSx}
               >
                 <IosShareIcon />
               </Fab>
             </Tooltip>
-            <Menu
-              anchorEl={shareAnchor} open={!!shareAnchor} onClose={() => setShareAnchor(null)}
-              anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-              transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-            >
-              <MenuItem onClick={shareMyLocation}>{t('app.share.myLocationItem')}</MenuItem>
-              <MenuItem
-                disabled={!toNodeId}
-                onClick={() => {
-                  setShareAnchor(null);
+            <SharePointPopover id={sharePopoverId} open={shareOpen} anchorEl={() => mapActionColumn.current}
+              dir={dir} destination={toLabel} onClose={() => setShareOpen(false)} onShareLocation={shareMyLocation}
+              onShareDestination={toNodeId ? () => {
+                  setShareOpen(false);
                   const coord = pointFor(toNodeId);
                   if (!coord) { notify(t('app.notice.shareNoDest'), 'warning'); return; }
                   const place = toLabel ?? t('app.share.thisSpot');
                   void shareCoord(coord, place, t('app.share.msgHere', { place }));
-                }}
-              >
-                {toLabel ? t('app.share.toDestNamed', { name: toLabel }) : t('app.share.toDest')}
-              </MenuItem>
-            </Menu>
+                } : undefined}
+            />
             {!isMobile && (
               <Tooltip title={t('app.plan.title')} placement="left">
                 <Fab
@@ -3170,6 +3397,9 @@ export default function App() {
             <div dir={dir}>
               <NavOverlay
                 step={navData?.step}
+                legKind={navData?.legKind}
+                arrived={navArrived}
+                destinationLabel={navDestinationLabel}
                 remaining={navData?.rem}
                 etaClock={androidReading?.etaClock ?? (previewReading?.active ? previewReading.etaClock : undefined)}
                 speedMps={userPos?.speed ?? null}
@@ -3181,10 +3411,10 @@ export default function App() {
                   restartPreview: navVoice.restartPreview,
                 } : undefined}
                 onExit={exitNav}
-                onReroute={rerouteFromHere}
+                rerouting={rerouting}
+                onReroute={() => setRerouteRequest(navRoute)}
                 routeWarning={navRestrictionNotice}
-                waypointLabel={nextWaypoint ? t(navRoute.fixedDescentStart !== undefined ? 'app.approach.toStart' : 'app.waypoints.next',
-                  { name: nodeLabelFor(nextWaypoint.nodeId) }) : undefined}
+                onReviewRoute={() => setReviewedNavRoute(navRoute)}
                 canReroute={!!userPos && posAtResort && !onStartingLift && !navRoute.signedCircuit && navRoute.fixedDescentStart === undefined}
                 rerouteUnavailable={navRoute.signedCircuit ? t('app.resort.iconicNoReroute')
                   : navRoute.fixedDescentStart !== undefined ? t('longest.rerouteUnavailable')
@@ -3201,37 +3431,29 @@ export default function App() {
             </div>
           )}
           {iconicMapPreview && isMobile && !panelOpen && (
-            <Paper elevation={8} dir={dir} sx={{
-              position: 'absolute', left: '50%', transform: 'translateX(-50%)', zIndex: 6,
-              bottom: 'calc(64px + env(safe-area-inset-bottom, 0px))',
-              width: 'min(560px, 94%)', px: 1.25, py: 0.5, borderRadius: 3,
-              display: 'flex', alignItems: 'center', gap: 0.5,
-            }}>
-              <Typography variant="body2" sx={{ flex: 1, fontWeight: 700 }}>
-                <bdi>{iconicMapPreview.name}</bdi>
-                {' · '}{iconicMapPreview.route.name ?? t(`app.resort.iconicDirection.${iconicMapPreview.route.direction}`)}
-              </Typography>
-              <Button size="small" onClick={() => setPanelOpen(true)}>{t('preview.details')}</Button>
-              <IconButton size="small" onClick={() => setIconicSelection(null)} aria-label={t('common.dismiss')}>
-                <CloseIcon fontSize="small" />
-              </IconButton>
-            </Paper>
+            <IconicLandmarksPreview route={iconicMapPreview.route} catalogName={iconicMapPreview.name} dir={dir}
+              onDetails={() => setPanelOpen(true)} onDismiss={() => setIconicSelection(null)} onSki={() => {
+                const { route } = iconicMapPreview;
+                if (!route.routing) return;
+                setApproachPin(null);
+                setLongestApproach(null);
+                setIconicStart({ route, entry: route.loop ? null : route.routing.entryNodes[0] });
+              }} />
           )}
-          {plan && plan.routes.length > 0 && !iconicMapPreview && !navRoute && !previewDismissed && (!isMobile || !panelOpen) && (
+          {plan && plan.routes.length > 0 && !iconicMapPreview && !navRoute && !shownStatsPoint && !previewDismissed && (!isMobile || !panelOpen) && (
             <div dir={dir}>
               <RoutePreview
                 routes={plan.routes}
                 selectedIndex={selectedRoute}
                 onSelect={(i) => { setSelectedRoute(i); setSelectedRange(null); }}
                 onStart={startNav}
-                onDetails={() => { setOpenSection('routes'); setPanelOpen(true); }}
+                onDetails={() => { setCompareArrivalPlan(plan); setDetailedPlan(plan); setOpenSection('routes'); setPanelOpen(true); }}
                 onDismiss={() => setPreviewDismissed(true)}
                 bottom={isMobile ? 'calc(64px + env(safe-area-inset-bottom, 0px))' : 16}
               />
             </div>
           )}
-          {longestRuns && longestRuns.length > 0 && currentLongest && focusGeometry && !iconicMapPreview && !navRoute && !plan
-            && !longestDismissed && (!isMobile || !panelOpen) && (
+          {longestRuns && mapLongest && !selectingApproachPin && (!isMobile || !panelOpen) && (
             <div dir={dir}>
               <LongestPreview
                 runs={longestRuns}
@@ -3243,8 +3465,7 @@ export default function App() {
                   // Closing the card must also take the highlight off the map: a painted run with
                   // no card is an anonymous line the user has no way to identify or remove. The
                   // results stay in the panel, so "Show on map" puts it straight back.
-                  setLongestDismissed(true);
-                  setFocusGeometry(null);
+                  setLongestMap('hidden');
                 }}
                 onSki={skiSelectedDescent}
                 bottom={isMobile ? 'calc(64px + env(safe-area-inset-bottom, 0px))' : 16}
@@ -3265,6 +3486,13 @@ export default function App() {
             showLabels
             value={panelOpen ? (mobileTab || false) : false}
             onChange={(_, v) => selectMobileTab(v)}
+            sx={{
+              px: 0.5, gap: 0.25,
+              '& .MuiBottomNavigationAction-root': { minWidth: 0, borderRadius: 2, my: 0.5 },
+              '& .MuiBottomNavigationAction-label, & .MuiBottomNavigationAction-label.Mui-selected': {
+                fontSize: '0.75rem', fontWeight: 650,
+              },
+            }}
           >
             <BottomNavigationAction
               value="plan"
@@ -3282,91 +3510,44 @@ export default function App() {
         </Paper>
       )}
 
-      {popup && (() => {
-        const isNotice = typeof popup !== 'string';
-        const noticeText = typeof popup === 'string' ? popup : popup.text;
-        const noticeTitle = typeof popup === 'string' ? undefined : popup.title;
-        const noticeHref = typeof popup === 'string' ? undefined : popup.href;
-        const noticeHrefLabel = typeof popup === 'string' ? undefined : popup.hrefLabel;
-        const noticeTip = typeof popup === 'string' ? undefined : popup.tip;
-        const structured = isNotice && (!!noticeTitle || !!noticeTip);
-        return (
+      {popup && (typeof popup === 'object' && 'assumedOpenResortId' in popup ? (
         <Snackbar
-          open={!!popup}
-          autoHideDuration={structured ? 15000 : noticeHref ? 13000 : 7000}
+          key={popup.assumedOpenResortId}
+          open={!shownSharedDestination && !status && !offline && !pinMode && !linkPinMode && !pickingPlacePin && !selectingApproachPin}
+          autoHideDuration={15000}
+          onClose={(_, reason) => { if (reason !== 'clickaway') setPopup(null); }}
+          anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+          sx={isMobile && !navRoute ? { bottom: 'calc(64px + env(safe-area-inset-bottom, 0px))' } : mapCenteredSx(isMobile)}
+        >
+          <Box>
+            <ResortClosureNotice dir={dir} officialUrl={getResort(popup.assumedOpenResortId)?.infoUrl}
+              onDismiss={() => setPopup(current => current === popup ? null : current)}
+              onOpenClosed={navRoute ? undefined : () => {
+                setOpenSection('closed'); setPanelOpen(true); setPopup(null);
+              }} />
+          </Box>
+        </Snackbar>
+      ) : (
+        <Snackbar
+          open
+          autoHideDuration={7000}
           onClose={(_, reason) => { if (reason !== 'clickaway') setPopup(null); }}
           anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
           sx={mapCenteredSx(isMobile)}
         >
           <Alert
             onClose={() => setPopup(null)}
-            icon={structured ? false : undefined}
-            severity={typeof popup === 'string' ? 'info' : (popup.severity ?? 'info')}
-            variant="filled"
-            sx={{ whiteSpace: 'pre-line', maxWidth: 'min(480px, calc(100vw - 24px))', boxShadow: 6 }}
+            severity={typeof popup === 'string' ? 'info' : popup.severity}
+            sx={{
+              borderRadius: '15px', boxShadow: 4, whiteSpace: 'pre-line',
+              maxWidth: 'min(380px, calc(100vw - 24px))',
+            }}
           >
-            {noticeTitle && <AlertTitle sx={{ fontWeight: 700, mb: 0.5 }}>{noticeTitle}</AlertTitle>}
-            <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}>
-              {structured && <InfoOutlinedIcon fontSize="small" sx={{ mt: '2px', flexShrink: 0, opacity: 0.9 }} />}
-              <Box>
-                {noticeText}
-                {noticeHref && (
-                  <Box sx={{ mt: 0.25 }}>
-                    <Link
-                      href={noticeHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() => {
-                        // Let the anchor's target="_blank" open the link (each OS does its best:
-                        // Android → separate Custom Tab, iOS PWA → in-app Safari view with "Done").
-                        // Dismiss the notice on the next tick so closing it can't cancel navigation.
-                        setTimeout(() => setPopup(null), 0);
-                      }}
-                      sx={{ color: 'inherit', fontWeight: 700, textDecorationColor: 'currentColor' }}
-                    >
-                      {noticeHrefLabel ?? t('app.openLink')}
-                    </Link>
-                  </Box>
-                )}
-              </Box>
-            </Box>
-            {noticeTip && (
-              <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', mt: 1 }}>
-                <LightbulbOutlinedIcon fontSize="small" sx={{ mt: '2px', flexShrink: 0, opacity: 0.9 }} />
-                <Box>{noticeTip}</Box>
-              </Box>
-            )}
+            {typeof popup === 'string' ? popup : popup.text}
           </Alert>
         </Snackbar>
-        );
-      })()}
+      ))}
 
-      {sharePrompt && (
-        <Snackbar
-          open={sharePrompt}
-          anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-          sx={{ mb: { xs: 9, sm: 2 } }}
-        >
-          <Alert
-            severity="info"
-            variant="filled"
-            onClose={() => setSharePrompt(false)}
-            action={
-              <>
-                <Button color="inherit" size="small" onClick={() => navigateToShared(toNodeId)}>
-                  {t('app.sharePrompt.navigate')}
-                </Button>
-                <IconButton size="small" color="inherit" aria-label={t('common.dismiss')} onClick={() => setSharePrompt(false)}>
-                  <CloseIcon fontSize="small" />
-                </IconButton>
-              </>
-            }
-            sx={{ boxShadow: 6, maxWidth: 'min(480px, calc(100vw - 24px))' }}
-          >
-            {t('app.sharePrompt.text')}
-          </Alert>
-        </Snackbar>
-      )}
       <PreviewPrompt
         reason={previewPrompt}
         resortName={resortEntry?.shortName ?? resortEntry?.name ?? ''}
@@ -3385,22 +3566,17 @@ export default function App() {
       {resumeOffer && (
         <Dialog open aria-labelledby="resume-navigation-title" aria-describedby="resume-navigation-description"
           maxWidth="xs" fullWidth sx={mapCenteredSx(isMobile)} slotProps={{ paper: { dir } }}>
-          <DialogTitle id="resume-navigation-title">{t('app.resume.title')}</DialogTitle>
+          <DialogTitle id="resume-navigation-title">
+            {t(requiresResumeReport && !resumeReportReady && resumeMapReady && !waitingForLiveStatus
+              ? 'app.resume.needsStatusTitle' : 'app.resume.title')}
+          </DialogTitle>
           <DialogContent>
             <Typography id="resume-navigation-description" variant="body2" sx={{ mb: 1.5 }}>
               {t('app.resume.description', { resort: bidiName(resortEntry?.name ?? getResort(resumeOffer.resortId)?.name) })}
             </Typography>
-            <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
-              {t('app.plan.from')}: {bidiName(resumeOffer.from.label ?? t('app.startPoint.pinned'))}
-            </Typography>
-            <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
-              {t('app.plan.to')}: {bidiName(resumeOffer.to.label ?? t('app.startPoint.pinned'))}
-            </Typography>
-            {resumeOffer.stops.length > 0 && (
-              <Typography variant="body2" color="text.secondary">
-                {t('app.resume.remaining', { count: resumeOffer.stops.length - resumeOffer.passed })}
-              </Typography>
-            )}
+            <PlanFeature label={t('app.resume.previousRoute')}
+              title={<><bdi>{resumeOffer.from.label ?? t('app.startPoint.pinned')}</bdi> {dir === 'rtl' ? '\u2190' : '\u2192'} <bdi>{resumeOffer.to.label ?? t('app.startPoint.pinned')}</bdi></>}
+              hint={resumeOffer.stops.length > 0 ? t('app.resume.remaining', { count: resumeOffer.stops.length - resumeOffer.passed }) : undefined} />
             {resumeRequestedAt !== null ? (
               <Typography role="status" variant="body2" sx={{ mt: 1.5 }}>{t('app.resume.locating')}</Typography>
             ) : resumeError || !resumeMapReady || !resumeReportReady ? (
@@ -3424,116 +3600,127 @@ export default function App() {
           </DialogActions>
         </Dialog>
       )}
-      <Dialog open={!!iconicStart && !selectingApproachPin} onClose={() => {
+      <PlanDialog open={!!navRoute && reviewedNavRoute === navRoute && !!navRestrictionNotice}
+        onClose={() => setReviewedNavRoute(null)} id="nav-review-route-title"
+        title={t('app.routes.detailsTitle')} centerOnMap={!isMobile}>
+        <DialogContent dividers>
+          {navRestrictionNotice && <Alert severity="warning" sx={{ mb: 1 }}>{tr(t, navRestrictionNotice)}</Alert>}
+          <Box component="ol" sx={{ m: 0, paddingInlineStart: 3 }}>
+            {navRoute?.steps.filter(step => step.toLeg >= firstRemainingLeg).map(step => (
+              <Typography component="li" variant="body2" key={step.fromLeg} sx={{ py: 0.5 }}>{tr(t, step.label)}</Typography>
+            ))}
+          </Box>
+        </DialogContent>
+      </PlanDialog>
+      <PlanDialog open={!!iconicStart && !selectingApproachPin} onClose={() => {
         startRequest.current++; setApproachPin(null); setIconicStart(null);
       }}
-        aria-labelledby="iconic-start-title" maxWidth="xs" fullWidth sx={mapCenteredSx(isMobile)} slotProps={{ paper: { dir } }}>
-        <DialogTitle id="iconic-start-title">
-          {t(iconicStart?.route.loop === false ? 'app.resort.iconicDescentStart' : 'app.resort.iconicEntry')}
-        </DialogTitle>
-        <DialogContent>
+        id="iconic-start-title" centerOnMap={!isMobile} compact
+        title={t(iconicStart?.route.loop === false ? 'app.resort.iconicDescentStart' : 'app.resort.iconicJoinCircuit')}>
+        <DialogContent sx={{ px: 1.625, py: 1.5, borderTop: 1, borderColor: 'divider' }}>
           {iconicStart && <>
-            {iconicStart.route.loop && <FormControl sx={{ mt: 1 }} fullWidth size="small">
-              <InputLabel id="iconic-entry-label" shrink>{t('app.resort.iconicEntry')}</InputLabel>
-              <Select labelId="iconic-entry-label" label={t('app.resort.iconicEntry')} value={iconicStart.entry ?? ''}
-                displayEmpty
-                disabled={iconicStart.locating}
-                onChange={event => {
-                  setApproachPin(null);
-                  setIconicStart({ ...iconicStart, entry: event.target.value || null, error: undefined });
-                }}>
-                <MenuItem value="">{t('app.resort.iconicNearestEntry')}</MenuItem>
-                {iconicStart.route.routing?.entryNodes.map(id => (
-                  <MenuItem key={id} value={id}><bdi>{iconicStart.route.waypoints.find(p => p.nodeId === id)?.name}</bdi></MenuItem>
-                ))}
-              </Select>
-            </FormControl>}
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-              {iconicStart.route.loop
-                ? t(iconicStart.entry === null ? 'app.resort.iconicNearestHint' : 'app.resort.iconicHoursNote')
-                : t('app.resort.iconicDescentHint', {
-                  start: iconicStart.route.waypoints[0].name, finish: iconicStart.route.waypoints.at(-1)?.name,
-                })}
-            </Typography>
-            <Typography variant="subtitle2" sx={{ mt: 2 }}>{t('app.approach.guide')}</Typography>
-            {approachChoices('iconic', !!iconicStart.locating, planIconicFromLocation)}
+            {iconicStart.route.loop ? (
+              <Box component="dl" sx={{ m: 0, mb: 1, py: 0.75, px: 1.25, border: 1, borderColor: 'divider', borderRadius: '8px' }}>
+                <Typography component="dt" variant="caption" color="text.secondary">{t('app.resort.iconicDirectionLabel')}</Typography>
+                <Typography component="dd" variant="body2" sx={{ m: 0, fontWeight: 700 }}>
+                  {t(`app.resort.iconicDirection.${iconicStart.route.direction}`)}
+                </Typography>
+              </Box>
+            ) : (
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                {t('app.resort.iconicDescentHint')}
+              </Typography>
+            )}
+            {approachChoices('iconic', !!iconicStart.locating, planIconicFromLocation, iconicStart.route.loop ? {
+              locationLabel: iconicStart.entry ? t('picker.myLocation') : t('app.resort.iconicNearestEntry'),
+              locationDetail: iconicStart.entry ? t('app.approach.gpsChoiceHint') : t('app.resort.iconicNearestFromLocation'),
+              between: <>
+                <PlanRow compact label={t('app.resort.iconicEntry')} disabled={!effectiveGraph || iconicStart.locating}
+                  detail={iconicStart.entry
+                    ? <bdi>{iconicStart.route.waypoints.find(p => p.nodeId === iconicStart.entry)?.name}</bdi> : undefined}
+                  disclosure={{ expanded: !!iconicStart.showEntries, controls: 'iconic-marked-entries' }}
+                  trailing={iconicStart.showEntries ? <ExpandLessIcon fontSize="small" color="action" /> : <ExpandMoreIcon fontSize="small" color="action" />}
+                  onClick={() => setIconicStart({ ...iconicStart, showEntries: !iconicStart.showEntries })} />
+                <Box id="iconic-marked-entries" hidden={!iconicStart.showEntries} sx={{ pl: 1.25 }}>
+                  {iconicStart.showEntries && [
+                    { id: null, label: t('app.resort.iconicNearestEntry') },
+                    ...(iconicStart.route.routing?.entryNodes ?? []).map(id => ({
+                      id, label: <bdi>{iconicStart.route.waypoints.find(p => p.nodeId === id)?.name ?? nodeLabelFor(id)}</bdi>,
+                    })),
+                  ].map(({ id, label }) => (
+                    <PlanRow compact key={id ?? 'nearest'} label={label} pressed={iconicStart.entry === id} trailing={false}
+                      disabled={iconicStart.locating} onClick={() => {
+                        setApproachPin(null);
+                        setIconicStart({ ...iconicStart, entry: id, error: undefined, showEntries: false });
+                      }} />
+                  ))}
+                </Box>
+              </>,
+            } : undefined)}
+            {iconicStart.route.loop && (
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                {t('app.resort.iconicLoopReturn')}
+              </Typography>
+            )}
             {iconicStart.error && <Alert severity="warning" sx={{ mt: 1 }}>{t(iconicStart.error)}</Alert>}
+            {(!iconicStart.route.loop || iconicStart.entry) && <Button fullWidth variant="contained"
+              disabled={!effectiveGraph || !iconicStart.entry || iconicStart.locating}
+              sx={{ mt: 1, minHeight: 38, borderRadius: '9px', fontSize: '0.75rem', fontWeight: 730 }} onClick={() => {
+                setApproachPin(null);
+                if (iconicStart.entry && effectiveGraph) planSelectedCircuit(iconicStart, effectiveGraph, iconicStart.entry);
+              }}>{t(iconicStart.route.loop ? 'app.resort.iconicLoopOnly' : 'app.resort.iconicDescentOnly')}</Button>}
           </>}
         </DialogContent>
-        <DialogActions sx={{ flexWrap: 'wrap' }}>
-          <Button onClick={() => { startRequest.current++; setApproachPin(null); setIconicStart(null); }}>{t('common.cancel')}</Button>
-          <Button variant="contained" disabled={!effectiveGraph || !iconicStart?.entry || iconicStart.locating} onClick={() => {
-            setApproachPin(null);
-            if (iconicStart?.entry && effectiveGraph) planSelectedCircuit(iconicStart, effectiveGraph, iconicStart.entry);
-          }}>{t(iconicStart?.route.loop === false ? 'app.resort.iconicDescentOnly' : 'app.resort.iconicLoopOnly')}</Button>
-        </DialogActions>
-      </Dialog>
-      <Dialog
+      </PlanDialog>
+      <PlanDialog
         open={!!longestApproach && !!currentLongest && !selectingApproachPin}
         onClose={() => { startRequest.current++; setApproachPin(null); setLongestApproach(null); }}
-        aria-labelledby="longest-approach-title" maxWidth="xs" fullWidth sx={mapCenteredSx(isMobile)}
-        slotProps={{ paper: { dir } }}
+        id="longest-approach-title" title={t('app.approach.title')} centerOnMap={!isMobile} compact
       >
-        <DialogTitle id="longest-approach-title">{t('app.approach.title')}</DialogTitle>
-        <DialogContent>
-          <Typography>{t('longest.approachDescription', { name: currentLongest?.startName })}</Typography>
+        <DialogContent sx={{ px: 1.625, py: 1.5, borderTop: 1, borderColor: 'divider' }}>
           {approachChoices('longest', longestApproach === 'locating', guideToDescent)}
           {longestApproach && longestApproach !== 'offer' && longestApproach !== 'locating' && (
             <Alert severity="warning" sx={{ mt: 1 }}>{t(`app.approach.${longestApproach}`)}</Alert>
           )}
-        </DialogContent>
-        <DialogActions sx={{ flexWrap: 'wrap' }}>
-          <Button onClick={() => { startRequest.current++; setApproachPin(null); setLongestApproach(null); }}>{t('common.cancel')}</Button>
-          <Button variant="contained" disabled={longestApproach === 'locating'} onClick={() => {
+          <Button fullWidth variant="contained" disabled={!effectiveGraph || longestApproach === 'locating'}
+            sx={{ mt: 1, minHeight: 38, borderRadius: '9px', fontSize: '0.75rem', fontWeight: 730 }} onClick={() => {
             setApproachPin(null);
             if (effectiveGraph && currentLongest) planSelectedDescent(currentLongest, effectiveGraph, currentLongest.startNodeId);
           }}>{t('longest.descentOnly')}</Button>
+        </DialogContent>
+      </PlanDialog>
+      <PlanDialog open={clearPlanOpen && canClearPlan} onClose={() => setClearPlanOpen(false)}
+        id="clear-plan-title" title={t('app.plan.clearTitle')} descriptionId="clear-plan-description">
+        <DialogContent dividers>
+          <Typography id="clear-plan-description" variant="body2" color="text.secondary">{t('app.plan.clearDescription')}</Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button autoFocus onClick={() => setClearPlanOpen(false)}>{t('common.cancel')}</Button>
+          <Button color="error" variant="contained" onClick={clearPlan}>{t('app.plan.clear')}</Button>
         </DialogActions>
-      </Dialog>
-      <Dialog
-        open={startChoices.length > 0} onClose={() => setStartChoices([])}
-        aria-labelledby="route-start-choice" maxWidth="xs" fullWidth sx={mapCenteredSx(isMobile)}
-        slotProps={{ paper: { dir } }}
-      >
-        <DialogTitle id="route-start-choice">{t(choiceTarget === 'from' ? 'app.startPoint.choose' : 'app.waypoints.choose')}</DialogTitle>
-        <DialogContent>
+      </PlanDialog>
+      <PlanDialog open={startChoices.length > 0} onClose={() => setStartChoices([])}
+        id="route-start-choice" title={t('app.pinRecovery.chooseExact')}>
+        <DialogContent dividers sx={{ px: 1.5, py: 1.25 }}>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.25 }}>{t('app.pinRecovery.chooseHint')}</Typography>
           {startChoices.some(({ edge }) => edge.kind === 'lift') && (
             <Typography variant="body2" sx={{ mb: 1.5 }}>{t('app.startPoint.confirmLift')}</Typography>
           )}
-          {startChoices.map(candidate => (
-            <Button key={candidate.edge.id} variant="outlined" fullWidth
-              onClick={() => chooseEdgePoint(candidate, choiceTarget)} sx={{ mb: 1, textTransform: 'none' }}>
-              {startCandidateLabel(candidate)}
-            </Button>
-          ))}
+          <PlanRows>{startChoices.map(candidate => (
+            <PlanRow key={candidate.edge.id} label={<bdi>{startCandidateLabel(candidate)}</bdi>}
+              detail={candidate.edge.kind === 'lift' ? t(`liftType.${candidate.edge.liftType ?? 'unknown'}`)
+                : candidate.edge.color && t(`color.${candidate.edge.color}`)}
+              onClick={() => chooseEdgePoint(candidate, choiceTarget)} />
+          ))}</PlanRows>
         </DialogContent>
-        <DialogActions><Button onClick={() => setStartChoices([])}>{t('common.cancel')}</Button></DialogActions>
-      </Dialog>
-      {/* Custom links: a dialog rather than a panel card. The feature is spatial and occasional -
-          you draw on the map, then occasionally prune the list - so it earns more room when it is
-          open and none at all when it is not. Full screen on mobile, where the 68vh sheet was the
-          tightest container in the app. */}
-      <Dialog
-        open={linksOpen}
-        onClose={() => setLinksOpen(false)}
-        maxWidth="sm"
-        fullWidth
-        fullScreen={isMobile}
-        // Pin mode closes this dialog and reopens it when the point lands, so the panel must not
-        // be unmounted in between - it holds the half-filled form the pin belongs to.
-        keepMounted
-        slotProps={{ paper: { dir } }}
-      >
-        <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <LinkIcon fontSize="small" />
-          {t('app.links.title')}
-          <Box sx={{ flex: 1 }} />
-          <IconButton onClick={() => setLinksOpen(false)} aria-label={t('common.close')} size="small">
-            <CloseIcon />
-          </IconButton>
-        </DialogTitle>
-        <DialogContent dividers>
-          <CustomLinkPanel
+        <DialogActions>
+          <Button onClick={() => { setStartChoices([]); enterPinMode(choiceTarget); }}>{t('app.pinRecovery.backToMap')}</Button>
+          <Button onClick={() => setStartChoices([])}>{t('common.cancel')}</Button>
+        </DialogActions>
+      </PlanDialog>
+      <CustomLinkPanel
+            open={linksOpen} onClose={() => closeMoreDialog('links', () => setLinksOpen(false))}
+            back={moreBack('links', () => setLinksOpen(false))} centerOnMap={!isMobile} dir={dir}
             points={points}
             fromLabel={linkFrom?.label ?? null}
             toLabel={linkTo?.label ?? null}
@@ -3548,31 +3735,35 @@ export default function App() {
             links={customEdges}
             nodeLabel={nodeLabelFor}
             onAdd={addCustomLink}
+            tryAdd={addCustomLink}
             onDelete={deleteCustomLinks}
-            onLocate={(g) => { setFocusGeometry(g); setLinksOpen(false); }}
+            onLocate={(g) => { setFocusGeometry(g); closeMoreDialog('links', () => setLinksOpen(false)); }}
             onClear={clearCustomLinks}
-          />
-        </DialogContent>
-      </Dialog>
+      />
 
       {MADONNA_STATUS_AVAILABLE && (
-        <LiveStatusSettingsDialog open={liveStatusSettingsOpen} dir={dir} useLiveStatus={prefs.useLiveStatus}
+        <LiveStatusSettingsDialog open={liveStatusSettingsOpen} useLiveStatus={prefs.useLiveStatus}
           supported={liveStatusResorts} unsupported={otherStatusResorts}
-          onClose={() => setLiveStatusSettingsOpen(false)}
+          onClose={() => closeMoreDialog('liveStatus', () => setLiveStatusSettingsOpen(false))}
+          back={moreBack('liveStatus', () => setLiveStatusSettingsOpen(false))}
           onSave={useLiveStatus => setPrefs(p => ({ ...p, useLiveStatus }))} />
       )}
-      <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} dir={dir} />
-      {savedDataOpen && <SavedDataDialog onClose={() => setSavedDataOpen(false)}
+      <AboutDialog open={aboutOpen} onClose={() => closeMoreDialog('about', () => setAboutOpen(false))}
+        back={moreBack('about', () => setAboutOpen(false))} dir={dir} centerOnMap={!isMobile} />
+      {savedDataOpen && <SavedDataDialog onClose={() => closeMoreDialog('backup', () => setSavedDataOpen(false))}
+        back={moreBack('backup', () => setSavedDataOpen(false))} centerOnMap={!isMobile}
         canChange={!navRoute && !androidState?.active && !androidState?.starting} />}
-      {placesMode && <SavedPlacesDialog open={!pickingPlacePin}
+      {placesMode && places && <SavedPlacesDialog key={placesMode} open={!pickingPlacePin} centerOnMap={!isMobile}
         points={graph?.resortId === resortId ? points : []}
-        places={places.filter(place => place.resortId === resortId)}
+        places={resortPlaces}
         full={places.length >= MAX_SAVED_PLACES}
         canAdd={!navRoute && !globalView && effectiveGraph?.resortId === resortId}
         pin={placePin}
-        onClose={() => setPlacesMode(null)}
+        onClose={() => closeMoreDialog('places', closePlaces)}
+        back={placesMode === 'manage' ? moreBack('places', closePlaces) : undefined}
         onResetPin={() => setPlacePin(null)}
-        onPick={placesMode === 'manage' ? undefined : useSavedPlace}
+        fixedPlace={placesMode === 'create' ? placeToSave ?? undefined : undefined}
+        onPick={placesMode === 'manage' || placesMode === 'create' ? undefined : useSavedPlace}
         onPin={() => {
           placePinRestorePanel.current = isMobile && panelOpen;
           if (isMobile) setPanelOpen(false);

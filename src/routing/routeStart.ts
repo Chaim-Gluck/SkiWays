@@ -17,6 +17,7 @@ export type TapDistancePx = (point: Pick<GeoPoint, 'lon' | 'lat'>) => number;
 const NODE_TAP_RADIUS_PX = 28;
 const NODE_TAP_MAX_M = 60;
 const PISTE_TAP_MARGIN_PX = 4;
+const PISTE_PIN_ENDPOINT_M = 0.11;
 
 export function findRouteStart(graph: ResortGraph, point: GeoPoint, radiusM: number, allowLift = true, tapDistancePx?: TapDistancePx) {
   const nearby: Array<StartCandidate & { distance: number }> = [];
@@ -27,7 +28,7 @@ export function findRouteStart(graph: ResortGraph, point: GeoPoint, radiusM: num
     const projection = projectOnPolyline(point, edge.geometry);
     if (projection.dist > radiusM) continue;
     // At high zoom a deliberate piste pin can be closer than the GPS endpoint tolerance.
-    const endpointM = tapDistancePx && edge.kind === 'piste' ? 0.11 : 3;
+    const endpointM = tapDistancePx && edge.kind === 'piste' ? PISTE_PIN_ENDPOINT_M : 3;
     if (haversineM(projection.point, edge.geometry[edge.geometry.length - 1]) < endpointM) continue;
     const atBeginning = haversineM(projection.point, edge.geometry[0]) < endpointM;
     if (atBeginning && (edge.kind !== 'lift' || graph.nodes.find(n => n.id === edge.from)?.kind === 'lift_station')) continue;
@@ -77,6 +78,15 @@ function supportsStart(edge: GraphEdge) {
   return (edge.kind === 'piste' || edge.kind === 'lift') && edge.geometry.length >= 2
     && !edge.routeStartParentId && !edge.synthetic && !edge.custom && !edge.offPiste
     && !edge.area && !edge.skeletonArm;
+}
+
+/** Reopen a deliberately selected piste without re-running nearest-node selection. */
+export function matchPisteAnchor(edge: GraphEdge, point: GeoPoint): StartCandidate | null {
+  if (edge.kind !== 'piste' || !supportsStart(edge)) return null;
+  const cut = projectOnPolyline(point, edge.geometry);
+  if (cut.dist > 2 || haversineM(cut.point, edge.geometry[0]) < PISTE_PIN_ENDPOINT_M
+    || haversineM(cut.point, edge.geometry.at(-1)!) < PISTE_PIN_ENDPOINT_M) return null;
+  return { edge, point: cut.point };
 }
 
 function remainingLiftEdges(graph: ResortGraph, first: GraphEdge): GraphEdge[] | null {

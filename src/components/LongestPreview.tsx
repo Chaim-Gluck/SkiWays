@@ -1,17 +1,9 @@
 import { useTranslation } from 'react-i18next';
-import { useLanguage } from '../i18n/language-context';
-import { fmtDistance } from '../utils/format';
+import { bidiName, fmtDistance } from '../utils/format';
 import type { LongestRunView } from './LongestRunPanel';
-import Box from '@mui/material/Box';
-import Paper from '@mui/material/Paper';
 import Typography from '@mui/material/Typography';
-import Button from '@mui/material/Button';
-import IconButton from '@mui/material/IconButton';
-import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
-import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import CloseIcon from '@mui/icons-material/Close';
-import DownhillSkiingIcon from '@mui/icons-material/DownhillSkiing';
 import { tr } from '../utils/text';
+import { MapOptionCard } from './MapOptionCard';
 
 interface Props {
   runs: LongestRunView[];
@@ -32,78 +24,34 @@ interface Props {
  * or where it ends. Keeping the identity on screen is the whole point of jumping to the map.
  */
 export function LongestPreview({ runs, index, onPrev, onNext, onDetails, onDismiss, onSki, bottom }: Props) {
-  const { t } = useTranslation();
-  const { rtl } = useLanguage();
+  const { t, i18n } = useTranslation();
   const run = runs[index];
   if (!run) return null;
-  const total = runs.length;
+  const descent = t('units.m', {
+    value: new Intl.NumberFormat(i18n.resolvedLanguage, { maximumFractionDigits: 0 }).format(run.descentM),
+  });
 
   return (
-    <Paper
-      elevation={8}
-      sx={{
-        position: 'absolute', left: '50%', transform: 'translateX(-50%)',
-        bottom, zIndex: 6, width: 'min(560px, 94%)', p: 1.25, borderRadius: 3,
-      }}
-    >
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-        {/* Chevrons are direction glyphs, not layout: in Hebrew "previous" points right. */}
-        <IconButton size="small" onClick={onPrev} disabled={total < 2} aria-label={t('longest.prev')}>
-          {rtl ? <ChevronRightIcon /> : <ChevronLeftIcon />}
-        </IconButton>
-        <Typography variant="caption" sx={{ fontWeight: 700, flex: 1, textAlign: 'center' }}>
-          {t('longest.position', { index: index + 1, total })}
-        </Typography>
-        <IconButton size="small" onClick={onNext} disabled={total < 2} aria-label={t('longest.next')}>
-          {rtl ? <ChevronLeftIcon /> : <ChevronRightIcon />}
-        </IconButton>
-        <IconButton size="small" onClick={onDismiss} aria-label={t('common.dismiss')}>
-          <CloseIcon fontSize="small" />
-        </IconButton>
-      </Box>
-
-      <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1.25, flexWrap: 'wrap', mt: 0.25 }}>
-        <Typography sx={{ fontWeight: 800 }} variant="h6">{fmtDistance(run.distanceM)}</Typography>
-        <Typography variant="body2" color="text.secondary">
-          ⬇ {t('longest.descent', { distance: fmtDistance(run.descentM) })}
-        </Typography>
-      </Box>
-
-      <Typography variant="body2" sx={{ my: 0.5 }}>
-        <Box component="span" sx={{ color: 'success.main', fontWeight: 600 }}>{run.startName}</Box>
-        {' → '}
-        <Box component="span" sx={{ color: 'error.main', fontWeight: 600 }}>{run.endName}</Box>
+    <MapOptionCard label={t('longest.mapHeading')} bottom={bottom} index={index} total={runs.length}
+      previousLabel={t('longest.prev')} nextLabel={t('longest.next')}
+      onPrev={onPrev} onNext={onNext} onDismiss={onDismiss} onDetails={onDetails}
+      primaryLabel={t('longest.skiThisRun')} onPrimary={onSki}>
+      <Typography variant="body2" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>
+        {t('longest.endpoints', { start: bidiName(run.startName), finish: bidiName(run.endName) })}
       </Typography>
-
+      <Typography variant="caption" color="text.secondary">
+        <bdi>{fmtDistance(run.distanceM)}</bdi> · <bdi>{t('longest.descent', { distance: descent })}</bdi>
+      </Typography>
       {run.usesInferred && (
         <Typography variant="caption" color="warning.main" sx={{ display: 'block', mb: 0.5 }}>
-          {t('longest.inferredWarning')}
+          {t('app.notes.unverifiedConnection')}
         </Typography>
       )}
-      {run.operatingStatus && (
-        <Typography variant="caption" color={run.operatingStatus.applied ? 'text.secondary' : 'warning.main'} sx={{ display: 'block', mt: 0.5 }}>
+      {run.operatingStatus?.liveOpeningEdgeIds?.length ? (
+        <Typography variant="caption" color="warning.main" sx={{ display: 'block', mt: 0.5 }}>
           {tr(t, run.operatingStatus.notice)}
         </Typography>
-      )}
-
-      <Box sx={{ display: 'flex', gap: 1, mt: 1, flexWrap: 'wrap' }}>
-        <Button
-          variant="outlined"
-          color="inherit"
-          onClick={onDetails}
-          sx={{ flex: '0 0 auto', textTransform: 'none', borderColor: 'divider', color: 'text.secondary' }}
-        >
-          {t('preview.details')}
-        </Button>
-        <Button
-          variant="contained"
-          startIcon={<DownhillSkiingIcon />}
-          onClick={onSki}
-          sx={{ flex: 1, minWidth: 120, textTransform: 'none', fontWeight: 700 }}
-        >
-          {t('longest.skiThisRun')}
-        </Button>
-      </Box>
-    </Paper>
+      ) : null}
+    </MapOptionCard>
   );
 }

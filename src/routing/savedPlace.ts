@@ -1,7 +1,7 @@
-import type { SavedPlace } from '../state/savedPlaces';
+import type { SavedPlace, SavedPlaceAnchor } from '../state/savedPlaces';
 import type { GeoPoint, ResortGraph } from '../types/domain';
-import { haversineM, projectOnPolyline } from '../utils/geo';
-import { findRouteStart, type TapDistancePx } from './routeStart';
+import { haversineM } from '../utils/geo';
+import { findRouteStart, matchPisteAnchor, type EdgeStart, type TapDistancePx } from './routeStart';
 
 function pinMatch(graph: ResortGraph, point: GeoPoint, tapDistance?: TapDistancePx) {
   const { node, candidates } = findRouteStart(graph, point, 25, false, tapDistance);
@@ -17,14 +17,24 @@ export function matchSavedPlacePin(graph: ResortGraph, point: Pick<GeoPoint, 'lo
   return null;
 }
 
+export function savedPlaceAnchorForPoint(graph: ResortGraph, nodeId: string, anchor?: EdgeStart): SavedPlaceAnchor | null {
+  if (anchor) {
+    const { edge, point } = anchor.candidate;
+    if (anchor.nodeId !== nodeId || edge.kind !== 'piste') return null;
+    const parent = graph.edges.find(item => item.id === (edge.routeStartParentId ?? edge.id));
+    return parent && matchPisteAnchor(parent, point) ? { point, edgeId: parent.id } : null;
+  }
+  const node = graph.nodes.find(item => item.id === nodeId);
+  return node ? { point: node.point, nodeId } : null;
+}
+
 export function resolveSavedPlace(graph: ResortGraph, place: SavedPlace) {
   if (graph.resortId !== place.resortId) return null;
   const point = { ...place.point, ele: null };
   const node = place.nodeId && graph.nodes.find(n => n.id === place.nodeId);
   if (node && haversineM(point, node.point) <= 12) return { kind: 'node', node } as const;
-  const { candidates } = findRouteStart(graph, point, 25, false);
-  const anchored = place.edgeId && candidates.find(candidate => candidate.edge.id === place.edgeId
-    && projectOnPolyline(point, candidate.edge.geometry).dist <= 2);
+  const edge = place.edgeId && graph.edges.find(candidate => candidate.id === place.edgeId);
+  const anchored = edge && matchPisteAnchor(edge, point);
   if (anchored) return { kind: 'piste', candidate: anchored } as const;
   return pinMatch(graph, point);
 }

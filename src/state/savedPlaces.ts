@@ -12,6 +12,10 @@ export interface SavedPlace {
 }
 
 export type SavedPlaceAnchor = Pick<SavedPlace, 'point' | 'nodeId' | 'edgeId'>;
+export interface PlaceToSave {
+  name: string;
+  anchor: SavedPlaceAnchor;
+}
 export const MAX_SAVED_PLACES = 250;
 export const MAX_PLACE_NAME = 80;
 

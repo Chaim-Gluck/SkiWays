@@ -94,7 +94,15 @@ test('all listed presets are navigable on their reviewed geometry', () => {
       assert.equal(profile.startM, nodes.get(start)?.point.ele);
       assert.equal(profile.finishM, nodes.get(finish)?.point.ele);
       assert.equal(profile.liftM > 0, routing.liftWays.length > 0);
-      if (preset.loop) assert.equal(profile.netM, 0);
+      if (preset.loop) {
+        assert.equal(profile.netM, 0);
+        assert(profile.ascentM > 0, 'A circuit can have ascent despite zero net elevation change');
+      }
+      if (preset.id === 'spinale-direttissima') {
+        assert.equal(profile.ascentM, 0);
+        assert.equal(profile.descentM, 580);
+        assert.deepEqual(profile.colors.map(part => part.color), ['black']);
+      }
       const prefs = { ...DEFAULT_PREFERENCES, maxDifficulty: 'black' as const, avoidSyntheticBridges: true };
       const { routes } = planIconicRoute(graph, preset, start, start, prefs, [], at);
       assert(routes.length, `${id}/${preset.id} does not route`);

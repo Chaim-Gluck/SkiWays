@@ -6,6 +6,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import rtlTextPluginUrl from '@mapbox/mapbox-gl-rtl-text/mapbox-gl-rtl-text.min.js?url';
 import Paper from '@mui/material/Paper';
 import Box from '@mui/material/Box';
+import ButtonBase from '@mui/material/ButtonBase';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Checkbox from '@mui/material/Checkbox';
@@ -14,7 +15,13 @@ import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import LayersIcon from '@mui/icons-material/Layers';
 import CloseIcon from '@mui/icons-material/Close';
+import CheckIcon from '@mui/icons-material/Check';
+import MapOutlinedIcon from '@mui/icons-material/MapOutlined';
+import TerrainIcon from '@mui/icons-material/Terrain';
+import SatelliteAltIcon from '@mui/icons-material/SatelliteAlt';
 import { Legend } from './Legend';
+import { mapControlButtonSx } from './panelStyles';
+import { CLOSURE_BADGE, LIFT_WIDTH, MAP_INK, MARKED_PISTE_FILTER, PISTE_INK, PISTE_WIDTH, SATELLITE_PISTE_CASING_WIDTH } from './mapInk';
 import { pinEl, pinOffset, LINK_PIN_SCALE } from './pinGlyphs';
 import type { GeoFeatureCollection, ResortIndexEntry } from '../data/resortData';
 import type { LivePosition } from '../hooks/useLiveLocation';
@@ -67,6 +74,11 @@ const BASE_STYLE: StyleSpecification = {
 };
 
 export type BaseMap = 'standard' | 'topo' | 'satellite';
+const BASE_CHOICES = [
+  ['standard', MapOutlinedIcon],
+  ['topo', TerrainIcon],
+  ['satellite', SatelliteAltIcon],
+] as const;
 
 /**
  * The "standard" base is OpenFreeMap "Liberty", a VECTOR style.
@@ -188,11 +200,11 @@ function ensureRtlTextPlugin(): void {
 const SLOPE_COLOR_EXPR: maplibregl.ExpressionSpecification = [
   'match',
   ['get', 'color'],
-  'green', '#2e7d32',
-  'blue', '#1565c0',
-  'red', '#d32f2f',
-  'black', '#111111',
-  '#ff9800',
+  'green', PISTE_INK.green,
+  'blue', PISTE_INK.blue,
+  'red', PISTE_INK.red,
+  'black', PISTE_INK.black,
+  PISTE_INK.unknown,
 ];
 
 /** Highlight-filter for the currently selected step's leg-index range. */
@@ -201,12 +213,12 @@ function rangeFilter(range: [number, number] | null): maplibregl.FilterSpecifica
   return ['all', ['>=', ['get', 'stepIndex'], range[0]], ['<=', ['get', 'stepIndex'], range[1]]];
 }
 
-/** Live-location "puck": a heading arrow (when a compass heading is known) or a plain dot. */function userLocEl(): HTMLElement {
+function userLocEl(): HTMLElement {
   const el = document.createElement('div');
   el.className = 'user-loc';
   el.innerHTML =
-    '<svg class="ul-arrow" viewBox="0 0 24 24" width="38" height="38">' +
-    '<path d="M12 2 L19 20 L12 16 L5 20 Z" fill="#1a73e8" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/></svg>' +
+    '<svg class="ul-arrow" viewBox="0 0 32 32" width="38" height="38" aria-hidden="true">' +
+    '<path d="M16 3 27 23 16 19 5 23Z" fill="#176fdb" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>' +
     '<span class="ul-dot"></span>';
   return el;
 }
@@ -290,38 +302,37 @@ function arrowImage(double: boolean): ImageData {
 }
 
 /**
- * Red ⊘ badge marking a closed run or lift.
+ * Circled red X marking a closed run or lift.
  *
- * Drawn as a white disc with a red ring and a red slash-cross so it reads over snow, forest and
+ * Drawn as a white disc with a red ring and cross so it reads over snow, forest and
  * satellite alike — the arrow glyphs' dark-halo trick goes muddy in red. Repeated along the line
  * rather than placed once: a single badge mid-run disappears the moment you zoom past it, which is
  * the same defect that made `line-center` wrong for lift labels.
  */
 function closedImage(): ImageData {
-  const S = 28;
+  const { size, radius, ringWidth, crossWidth, fill } = CLOSURE_BADGE;
   const c = document.createElement('canvas');
-  c.width = S;
-  c.height = S;
+  c.width = size;
+  c.height = size;
   const ctx = c.getContext('2d')!;
-  const cx = S / 2;
-  const r = S / 2 - 3;
+  const cx = size / 2;
   ctx.beginPath();
-  ctx.arc(cx, cx, r, 0, Math.PI * 2);
-  ctx.fillStyle = '#ffffff';
+  ctx.arc(cx, cx, radius, 0, Math.PI * 2);
+  ctx.fillStyle = fill;
   ctx.fill();
-  ctx.lineWidth = 2.5;
-  ctx.strokeStyle = '#d32f2f';
+  ctx.lineWidth = ringWidth;
+  ctx.strokeStyle = MAP_INK.closed.color;
   ctx.stroke();
   ctx.lineCap = 'round';
-  ctx.lineWidth = 3;
-  const d = r * 0.5;
+  ctx.lineWidth = crossWidth;
+  const d = radius * 0.5;
   ctx.beginPath();
   ctx.moveTo(cx - d, cx - d);
   ctx.lineTo(cx + d, cx + d);
   ctx.moveTo(cx + d, cx - d);
   ctx.lineTo(cx - d, cx + d);
   ctx.stroke();
-  return ctx.getImageData(0, 0, S, S);
+  return ctx.getImageData(0, 0, size, size);
 }
 
 /** Lift types that realistically carry riders down as well as up (double-headed arrow). */
@@ -428,6 +439,7 @@ const RESORT_DETAIL_LAYERS = [
   'connectors',
   'synthetic-links',
   'custom-links',
+  'pistes-satellite-casing',
   'pistes-line',
   'pistes-offpiste-line',
   'lifts-line',
@@ -505,6 +517,7 @@ interface MapViewProps {
    * same route twice (e.g. hitting Find route again) still re-fits after the user has panned away.
    */
   fitRequest: { coords: [number, number][]; seq: number } | null;
+  inspectionPoint?: LonLat | null;
   onMapClick?: (p: LonLat, distancePx: (point: LonLat) => number) => void;
   userPosition: LivePosition | null;
   following: boolean;
@@ -536,7 +549,7 @@ interface MapViewProps {
 
 export function MapView({
   center, zoom, geo, routeFC, selectedRange, from, to, waypoints, iconicWaypoints,
-  linkFrom, linkTo, focusGeometry, closedGeometry, fitRequest, onMapClick, previewSkipBoundary,
+  linkFrom, linkTo, focusGeometry, closedGeometry, fitRequest, inspectionPoint, onMapClick, previewSkipBoundary,
   userPosition, following, navigationActive, nav, navLabel, navHeadingUp, resorts, selectedResortId, onSelectResort, positionSimulated = false,
   globalView = false, onEnterGlobalView, resortFrameSeq = 0, allowOffPiste = false,
 }: MapViewProps) {
@@ -707,7 +720,7 @@ export function MapView({
         type: 'line',
         source: 'pistes',
         filter: ['all', ['==', ['get', 'kind'], 'connector'], ['!=', ['get', 'synthetic'], true]],
-        paint: { 'line-color': '#00bfa5', 'line-width': 2, 'line-dasharray': [2, 1.5], 'line-opacity': 0.85 },
+        paint: { 'line-color': MAP_INK.connector.color, 'line-width': 2, 'line-dasharray': MAP_INK.connector.dash, 'line-opacity': 0.85 },
       });
       // Synthetic (app-added bridges) links: clearly artificial dotted magenta.
       map.addLayer({
@@ -715,7 +728,7 @@ export function MapView({
         type: 'line',
         source: 'pistes',
         filter: ['all', ['==', ['get', 'synthetic'], true], ['!=', ['get', 'custom'], true]],
-        paint: { 'line-color': '#e040fb', 'line-width': 3, 'line-dasharray': [1, 1], 'line-opacity': 1 },
+        paint: { 'line-color': MAP_INK.synthetic.color, 'line-width': 3, 'line-dasharray': MAP_INK.synthetic.dash, 'line-opacity': 1 },
       });
       // User custom links: dotted cyan (clearly yours).
       map.addLayer({
@@ -723,14 +736,23 @@ export function MapView({
         type: 'line',
         source: 'pistes',
         filter: ['==', ['get', 'custom'], true],
-        paint: { 'line-color': '#00e5ff', 'line-width': 3, 'line-dasharray': [1.2, 1], 'line-opacity': 1 },
+        paint: { 'line-color': MAP_INK.custom.color, 'line-width': 3, 'line-dasharray': MAP_INK.custom.dash, 'line-opacity': 1 },
+      });
+      map.addLayer({
+        id: 'pistes-satellite-casing',
+        type: 'line',
+        source: 'pistes',
+        filter: MARKED_PISTE_FILTER,
+        layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#fff', 'line-width': SATELLITE_PISTE_CASING_WIDTH, 'line-opacity': 0.7 },
       });
       map.addLayer({
         id: 'pistes-line',
         type: 'line',
         source: 'pistes',
-        filter: ['all', ['==', ['get', 'kind'], 'piste'], ['!=', ['get', 'offPiste'], true]],
-        paint: { 'line-width': 2.5, 'line-color': SLOPE_COLOR_EXPR },
+        filter: MARKED_PISTE_FILTER,
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-width': PISTE_WIDTH, 'line-color': SLOPE_COLOR_EXPR },
       });
       // Off-piste (piste:difficulty=freeride|extreme) gets its OWN layer purely so it can be
       // dashed: `line-dasharray` is not a data-driven property in MapLibre, so a single layer
@@ -746,7 +768,7 @@ export function MapView({
         paint: {
           'line-width': 2,
           'line-color': SLOPE_COLOR_EXPR,
-          'line-dasharray': [1.5, 2],
+          'line-dasharray': MAP_INK.offPiste.dash,
           'line-opacity': 0.85,
         },
       });
@@ -754,7 +776,8 @@ export function MapView({
         id: 'lifts-line',
         type: 'line',
         source: 'lifts',
-        paint: { 'line-color': '#7b1fa2', 'line-width': 2, 'line-dasharray': [2, 1.5] },
+        layout: { 'line-join': 'round' },
+        paint: { 'line-color': MAP_INK.lift.color, 'line-width': LIFT_WIDTH, 'line-dasharray': MAP_INK.lift.dash },
       });
 
       // Route: translucent orange "selection" casing underneath, then the route in its
@@ -764,7 +787,7 @@ export function MapView({
         type: 'line',
         source: 'route',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': '#ff6d00', 'line-width': 13, 'line-opacity': 0.72 },
+        paint: { 'line-color': MAP_INK.route, 'line-width': 13, 'line-opacity': 0.72 },
       });
       map.addLayer({
         id: 'route-line',
@@ -957,10 +980,10 @@ export function MapView({
         source: 'closed',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': '#d32f2f',
+          'line-color': MAP_INK.closed.color,
           'line-width': ['interpolate', ['linear'], ['zoom'], 12, 2.5, 17, 5],
           'line-opacity': 0.9,
-          'line-dasharray': [1.5, 1.2],
+          'line-dasharray': MAP_INK.closed.dash,
         },
       });
       map.addLayer({
@@ -993,10 +1016,10 @@ export function MapView({
         filter: ['boolean', ['get', 'selected'], false],
         paint: {
           'circle-color': '#1565c0',
-          'circle-opacity': 0.2,
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 10, 8, 16],
+          'circle-opacity': 0.16,
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 9, 8, 14],
           'circle-stroke-color': '#1565c0',
-          'circle-stroke-width': 3,
+          'circle-stroke-width': 2,
           'circle-stroke-opacity': 0.95,
         },
       });
@@ -1007,13 +1030,14 @@ export function MapView({
         maxzoom: RESORT_MARKER_MAXZOOM,
         layout: {
           'icon-image': ['concat', 'flag-', ['get', 'code']],
-          'icon-size': ['interpolate', ['linear'], ['zoom'], 3, 0.55, 8, 0.9],
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 3, 0.53, 8, 0.94],
           'icon-allow-overlap': true,
           'text-field': ['get', 'name'],
           'text-font': ['Noto Sans Bold'],
           'text-size': ['interpolate', ['linear'], ['zoom'], 4, 10, 8, 13],
-          'text-offset': [0, 1.0],
+          'text-offset': [0, 1.12],
           'text-anchor': 'top',
+          'text-padding': 3,
           'text-optional': true,
         },
         paint: {
@@ -1168,6 +1192,18 @@ export function MapView({
   }, [fitRequest, loaded]);
 
   useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loaded || !inspectionPoint) return;
+    const center: [number, number] = [inspectionPoint.lon, inspectionPoint.lat];
+    const marker = new maplibregl.Marker({ color: '#1769b7', ...MARKER_ALWAYS_VISIBLE })
+      .setLngLat(center).addTo(map);
+    marker.getElement().setAttribute('aria-hidden', 'true');
+    cameraGuard.current = true;
+    map.easeTo({ center, zoom: 15.5, duration: 650 });
+    return () => { marker.remove(); };
+  }, [inspectionPoint, loaded]);
+
+  useEffect(() => {
     // In global view the camera is the user's to drive; only a resort selection re-frames.
     if (globalView) return;
     cameraGuard.current = true;
@@ -1313,6 +1349,7 @@ export function MapView({
     const vis = (on: boolean) => (on && !globalView ? 'visible' : 'none');
     const pisteLayers = ['pistes-line', 'connectors', 'synthetic-links', 'custom-links'];
     for (const l of pisteLayers) map.setLayoutProperty(l, 'visibility', vis(showPistes));
+    map.setLayoutProperty('pistes-satellite-casing', 'visibility', vis(showPistes && base === 'satellite'));
     map.setLayoutProperty('pistes-offpiste-line', 'visibility', vis(showPistes && showOffPiste));
     map.setLayoutProperty('lifts-line', 'visibility', vis(showLifts));
     for (const l of ['areas-fill', 'areas-outline']) map.setLayoutProperty(l, 'visibility', vis(showAreas));
@@ -1330,7 +1367,7 @@ export function MapView({
     map.setLayoutProperty('piste-arrows', 'visibility', pisteLabelsOn);
     map.setLayoutProperty('lift-labels', 'visibility', liftLabelsOn);
     map.setLayoutProperty('lift-arrows', 'visibility', liftLabelsOn);
-  }, [showPistes, showLifts, showAreas, showLabels, showOffPiste, globalView, loaded]);
+  }, [showPistes, showLifts, showAreas, showLabels, showOffPiste, globalView, loaded, base]);
 
   // Live-location puck from the shared position stream.
   //
@@ -1483,10 +1520,11 @@ export function MapView({
       <Box
         style={{ position: 'absolute', left: 10 }}
         sx={{
-        top: '10px',
+        '--map-tools-top': '10px',
         '@media (max-width: 820px)': {
-          '.app[data-nav] &': { top: 'calc(var(--nav-banner-h, 0px) + 6px)' },
+          '.app[data-nav] &': { '--map-tools-top': 'calc(var(--nav-banner-h, 0px) + 6px)' },
         },
+        top: 'var(--map-tools-top)',
         zIndex: 5, display: 'flex', flexDirection: 'column', gap: 1, alignItems: 'flex-start',
         // Stop short of the map's right-hand Fab column instead of running under it. The locate Fab
         // is size="small" (40px) at right:12, so it owns the last 52px; 10px left inset + 10px gap
@@ -1494,22 +1532,26 @@ export function MapView({
         // phone -- it wraps to three rows once there are five layer checkboxes. The Legend below is
         // capped at 240px of its own, so it is unaffected at any phone width.
         maxWidth: 'calc(100% - 72px)',
+        maxHeight: 'calc(100% - var(--map-tools-top) - 10px)',
+        overflowY: 'auto', overscrollBehavior: 'contain',
+        '& > *': { flexShrink: 0 },
       }}>
+      {!controlsOpen ? (
+        <IconButton size="small" sx={mapControlButtonSx} onClick={() => setControlsOpen(true)}
+          aria-label={t('layers.show')} title={t('layers.title')}>
+          <LayersIcon fontSize="small" />
+        </IconButton>
+      ) : (
       <Paper
         elevation={3}
         dir={dir}
         sx={{
-          p: 0.75, borderRadius: 2,
+          p: 0.75, borderRadius: 2, border: 1, borderColor: 'divider',
           display: 'flex', flexDirection: 'column', gap: 0.75, bgcolor: 'var(--glass)',
+          width: 284, maxWidth: '100%',
           backdropFilter: 'blur(3px)',
         }}
       >
-        {!controlsOpen ? (
-          <IconButton size="small" onClick={() => setControlsOpen(true)} aria-label={t('layers.show')} title={t('layers.title')}>
-            <LayersIcon fontSize="small" />
-          </IconButton>
-        ) : (
-          <>
             {/* The header is pinned LTR so the close X lands on the panel's top-left corner — the
                 exact spot the collapsed icon occupied — in every language. Opening and closing is
                 then one thumb position rather than two. */}
@@ -1521,47 +1563,56 @@ export function MapView({
                 <LayersIcon fontSize="small" /> {t('layers.title')}
               </Typography>
             </Box>
-            {/* Two separate exclusive groups sharing one row: the base map is a tile source, 2D/3D is
-                terrain relief. Merging them into one ToggleButtonGroup would make 3D deselect the
-                base map. Pushed to opposite ends, which also reads as "different question" — the
-                panel is dir-aware, so in RTL they swap sides on their own. The row wraps if a
-                translation ever outgrows the panel's width cap, and space-between then collapses to
-                a normal gap. */}
-            <Box sx={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 0.75 }}>
-              <ToggleButtonGroup exclusive size="small" value={base} onChange={(_, v) => v && setBase(v)}>
-                <ToggleButton value="standard" sx={{ px: 1.25, py: 0.25 }}>{t('layers.base.standard')}</ToggleButton>
-                <ToggleButton value="topo" sx={{ px: 1.25, py: 0.25 }}>{t('layers.base.topo')}</ToggleButton>
-                <ToggleButton value="satellite" sx={{ px: 1.25, py: 0.25 }}>{t('layers.base.satellite')}</ToggleButton>
-              </ToggleButtonGroup>
-              {/* Naming both states beats a lone "3D" toggle, whose meaning depends on whether the
-                  user can tell it is selected. "2D"/"3D" read the same in every language. */}
+            <Box role="group" aria-label={t('layers.groups.base')} sx={{ bgcolor: 'action.hover', borderRadius: 1.5, p: 0.5 }}>
+              <Typography component="h3" variant="caption" sx={{ px: 0.5, fontWeight: 800 }}>{t('layers.groups.base')}</Typography>
+              {BASE_CHOICES.map(([id, Glyph]) => (
+                <ButtonBase key={id} aria-pressed={base === id} onClick={() => setBase(id)} sx={{
+                  width: '100%', justifyContent: 'flex-start', gap: 0.75, minHeight: 36, px: 0.75, borderRadius: 1,
+                  bgcolor: base === id ? 'action.selected' : 'transparent',
+                  '&:hover': { bgcolor: base === id ? 'action.selected' : 'action.hover' },
+                  '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: -2 },
+                }}>
+                  <Glyph fontSize="small" aria-hidden sx={{ color: base === id ? 'primary.main' : 'text.secondary' }} />
+                  <Typography component="span" variant="body2" sx={{ flex: 1, textAlign: 'start', fontWeight: base === id ? 750 : 600 }}>
+                    {t(`layers.base.${id}`)}
+                  </Typography>
+                  {base === id && <CheckIcon fontSize="small" color="primary" aria-hidden />}
+                </ButtonBase>
+              ))}
+            </Box>
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap',
+              gap: 0.5, px: 0.75, py: 0.5, bgcolor: 'action.hover', borderRadius: 1.5 }}>
+              <Typography component="h3" variant="caption" sx={{ fontWeight: 800 }}>{t('layers.groups.terrain')}</Typography>
               <ToggleButtonGroup
                 exclusive
                 size="small"
                 value={is3D ? '3d' : '2d'}
                 onChange={(_, v) => v && setIs3D(v === '3d')}
                 title={t('layers.toggle3d')}
+                aria-label={t('layers.groups.terrain')}
               >
                 <ToggleButton value="2d" sx={{ px: 1.25, py: 0.25 }}>2D</ToggleButton>
                 <ToggleButton value="3d" sx={{ px: 1.25, py: 0.25 }}>3D</ToggleButton>
               </ToggleButtonGroup>
             </Box>
-            <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.25 }}>
+            <Box role="group" aria-label={t('layers.groups.overlays')} sx={{ bgcolor: 'action.hover', borderRadius: 1.5, px: 0.75, py: 0.5 }}>
+              <Typography component="h3" variant="caption" sx={{ fontWeight: 800 }}>{t('layers.groups.overlays')}</Typography>
+              <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', columnGap: 0.5 }}>
               {([['pistes', showPistes, setShowPistes], ['lifts', showLifts, setShowLifts], ['areas', showAreas, setShowAreas], ['offPiste', showOffPiste, setShowOffPiste], ['labels', showLabels, setShowLabels]] as const).map(
                 ([key, checked, setter]) => (
                   <FormControlLabel
                     key={key}
-                    sx={{ m: 0, mr: 0.5 }}
-                    control={<Checkbox size="small" sx={{ p: 0.25 }} checked={checked} onChange={(e) => setter(e.target.checked)} />}
+                    sx={{ m: 0, minHeight: 32, ...(key === 'labels' && { gridColumn: '1 / -1' }) }}
+                    control={<Checkbox size="small" sx={{ p: 0.5 }} checked={checked} onChange={(e) => setter(e.target.checked)} />}
                     label={t(`layers.${key}`)}
                     slotProps={{ typography: { variant: 'caption' } }}
                   />
                 ),
               )}
+              </Box>
             </Box>
-          </>
-        )}
       </Paper>
+      )}
       <Legend />
       </Box>
     </div>

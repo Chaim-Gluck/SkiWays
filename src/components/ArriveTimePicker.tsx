@@ -62,15 +62,16 @@ export function ArriveTimePicker({
           below it — only the HH:MM pair inside is pinned LTR, because a clock reads the same way in
           every language. Nesting is what separates the two concerns: pinning the whole row also
           left-aligned it. "Tomorrow" is outside the pin, so it lands after the clock either way. */}
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-        <Box dir="ltr" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', p: 1,
+        bgcolor: 'var(--panel2)', borderRadius: '12px' }}>
+        <Box dir="ltr" sx={{ display: 'flex', alignItems: 'center', gap: 1, maxWidth: '100%' }}>
           <TextField
             select
             size="small"
             label={t('app.plan.hour')}
             value={hour}
             onChange={(e) => onChange(atClock(Number(e.target.value), minute))}
-            sx={{ width: 96 }}
+            sx={{ width: 96, minWidth: 0 }}
           >
             {Array.from({ length: 24 }, (_, h) => (
               <MenuItem key={h} value={h}>
@@ -85,7 +86,7 @@ export function ArriveTimePicker({
             label={t('app.plan.minute')}
             value={minute}
             onChange={(e) => onChange(atClock(hour, Number(e.target.value)))}
-            sx={{ width: 96 }}
+            sx={{ width: 96, minWidth: 0 }}
           >
             {minutes.map((m) => (
               <MenuItem key={m} value={m}>

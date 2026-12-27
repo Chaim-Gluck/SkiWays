@@ -1,11 +1,16 @@
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import Box from '@mui/material/Box';
 import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
 import DialogContentText from '@mui/material/DialogContentText';
 import DialogActions from '@mui/material/DialogActions';
 import Button from '@mui/material/Button';
-import PlayCircleOutlineIcon from '@mui/icons-material/PlayCircleFilled';
+import IconButton from '@mui/material/IconButton';
+import CloseIcon from '@mui/icons-material/Close';
+import PlayArrowIcon from '@mui/icons-material/PlayArrow';
+import ScienceOutlinedIcon from '@mui/icons-material/ScienceOutlined';
 import { mapCenteredSx } from '../utils/mapCentered';
 
 /** Why we are offering Preview — the two situations read very differently to the user. */
@@ -32,30 +37,53 @@ interface Props {
  */
 export function PreviewPrompt({ reason, resortName, isMobile, onAccept, onDecline }: Props) {
   const { t } = useTranslation();
+  const id = useId();
   return (
-    <Dialog open={!!reason} onClose={onDecline} maxWidth="xs" sx={mapCenteredSx(isMobile, '& .MuiDialog-container')}>
-      <DialogTitle sx={{ fontWeight: 800 }}>{t('preview.promptTitle')}</DialogTitle>
+    <Dialog
+      open={!!reason}
+      onClose={onDecline}
+      aria-labelledby={`${id}-title`}
+      aria-describedby={`${id}-reason ${id}-simulation`}
+      maxWidth="xs"
+      fullWidth
+      slotProps={{ paper: { sx: { borderRadius: 3 } } }}
+      sx={mapCenteredSx(isMobile, '& .MuiDialog-container')}
+    >
+      <DialogTitle id={`${id}-title`} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, fontWeight: 800, py: 1 }}>
+        {t('preview.promptTitle')}
+        <IconButton aria-label={t('common.close')} onClick={onDecline} size="small" sx={{ width: 40, height: 40, flexShrink: 0 }}>
+          <CloseIcon fontSize="small" />
+        </IconButton>
+      </DialogTitle>
       <DialogContent>
-        <DialogContentText>
+        <DialogContentText id={`${id}-reason`} sx={{ color: 'text.primary' }}>
           {reason === 'far'
             ? t('preview.promptFar', { resort: resortName })
             : t('preview.promptNoFix')}
         </DialogContentText>
-        <DialogContentText sx={{ mt: 1.5 }} variant="body2">
-          {t('preview.promptHint')}
-        </DialogContentText>
+        <Box sx={{
+          display: 'flex', alignItems: 'flex-start', gap: 1, mt: 2, p: 1.25, borderRadius: 2,
+          border: '1px solid var(--sim)', bgcolor: 'action.hover',
+        }}>
+          <ScienceOutlinedIcon fontSize="small" sx={{ flexShrink: 0, color: 'text.secondary' }} />
+          <DialogContentText id={`${id}-simulation`} variant="body2" sx={{ fontWeight: 700, color: 'text.primary' }}>
+            {t('preview.simulationNotice')}
+          </DialogContentText>
+        </Box>
+        <DialogContentText sx={{ mt: 1 }} variant="body2">{t('preview.promptHint')}</DialogContentText>
       </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2 }}>
-        <Button onClick={onDecline} color="inherit" sx={{ textTransform: 'none', fontWeight: 700 }}>
-          {t('preview.promptDecline')}
-        </Button>
+      <DialogActions disableSpacing sx={{ flexDirection: 'column', gap: 0.5, px: 3, pb: 2 }}>
         <Button
           onClick={onAccept}
           variant="contained"
-          startIcon={<PlayCircleOutlineIcon />}
-          sx={{ textTransform: 'none', fontWeight: 700, borderRadius: 5 }}
+          fullWidth
+          startIcon={<PlayArrowIcon />}
+          sx={{ textTransform: 'none', fontWeight: 700, borderRadius: 2, minHeight: 44 }}
         >
           {t('preview.promptAccept')}
+        </Button>
+        <Button fullWidth onClick={onDecline} color="inherit" sx={{ textTransform: 'none', fontWeight: 700, minHeight: 44 }}>
+          {t('preview.promptDecline')}
         </Button>
       </DialogActions>
     </Dialog>

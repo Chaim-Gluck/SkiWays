@@ -1799,8 +1799,8 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
   folds in custom nodes/edges but **not** the closed set (closures are resolved per-plan from
   `closedKeys`), so the card was the single place in the app that would advertise, as the resort's
   longest run, a piste the user had just marked closed. It now takes `closedKeys` and resolves them
-  the same way, and toggling a closure clears any computed runs — a stale answer to a changed
-  question, exactly as the "allow poling" checkbox already did.
+  the same way. The result is keyed by the graph, relevant preferences, and closures; changing
+  any of them makes the previous result stale and triggers a fresh search while Longest is active.
 - **`allowPoling` is a *scoring* rule, not a *feasibility* rule — do not thread it into `edgeCost`.**
   It decides whether a shallow named piste still **counts as skiing** when maximising a descent; it
   never makes an edge usable that wasn't. Verified fleet-wide (`files/longestnav.mts`): replaying
@@ -1929,8 +1929,9 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
   penalty or a toggle.
 
 ## UI / styling (see docs/STYLE_GUIDE.md)
-- **UI = Material UI (MUI) + a shared light/dark theme.** Source of truth: `src/theme.tsx`
-  (+ `src/theme-context.ts`), which builds the MUI theme AND mirrors it to CSS vars
+- **UI = Material UI (MUI) + a shared light/dark theme.** `src/themeStyles.ts` defines
+  the MUI theme, including contained-primary buttons and selected bottom tabs.
+  `src/theme.tsx` applies the theme and mirrors tokens to CSS vars
   (`--bg/--panel/--text/--accent/--glass/…`) so MapLibre-coupled overlays follow the theme.
 - **Going forward, new/changed UI uses MUI components + theme tokens (per the style guide),
   not ad-hoc CSS**, whenever possible.
@@ -1968,13 +1969,12 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
   became **Plan / Options** — the latter *replacing* the separate pinned "Route options" section
   above, so the two are now one card. Five rules came out of doing it:
   - **Reuse the existing selector; never add a parallel one.** The Plan strip's value **is**
-    `openSection`, clamped to `plan|routes`. All seven `setOpenSection('routes')` call sites (after
-    a search, after picking an option, reroute, the preview's Details, the options FAB) already
-    meant "show me the results", so the strip inherited every one of them and cannot drift out of
-    step. A second `useState` would have had to be threaded to all seven by hand. `mobileTab` still
-    folds `routes` into `plan`, so the bottom nav is untouched.
+    `openSection`, clamped to `plan|routes`. Successful searches show the floating map preview
+    first; the preview's Details, the Options tab and the desktop options FAB open the comparison.
+    Failed searches still open the panel with recovery actions. Route details expand inline and
+    use the same chevron to collapse. `mobileTab` folds `routes` into `plan`.
   - **Clamp when the second tab cannot exist.** Options only render when
-    `plan && (noLiftFreeRoute || routes.length)`. Without the clamp, clearing a route or changing
+    `plan && (plan.error || plan.routes.length)`. Without the clamp, clearing a route or changing
     resort while `openSection === 'routes'` leaves a blank card. The **strip stays put** and the
     empty tab is `disabled`, not hidden: a strip that appears when results arrive shoves the card
     down 40 px at exactly the moment the user is reading it, which is the same "nothing may jump"
@@ -2035,9 +2035,9 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
   *not* filling the form in, typically because someone is lost. It is now a `Fab size="small"`
   directly under Locate in the map stack - the two answer the same question ("where am I") - and,
   critically, that stack is the one place a **mobile** user can reach without opening a card, since
-  the Plan and Options FABs are `!isMobile`. Its `Menu` moved with it and anchors bottom-right of
-  the FAB. The stack's `position/top/right` stay an **inline style**, not `sx`, so the RTL emotion
-  plugin cannot flip it away from the map's edge.
+  the Plan and Options FABs are `!isMobile`. Its popover aligns with the top-right of the
+  stack, not below the Share button. The stack's `position/right` stay an **inline style**,
+  not `sx`, so the RTL emotion plugin cannot flip it away from the map's edge.
 - **A card can be a HOME for a topic rather than one feature.** "Longest runs" was a card for a
   single button. It is now **This resort**, with
   **Longest / Iconic routes / Stats** - the same tab mechanism as above, but the tab value is local
@@ -2127,16 +2127,11 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
   On mobile the accordion header is dropped (`AccordionSection`'s `bare` prop): the tab you just
   tapped already names the section, so the header is a second copy of it above a chevron that
   expands something already expanded.
-- **On mobile, "compute" must not steal the sheet from the result it just computed.** The Longest
-  run flow had its two behaviours exactly **inverted**: `computeLongestRun` closed the sheet
-  unconditionally, so asking for the three longest runs threw the user onto the map *before* they
-  could compare them, while `onShowOnMap` — the button literally named "Show on map" — was the one
-  that never revealed the map. Finding now keeps the list up and only `onShowOnMap` closes the sheet
-  (mobile only; on desktop the panel is a sidebar and closing it is pure loss). Once the sheet is
-  gone the run is an anonymous highlight, so `LongestPreview` mirrors `RoutePreview`'s floating card
-  — prev/next, distance/descent, start→end, **Details** to reopen the sheet, dismiss, and a primary
-  action that skis *that* run. Reuse the existing preview pattern for any future "we hid the panel
-  to show you the map" case; the identity of what is highlighted has to survive the jump.
+- **Longest opens map-first, but recalculation must not close Details.** Selecting Longest from
+  the Resort task list calculates the results and reveals `LongestPreview` without starting
+  navigation. **Details** or the Resort tab reopens the panel; changing poling recalculates in
+  place. **Show on map** returns to the selector, where **Ski this run** is the only entry point
+  to planning that descent. Closing the selector hides the highlight without clearing results.
 - **i18next must be initialised WITH the stored language — a provider effect is too late.**
   `changeLanguage` is async, so initialising `lng:'en'` and letting `LanguageProvider` correct it
   leaves a window in which `t()` still answers in English. Anything resolving a string *eagerly*
@@ -2710,8 +2705,8 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
   codepoint that can never occur in an OSM name) as an ordinary param into `step.piste.badgeName` /
   `badgeOnly`, and `NavOverlay.stepNodes` splits on it. The unquoted `{{name}}` is deliberate: the
   shield already delimits the name, so `step.piste.name`'s quotes would be a second frame. A step
-  with **no** slot (a lift, a traverse) falls back to badge-then-text, which is right - inlining a
-  gondola glyph mid-sentence adds nothing. **Lifts get the same treatment** (`step.liftUpBadge`
+  with **no** slot (an in-progress lift start or a traverse) falls back to badge-then-text.
+  **Lifts use an inline gondola** (`step.liftUpBadge`
   etc.), and the badge form additionally drops the lift *type*: the glyph already says "lift", and
   "Take "Tapis Roulant Grostè Express - Fortini" (gondola) up" is exactly what forced an ellipsis.
   The type survives in the step list, where the detail belongs.

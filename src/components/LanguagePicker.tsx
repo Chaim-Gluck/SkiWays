@@ -1,41 +1,27 @@
-import { useState } from 'react';
-import IconButton from '@mui/material/IconButton';
-import Menu from '@mui/material/Menu';
-import MenuItem from '@mui/material/MenuItem';
-import Tooltip from '@mui/material/Tooltip';
+import { useId, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { IconButton, Tooltip } from '@mui/material';
 import LanguageIcon from '@mui/icons-material/Language';
-import { LANGUAGES, type Language } from '../i18n/config';
-import { useLanguage } from '../i18n/language-context';
+import { MorePopover } from './MorePopover';
+import { useLanguageChoices } from './useLanguageChoices';
 
-/**
- * Language picker for the AppBar.
- *
- * Deliberately an icon, not a word: someone who cannot read the current language still has to be
- * able to find it. Each option is written in its own language for the same reason.
- */
+/** Keep the desktop language control one click away and readable from either language. */
 export function LanguagePicker() {
-  const { language, setLanguage } = useLanguage();
+  const { t } = useTranslation();
+  const menuId = useId();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-
-  const pick = (lng: Language) => {
-    setLanguage(lng);
-    setAnchor(null);
-  };
-
+  const close = () => setAnchor(null);
+  const items = useLanguageChoices(close);
+  const title = t('app.languagePicker');
   return (
     <>
-      <Tooltip title="Language / שפה">
-        <IconButton onClick={(e) => setAnchor(e.currentTarget)} aria-label="Language">
+      <Tooltip title={title}>
+        <IconButton onClick={event => setAnchor(event.currentTarget)} aria-label={title} aria-haspopup="menu"
+          aria-expanded={Boolean(anchor)} aria-controls={anchor ? menuId : undefined}>
           <LanguageIcon />
         </IconButton>
       </Tooltip>
-      <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}>
-        {(Object.keys(LANGUAGES) as Language[]).map((lng) => (
-          <MenuItem key={lng} selected={lng === language} onClick={() => pick(lng)} lang={lng}>
-            {LANGUAGES[lng]}
-          </MenuItem>
-        ))}
-      </Menu>
+      <MorePopover id={menuId} page="language" title={title} anchor={anchor} items={items} onClose={close} />
     </>
   );
 }

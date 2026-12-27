@@ -15,6 +15,7 @@ import { assessMadonnaRouting } from '../src/dev/madonnaRestrictions';
 import { trialDecision, usableTrialAssessment } from '../src/dev/statusTrial';
 import type { ResortGraph } from '../src/types/domain';
 import { ClosedPanel } from '../src/components/ClosedPanel';
+import { ResortClosureNotice } from '../src/components/ResortClosureNotice';
 import { LiveStatusSettingsDialog } from '../src/components/LiveStatusSettingsDialog';
 import { DEFAULT_PREFERENCES } from '../src/config/defaults';
 
@@ -24,28 +25,75 @@ const FETCHED = '2026-11-18T10:04:00.000Z';
 const escaped = (value: string) => renderToStaticMarkup(<>{value}</>);
 const graph: ResortGraph = JSON.parse(readFileSync(new URL('../public/resorts/madonna-di-campiglio/graph.json', import.meta.url), 'utf8'));
 
+test('the resort reminder keeps the warning and available actions in both languages', async () => {
+  const officialUrl = 'https://example.com/resort-status';
+  const onAction = () => assert.fail('Rendering must not trigger an action');
+  for (const [lng, catalogue, dir] of [['en', en, 'ltr'], ['he', he, 'rtl']] as const) {
+    const i18n = createInstance();
+    await i18n.init({ lng, resources: { [lng]: { translation: catalogue } }, interpolation: { escapeValue: false } });
+    const render = (withActions: boolean) => renderToStaticMarkup(
+      <I18nextProvider i18n={i18n}>
+        <ResortClosureNotice dir={dir} onDismiss={onAction}
+          officialUrl={withActions ? officialUrl : undefined} onOpenClosed={withActions ? onAction : undefined} />
+      </I18nextProvider>,
+    );
+    const notice = render(true);
+    assert(notice.includes(`dir="${dir}"`));
+    assert(notice.includes(escaped(catalogue.app.statusNotice.title)));
+    assert(notice.includes(escaped(catalogue.app.statusNotice.text)));
+    assert(notice.includes(`href="${officialUrl}"`));
+    assert(notice.includes(escaped(catalogue.app.routes.checkClosures)));
+    assert(notice.includes(`aria-label="${escaped(catalogue.common.dismiss)}"`));
+    assert(!notice.includes(escaped(catalogue.closed.manualTip)));
+    const warningOnly = render(false);
+    assert(!warningOnly.includes(escaped(catalogue.app.routes.checkClosures)));
+    assert(!warningOnly.includes(escaped(catalogue.app.statusNotice.hrefLabel)));
+  }
+});
+
 test('Closed today puts live refresh before the closure lists and hides it when not enabled', async () => {
   const i18n = createInstance();
   await i18n.init({ lng: 'en', resources: { en: { translation: en } } });
-  const renderClosed = (busy?: boolean) => renderToStaticMarkup(
+  const renderClosed = (busy?: boolean, inline = false, applied = inline) => renderToStaticMarkup(
     <I18nextProvider i18n={i18n}>
-      <ClosedPanel closedKeys={['lift:Manual closure']} closable={[]}
+      <ClosedPanel closedKeys={['lift:Manual closure']} closable={[{ key: 'lift:Manual closure', kind: 'lift', label: 'Manual closure' }]}
         onClose={() => {}} onReopen={() => {}} onReopenAll={() => {}} onLocate={() => {}}
-        localStatusTrial={busy !== undefined} reportedClosures={[{ id: 'operator', kind: 'lift', name: 'Operator closure' }]}
+        operatorReport={inline && <p>Sample operator report row</p>} liveStatusApplied={applied}
+        localStatusTrial={busy !== undefined} reportedClosures={busy === undefined ? []
+          : [{ id: 'operator', kind: 'lift', name: 'Operator closure' }]}
         liveStatusRefresh={busy === undefined ? undefined : { busy, refresh: () => assert.fail('Render must not refresh') }} />
     </I18nextProvider>,
   );
   const label = escaped(en.statusPilot.refresh);
   const active = renderClosed(false);
   assert(active.includes(label));
+  assert(active.includes(escaped(en.liveStatus.outageHeading)));
+  assert(active.includes('Manual closures · 1'));
+  assert(!active.includes(escaped(en.closed.manualTip)));
   assert(active.includes('Applied operator closures (1)'));
   assert.match(active, /aria-expanded="false" aria-controls="[^"]+"/);
-  assert(active.indexOf(label) < active.indexOf('Operator closure'));
-  assert(active.indexOf('Operator closure') < active.indexOf('Manual closure'));
-  assert(!renderClosed(undefined).includes(label));
+  const operatorRow = active.indexOf('>Operator closure<');
+  const manualRow = active.indexOf('>Manual closure<');
+  assert(active.indexOf(label) < operatorRow);
+  assert(manualRow > operatorRow);
+  const manual = renderClosed(undefined);
+  assert(!manual.includes(label));
+  assert(manual.includes(escaped(en.closed.manualOnly)));
+  assert(!manual.includes(escaped(en.liveStatus.operatorReport)));
   const [busyButton] = renderClosed(true).match(/<button[^>]*>/g) ?? [];
   assert(busyButton, 'The refresh button remains visible while loading');
   assert.match(busyButton, /disabled=""/);
+  const inline = renderClosed(false, true);
+  assert.equal(inline.match(/Applied operator closures \(1\)/g)?.length, 1);
+  assert(inline.includes(escaped(en.liveStatus.reportTab)));
+  assert.match(inline, /<button(?=[^>]*role="tab")(?=[^>]*aria-selected="true")(?=[^>]*id="[^"]+-report")/);
+  assert.match(inline, /<button(?=[^>]*role="tab")(?=[^>]*aria-selected="false")(?=[^>]*id="[^"]+-manual")/);
+  assert.match(inline, /<div(?=[^>]*role="tabpanel")(?=[^>]*id="[^"]+-manual-panel")[^>]*hidden=""/);
+  assert(inline.indexOf('Sample operator report row') < inline.indexOf('Applied operator closures (1)'));
+  assert(!inline.includes(escaped(en.liveStatus.operatorReport)));
+  assert(!inline.includes('role="dialog"'));
+  assert(!inline.includes('View operator report'));
+  assert(!renderClosed(false, true, false).includes('Applied operator closures (1)'));
 });
 
 test('the live-status form shows the single saved switch and resort coverage in both languages', async () => {
@@ -58,7 +106,7 @@ test('the live-status form shows the single saved switch and resort coverage in 
     await i18n.init({ lng: language, resources: { [language]: { translation: catalogue } }, interpolation: { escapeValue: false } });
     const html = renderToStaticMarkup(
       <I18nextProvider i18n={i18n}><ThemeProvider theme={theme}>
-        <LiveStatusSettingsDialog open dir={dir} useLiveStatus={enabled}
+        <LiveStatusSettingsDialog open useLiveStatus={enabled}
           supported={[{ id: 'madonna-di-campiglio', name: 'Madonna di Campiglio' }]}
           unsupported={[{ id: 'verbier', name: 'Verbier' }]}
           onClose={() => {}} onSave={() => assert.fail('Opening settings must not save')} />
@@ -66,10 +114,14 @@ test('the live-status form shows the single saved switch and resort coverage in 
     );
     assert(html.includes(`dir="${dir}"`));
     for (const text of [
-      catalogue.liveStatus.title, catalogue.liveStatus.setting, catalogue.liveStatus.detail,
+      catalogue.liveStatus.title, catalogue.liveStatus.setting,
       catalogue.liveStatus.supported, catalogue.liveStatus.notSupported,
-      catalogue.common.save, catalogue.common.cancel, 'Madonna di Campiglio', 'Verbier',
+      catalogue.liveStatus.saveSettings, 'Madonna di Campiglio', 'Verbier',
     ]) assert(html.includes(escaped(text)), text);
+    assert(html.includes(`aria-label="${escaped(catalogue.common.close)}"`));
+    assert(!html.includes(`>${escaped(catalogue.common.cancel)}<`));
+    assert.match(html, /<ul[^>]*aria-labelledby="live-status-not-supported"[^>]*><li><bdi>Verbier<\/bdi><\/li><\/ul>/);
+    assert.doesNotMatch(html, /<details\b|Partial routing coverage|כיסוי חלקי/);
     const switches = html.match(/<input[^>]*role="switch"[^>]*>/g) ?? [];
     assert.equal(switches.length, 1);
     assert.equal(switches[0].includes('checked=""'), enabled);
@@ -102,7 +154,7 @@ function fixture(): MadonnaPreview {
 
 async function render(
   snapshot: MadonnaPreview, now: number, language = 'en', error: MadonnaStatusPreview['error'] = null, enabled = false,
-  displayOnly = false, snapshotBlocked = error !== null && error !== 'rateLimited',
+  displayOnly = false, snapshotBlocked = error !== null && error !== 'rateLimited', detailDialog = false,
 ) {
   const i18n = createInstance();
   await i18n.init({ lng: language, resources: { en: { translation: en }, he: { translation: he } }, interpolation: { escapeValue: false } });
@@ -127,7 +179,7 @@ async function render(
     current: (mode = 'now', at = now) => trialDecision(assessMadonnaRouting(activeSnapshot, graph, at), enabled, mode, at, MADONNA_TRIAL),
   };
   const html = renderToStaticMarkup(
-    <I18nextProvider i18n={i18n}><MadonnaStatusPilot preview={preview} trial={displayOnly ? undefined : trial} /></I18nextProvider>,
+    <I18nextProvider i18n={i18n}><MadonnaStatusPilot preview={preview} trial={displayOnly ? undefined : trial} detailDialog={detailDialog} /></I18nextProvider>,
   );
   assert.equal(refreshes, 0);
   return html;
@@ -159,6 +211,36 @@ test('Madonna keeps the complete preview without duplicating the settings switch
   assert(!html.includes(escaped(en.statusPilot.refresh)));
   assert(!html.includes(escaped(en.madonnaTrial.active)));
   assert(!html.includes(escaped(en.madonnaPilot.refreshRecommended)));
+});
+
+test('Madonna puts both terrain sections in each area and keeps report information collapsed', async () => {
+  const html = (await render(fixture(), Date.parse('2026-11-18T10:10:00.000Z'), 'en', null, true))
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/g, '');
+  const disclosures = [...html.matchAll(/<details([^>]*)><summary[^>]*>(.*?)<\/summary>/g)];
+  assert.deepEqual(disclosures.map(([, , heading]) => heading.replace(/<\/?bdi>/g, '')), [
+    'Madonna di Campiglio', 'Pinzolo', 'Folgarida-Marilleva', en.madonnaPilot.reportDetails,
+  ]);
+  assert.deepEqual(disclosures.map(([, attrs]) => /\bopen=""/.test(attrs)), [true, false, false, false]);
+  for (const [index, area] of ['Madonna di Campiglio', 'Pinzolo', 'Folgarida-Marilleva'].entries()) {
+    const section = html.slice(disclosures[index].index, disclosures[index + 1].index);
+    assert(section.includes(`aria-label="${area}: Lifts / services (`));
+    assert(section.includes(`aria-label="${area}: Pistes / activities (`));
+  }
+  assert.match(html.slice(0, disclosures[0].index), /Retrieved \(resort time\): lifts .* · pistes .*Operator update time: not provided/);
+  assert.equal((html.match(/role="alert"/g) ?? []).length, 1);
+});
+
+test('the Closed report leads with rows and still leads with a warning for previous reports', async () => {
+  const snapshot = fixture();
+  const now = Date.parse('2026-11-18T10:10:00.000Z');
+  const renderReport = (at: number) => render(snapshot, at, 'en', null, true, false, false, true);
+  const fresh = await renderReport(now);
+  assert(!fresh.includes('role="alert"'));
+  assert(fresh.indexOf('Retrieved (resort time)') > fresh.indexOf(escaped(en.madonnaPilot.reportDetails)));
+  const previous = await renderReport(Date.parse('2026-11-18T23:00:00.000Z'));
+  assert.match(previous, /role="alert"/);
+  assert(previous.indexOf(escaped(en.madonnaPilot.reason['different-day'])) < previous.indexOf('Madonna di Campiglio'));
+  assert(previous.includes(escaped(en.madonnaPilot.previousState.closed)));
 });
 
 test('Madonna shows name, number and status while hiding row details by default', async () => {
@@ -210,6 +292,7 @@ test('Madonna colors the reported state independently of whether a report is usa
   };
   const initial = await render(snapshot, now);
   assert.match(color(initial, 'Reported open') ?? '', /\bMuiChip-colorSuccess\b/);
+  assert.match(color(initial, 'Reported open') ?? '', /\bMuiChip-filled\b/);
   assert.match(color(initial, 'Reported closed') ?? '', /\bMuiChip-colorError\b/);
   const failed = await render(snapshot, now, 'en', 'upstream');
   assert.match(color(failed, 'Last reported open') ?? '', /\bMuiChip-colorSuccess\b/);

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { DEFAULT_PREFERENCES } from '../src/config/defaults';
 import { routeForEdges } from '../src/routing/plan';
 import { graphWithRouteStart } from '../src/routing/routeStart';
-import { matchSavedPlacePin, resolveSavedPlace } from '../src/routing/savedPlace';
+import { matchSavedPlacePin, resolveSavedPlace, savedPlaceAnchorForPoint } from '../src/routing/savedPlace';
 import { emptyMeasured } from '../src/state/measuredSpeeds';
 import { backupAllowsOffPiste, decodeSavedBackup, encodeSavedBackup, savedChanges } from '../src/state/savedBackup';
 import { applyBrowserSavedChanges, browserRecords, migrateSavedRecords, SAVED_KEYS } from '../src/state/savedStorage';
@@ -32,6 +32,22 @@ const edge: GraphEdge = {
 const graph: ResortGraph = {
   resortId, nodes: [from, to], edges: [edge], points: [], generatedAt: '2026-12-26T00:00:00Z', warnings: [],
 };
+
+test('a selected point saves its stable graph anchor, not a virtual node or a nearby piste', () => {
+  assert.deepEqual(savedPlaceAnchorForPoint(graph, to.id), { nodeId: to.id, point: to.point });
+  const selected = { lon: 10, lat: 46.00001, ele: null }; // Deliberate pin about 1 m from the station.
+  const virtual = { nodeId: 'route-start-1', candidate: { edge, point: selected } };
+  const anchor = savedPlaceAnchorForPoint(graph, virtual.nodeId, virtual);
+  assert.deepEqual(anchor, { edgeId: edge.id, point: selected });
+  const matched = resolveSavedPlace(graph, { ...anchor!, id: 'pin', resortId, name: 'Meeting spot' });
+  assert.equal(matched?.kind, 'piste');
+  assert(matched?.kind === 'piste' && matched.candidate.edge.id === edge.id);
+  assert(graphWithRouteStart(graph, { nodeId: 'reopened', candidate: matched.candidate }));
+  assert.equal(savedPlaceAnchorForPoint(graph, virtual.nodeId), null);
+  assert.equal(savedPlaceAnchorForPoint(graph, virtual.nodeId, {
+    ...virtual, candidate: { edge: { ...edge, kind: 'lift' }, point: selected },
+  }), null);
+});
 
 test('imports the original browser keys only once, after private storage acknowledges the write', async () => {
   const legacy = { [SAVED_KEYS.theme]: 'light', [SAVED_KEYS.places]: JSON.stringify([place]), unrelated: 'keep' };

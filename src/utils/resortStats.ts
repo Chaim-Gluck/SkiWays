@@ -1,4 +1,14 @@
-import type { ResortGraph, LiftType, PisteColor } from '../types/domain';
+import type { GraphEdge, GraphNode, ResortGraph, LiftType, PisteColor } from '../types/domain';
+
+export interface ElevationEndpoint {
+  nodeId: string;
+  lon: number;
+  lat: number;
+  meters: number;
+  name?: string;
+  kind?: 'liftTop' | 'pisteTop' | 'pisteBottom';
+  offPiste: boolean;
+}
 
 /**
  * Resort figures counted from the routing graph we actually ship.
@@ -20,6 +30,8 @@ export interface ResortStats {
   /** Range over skiable ground, not over every node - see `resortStats`. */
   lowEle: number;
   highEle: number;
+  lowest: ElevationEndpoint | null;
+  highest: ElevationEndpoint | null;
   nodeCount: number;
   edgeCount: number;
 }
@@ -130,27 +142,45 @@ export function resortStats(graph: ResortGraph): ResortStats {
     byColor.set(c, (byColor.get(c) ?? 0) + e.lengthM);
   }
 
-  let lowEle = Infinity;
-  let highEle = -Infinity;
   // Range over SKIABLE ground only. Walking every node lets a valley station you can neither ski
   // to nor ski from set the low point - Madonna's 790 m is the Pinzolo gondola base and Verbier's
   // 483 m is Riddes-Iserables, which is public transport, not a ski lift. A vertical drop is a
   // skiing statistic, so the honest population is nodes touching a real mapped run. Off-piste
   // counts (it is terrain a skier descends, just unpatrolled); areas and the app's own synthetic
   // plumbing do not.
-  const skiable = new Set<string>();
+  const skiable = new Map<string, GraphEdge[]>();
   for (const e of graph.edges) {
     if (e.kind !== 'piste' || e.area || e.synthetic) continue;
-    skiable.add(e.from);
-    skiable.add(e.to);
+    for (const id of new Set([e.from, e.to])) {
+      const edges = skiable.get(id);
+      if (edges) edges.push(e);
+      else skiable.set(id, [e]);
+    }
   }
+  let lowNode: GraphNode | undefined;
+  let highNode: GraphNode | undefined;
   for (const n of graph.nodes) {
     if (!skiable.has(n.id)) continue;
     const ele = n.point.ele;
     if (typeof ele !== 'number' || !Number.isFinite(ele)) continue;
-    if (ele < lowEle) lowEle = ele;
-    if (ele > highEle) highEle = ele;
+    if (ele < (lowNode?.point.ele ?? Infinity)) lowNode = n;
+    if (ele > (highNode?.point.ele ?? -Infinity)) highNode = n;
   }
+  const endpoint = (node: GraphNode | undefined, high: boolean): ElevationEndpoint | null => {
+    if (!node || node.point.ele == null) return null;
+    const edges = skiable.get(node.id) ?? [];
+    const role = high ? 'piste_top' : 'piste_bottom';
+    const namedStation = graph.points.some(p => p.nodeId === node.id && p.type === 'lift_top')
+      ? graph.edges.find(e => e.kind === 'lift' && !e.isDownload && e.to === node.id && e.liftName) : undefined;
+    const namedPiste = graph.points.some(p => p.nodeId === node.id && p.type === role)
+      ? edges.find(e => (high ? e.from : e.to) === node.id && e.pisteName) : undefined;
+    return {
+      nodeId: node.id, lon: node.point.lon, lat: node.point.lat, meters: node.point.ele,
+      name: namedStation?.liftName ?? namedPiste?.pisteName ?? node.name,
+      kind: namedStation ? 'liftTop' : namedPiste ? (high ? 'pisteTop' : 'pisteBottom') : undefined,
+      offPiste: edges.length > 0 && edges.every(e => e.offPiste),
+    };
+  };
 
   return {
     liftCount: total,
@@ -167,8 +197,10 @@ export function resortStats(graph: ResortGraph): ResortStats {
         runs: runsByColor.get(color) ?? 0,
       })),
     offPisteM,
-    lowEle: Number.isFinite(lowEle) ? lowEle : 0,
-    highEle: Number.isFinite(highEle) ? highEle : 0,
+    lowEle: lowNode?.point.ele ?? 0,
+    highEle: highNode?.point.ele ?? 0,
+    lowest: endpoint(lowNode, false),
+    highest: endpoint(highNode, true),
     nodeCount: graph.nodes.length,
     edgeCount: graph.edges.length,
   };

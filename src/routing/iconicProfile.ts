@@ -27,6 +27,7 @@ export function measureIconicProfile(graph: ResortGraph, preset: IconicRouteOver
     finishM,
     netM: startM === null || finishM === null ? null : Math.round(finishM - startM),
     distanceM: route.stats.totalDistanceM,
+    ascentM: route.stats.ascentM,
     descentM: route.stats.descentM,
     liftM,
     colors,

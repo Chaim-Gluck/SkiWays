@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { DEFAULT_PREFERENCES } from '../src/config/defaults';
 import { resolveClosedEdgeIds } from '../src/routing/closures';
@@ -6,6 +7,7 @@ import { edgeCost } from '../src/routing/cost';
 import { planRoutes, routeForNavigation } from '../src/routing/plan';
 import { findRouteStart, graphWithRouteStart, type TapDistancePx } from '../src/routing/routeStart';
 import { haversineM } from '../src/utils/geo';
+import { pointNameForNode } from '../src/utils/pointNames';
 import type { GraphEdge, GraphNode, ResortGraph } from '../src/types/domain';
 
 const a: GraphNode = { id: 'a', kind: 'lift_station', point: { lon: 10, lat: 46, ele: 1200 } };
@@ -28,6 +30,23 @@ function graph(nodes: GraphNode[], edges: GraphEdge[]): ResortGraph {
 function tapScale(tap: GraphNode['point'], pixelsPerM = 1): TapDistancePx {
   return point => haversineM(tap, { ...point, ele: null }) * pixelsPerM;
 }
+
+test('map pins on named stations and piste endpoints can use the same point name as search', () => {
+  const resort: ResortGraph = JSON.parse(readFileSync(new URL('../public/resorts/madonna-di-campiglio/graph.json', import.meta.url), 'utf8'));
+  for (const name of ['Fortini Express (bottom)', '49 Zeledria (top)']) {
+    const point = resort.points.find(item => item.name.startsWith(name));
+    assert.ok(point);
+    const node = resort.nodes.find(item => item.id === point.nodeId);
+    assert.ok(node);
+    assert.equal(node.name, undefined);
+    for (const allowLift of [true, false]) {
+      const match = findRouteStart(resort, node.point, 32, allowLift, tapScale(node.point, 4));
+      assert.equal(match.node?.id, node.id);
+      assert.equal(pointNameForNode(resort.points, match.node!.id), point.name);
+    }
+  }
+  assert.equal(pointNameForNode(resort.points, 'unmapped-node'), undefined);
+});
 
 test('map taps prefer an endpoint within 28 pixels and 60 m without changing GPS matching', () => {
   const base = graph([a, b], [edge('run', b, a)]);

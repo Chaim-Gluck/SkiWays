@@ -33,6 +33,10 @@ import VolumeOffIcon from '@mui/icons-material/VolumeOff';
 import VolumeUpIcon from '@mui/icons-material/VolumeUp';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import HourglassEmptyIcon from '@mui/icons-material/HourglassEmpty';
+import GpsNotFixedIcon from '@mui/icons-material/GpsNotFixed';
+import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined';
+import { GondolaIcon } from './GondolaIcon';
+import CircularProgress from '@mui/material/CircularProgress';
 
 interface StepInfo {
   current?: DisplayStep;
@@ -55,11 +59,16 @@ function simulatedPosition(path: RoutePath, s: number, speed: number, advanceMps
 
 interface Props {
   step?: StepInfo;
+  /** Actual snapped leg, since the display step can group a lift with its ski-out connector. */
+  legKind?: DisplayStep['kind'];
   remaining?: { distM: number; timeS: number };
   etaClock?: string;
   speedMps?: number | null;
   offRoute: boolean;
   waiting: boolean;
+  /** A confirmed live arrival for this route; a missing next turn is not confirmation. */
+  arrived?: boolean;
+  destinationLabel?: string;
   voice?: {
     status: NavigationVoiceStatus;
     menuId: string;
@@ -68,9 +77,10 @@ interface Props {
     restartPreview: () => void;
   };
   onExit: () => void;
+  onReviewRoute?: () => void;
   onReroute: () => void;
   routeWarning?: TextRef;
-  waypointLabel?: string;
+  rerouting?: boolean;
   canReroute?: boolean;
   rerouteUnavailable?: string;
   nativePreview?: { s: number; skipBoundary?: number; playing: boolean; busy: boolean; control: (command: PreviewCommand, factor?: number) => void };
@@ -105,7 +115,8 @@ function splitDist(m: number, t: TFunction): { value: string; unit: string } {
     ? { value: (m / 1000).toFixed(1), unit: t('units.short.km') }
     : { value: String(Math.round(m / 10) * 10), unit: t('units.short.metre') };
 }
-function fmtTime(s: number, t: TFunction): string {  const min = Math.round(s / 60);
+function fmtTime(s: number, t: TFunction): string {
+  const min = Math.round(s / 60);
   return min >= 60
     ? t('units.hourMin', { hours: Math.floor(min / 60), minutes: min % 60 })
     : t('units.min', { value: min });
@@ -118,8 +129,7 @@ function fmtTime(s: number, t: TFunction): string {  const min = Math.round(s / 
  * the number twice. The split is on the sentinel, never on a fixed offset or a word: the catalogue
  * owns the word order, and stripping display prose with a regex has bitten this file before.
  *
- * A step with no slot (a lift, a traverse) falls back to badge-then-text, which is why the badge is
- * emitted separately rather than assumed to be inline.
+ * Lift steps use the same slot for the gondola. A step with no slot falls back to badge-then-text.
  */
 function stepNodes(t: TFunction, st: DisplayStep | undefined, big?: boolean): ReactNode {
   if (!st) return '—';
@@ -159,6 +169,12 @@ const COLOR_HEX = NAV_COLOR_HEX;
 const NAV_BAR_BG = 'var(--nav-bar)';
 /** Secondary text on the same background. Replaces `text.secondary`, which inverts with the theme. */
 const NAV_BAR_MUTED = 'rgba(255,255,255,0.72)';
+const NAV_BAR_LINE = '1px solid rgba(255,255,255,0.28)';
+const NAV_ICON_SX = {
+  color: 'inherit',
+  '&:hover, &.Mui-focusVisible': { bgcolor: 'rgba(255,255,255,0.15)' },
+  '&.Mui-disabled': { color: 'rgba(255,255,255,0.35)' },
+} as const;
 
 /**
  * Which way the route swings at the upcoming transition, drawn as a Waze-style manoeuvre arrow.
@@ -187,7 +203,7 @@ function StepBadge({ step, big, inline }: { step?: DisplayStep; big?: boolean; i
   const { t } = useTranslation();
   if (!step) return null;
   const cls = `pbadge${big ? ' big' : ''}${inline ? ' inline' : ''}`;
-  if (step.kind === 'lift') return <span className={`${cls} lift`} title={t('nav.liftBadge')}>🚡</span>;
+  if (step.kind === 'lift') return <span className={`${cls} lift`} title={t('nav.liftBadge')}><GondolaIcon sx={{ width: '1em', height: '1em' }} /></span>;
   if (step.kind === 'connector') return null;
   const bg = COLOR_HEX[step.color ?? 'unknown'] ?? COLOR_HEX.unknown;
   const num = step.ref ?? pisteNumber(step.name);
@@ -196,8 +212,8 @@ function StepBadge({ step, big, inline }: { step?: DisplayStep; big?: boolean; i
 }
 
 export function NavOverlay({
-  step, remaining, etaClock, speedMps, offRoute, waiting, voice, onExit, onReroute, sim, nativePreview,
-  routeWarning, waypointLabel, canReroute = true, rerouteUnavailable,
+  step, legKind, remaining, etaClock, speedMps, offRoute, waiting, voice, onExit, onReroute, sim, nativePreview,
+  arrived, destinationLabel, routeWarning, rerouting = false, canReroute = true, rerouteUnavailable, onReviewRoute,
 }: Props) {
   const { t, i18n } = useTranslation();
   // The bottom bar is pinned to the physical corners in EVERY language (see the split-corner
@@ -213,14 +229,26 @@ export function NavOverlay({
   // pace, so "Normal" plays the route back at the speed the planner costed it at and the speed
   // circle shows the number a real run would show. A fixed 12 m/s dial is what made a red run
   // read 43 km/h for a skier whose model says 33.
-  const [webS, setSimS] = useState(0);
+  const [webProgress, setWebProgress] = useState<{ path: RoutePath; preview: boolean; s: number }>();
   const [webSkipBoundary, setWebSkipBoundary] = useState<number>();
   const [webPlaying, setPlaying] = useState(false);
+  const path = sim?.path;
+  const webS = webProgress && webProgress.path === path && webProgress.preview === preview ? webProgress.s : 0;
   const simS = nativePreview?.s ?? webS;
   const playing = nativePreview?.playing ?? webPlaying;
   const reviewRequired = !!routeWarning;
   const nativePlayback = !!nativePreview;
-  useEffect(() => { if (reviewRequired) setPlaying(false); }, [reviewRequired]);
+  const totalM = path?.totalM ?? 0;
+  const atPlaybackEnd = totalM > 0 && Number.isFinite(simS) && simS >= totalM;
+  const previewFinished = preview && !playing && !nativePreview?.busy && atPlaybackEnd;
+  // A blocked/off-route state takes precedence even if a playback or arrival signal is present.
+  const completion = reviewRequired || offRoute || rerouting ? null : previewFinished ? 'preview' : !preview && arrived ? 'live' : null;
+  const active = !reviewRequired && !offRoute && !rerouting && !waiting && !completion;
+  // Use the planned lift action: a snap at a boarding point is not proof of being aboard.
+  const lift = active && (legKind ?? step?.current?.kind) === 'lift' ? step?.current : undefined;
+  const maneuver = lift ?? step?.next;
+  const distance = active && step && step.distToNextM > 5 ? splitDist(step.distToNextM, t) : null;
+  useEffect(() => { if (reviewRequired || rerouting) setPlaying(false); }, [reviewRequired, rerouting]);
   const [speed, setSpeed] = useState(12); // m/s (DEV)
   const [factor, setFactor] = useState(1); // x modelled pace (Preview)
   const pace = sim?.pace;
@@ -233,12 +261,22 @@ export function NavOverlay({
   const nextSkip = useMemo(() => nextPreviewSkip(sim?.transitions ?? [], simS, preview, lastSkipBoundary),
     [sim?.transitions, simS, preview, lastSkipBoundary]);
   const skipTurn = () => {
-    if (!nextSkip || !sim?.path || reviewRequired || nativePreview?.busy) return;
+    if (!nextSkip || !sim?.path || reviewRequired || rerouting || nativePreview?.busy) return;
     if (nativePreview) { nativePreview.control('skip', factor); return; }
-    setSimS(nextSkip.target);
+    setWebProgress({ path: sim.path, preview, s: nextSkip.target });
     setWebSkipBoundary(nextSkip.boundary);
     const p = simulatedPosition(sim.path, nextSkip.target, playing ? displayMps : 0, playing ? advanceMps : 0);
     if (p) sim.onSim({ ...p, previewJump: preview });
+  };
+  const resetPlayback = () => {
+    if (!sim) return;
+    if (nativePreview) { nativePreview.control('reset'); return; }
+    setPlaying(false);
+    setWebProgress(undefined);
+    setWebSkipBoundary(undefined);
+    if (preview) voice?.restartPreview();
+    // Keep the simulated fix at the start rather than returning to "Waiting for location".
+    sim.onSim(preview && path ? simulatedPosition(path, 0, 0, 0) : null);
   };
 
   // Publish where the manoeuvre card ENDS, so the map's own controls (Layers, Legend) can sit level
@@ -276,7 +314,7 @@ export function NavOverlay({
   // Seed Preview at the route start so guidance doesn't wait for playback.
   useEffect(() => {
     setPlaying(false);
-    setSimS(0);
+    setWebProgress(undefined);
     setWebSkipBoundary(undefined);
     if (!preview || !sim?.path) return;
     sim.onSim(simulatedPosition(sim.path, 0, 0, 0));
@@ -284,28 +322,20 @@ export function NavOverlay({
   }, [preview, sim?.path]);
 
   useEffect(() => {
-    const path = sim?.path;
-    if (!playing || !path || reviewRequired || nativePlayback) return;
+    if (!playing || !sim || !path || reviewRequired || nativePlayback) return;
     const dt = 0.5;
     const id = window.setInterval(() => {
       const ns = Math.min(path.totalM, simS + advanceMps * dt);
-      setSimS(ns);
+      setWebProgress({ path, preview, s: ns });
       const p = simulatedPosition(path, ns, displayMps, advanceMps);
       if (p) sim.onSim(p);
       if (ns >= path.totalM) setPlaying(false);
     }, dt * 1000);
     return () => window.clearInterval(id);
-  }, [playing, advanceMps, displayMps, sim, simS, reviewRequired, nativePlayback]);
+  }, [playing, advanceMps, displayMps, sim, path, preview, simS, reviewRequired, nativePlayback]);
 
   return (
     <>
-      {/* Top: manoeuvre banner. Full-bleed and flush to the top edge, Waze-style, rather than a
-          floating rounded card - a card with gutters wastes the width where the one number a
-          moving skier needs has to be biggest.
-
-          Deliberately fixed dark navy rather than `background.paper`: this reads over the map
-          tiles, not over the panel, and the map does not change with the theme (same rule as the
-          other MapLibre-coupled visuals in the style guide). */}
       <Box
         sx={{
           position: 'absolute', left: 0, right: 0, top: 0, zIndex: 5,
@@ -320,97 +350,92 @@ export function NavOverlay({
           '@media (min-width: 821px)': { px: '260px' },
         }}
       >
-        {/* A floating card, inset on all four sides rather than flush to the top edge. Full-bleed
-            read as chrome and sat on top of the map's own controls; an inset card lets a sliver of
-            map show past every corner, which is what tells the eye it is an overlay and leaves the
-            controls beside it reachable. */}
         <Paper
           ref={bannerRef}
           elevation={8}
           sx={{
             pointerEvents: 'auto', width: '100%', maxWidth: 620,
             '@media (min-width: 821px)': { maxWidth: 460 },
-            borderRadius: 3, overflow: 'hidden',
-            bgcolor: offRoute || reviewRequired ? 'error.main' : NAV_BAR_BG,
+            borderRadius: 3, overflow: 'hidden', border: NAV_BAR_LINE,
+            bgcolor: reviewRequired || (offRoute && !rerouting) ? '#8d252c' : NAV_BAR_BG,
             color: '#fff',
           }}
         >
-          <Box sx={{ px: 1.75, py: 0.6, display: 'flex', alignItems: 'center', gap: 0.5 }}>
-          <Box sx={{ flex: 1, minWidth: 0 }}>
-          {routeWarning ? (
-            <Typography role="alert" sx={{ fontWeight: 700, fontSize: 16 }}>{tr(t, routeWarning)}</Typography>
-          ) : waiting ? (
-            <Typography sx={{ fontWeight: 800, fontSize: 18 }}>{t('nav.waitingLocation')}</Typography>
-          ) : offRoute ? (
-            <>
-              <Typography sx={{ fontWeight: 800, fontSize: 18 }}>⚠ {t('nav.offRoute')}</Typography>
-              <Typography variant="body2">{t('nav.offRouteHint')}</Typography>
-            </>
-          ) : (
-            /* The banner answers "what do I do next, and how far away is it" - so the manoeuvre
-               is the NEXT step and the distance to it is the largest thing on screen. The run you
-               are currently on is context, not instruction, so it lives on the chip under the
-               arrow on the map, which is where Waze puts the street you are on.
-
-               There is no "NEXT" caption: the turn arrow already says "this is ahead of you", so
-               the word was a label restating its own glyph, and it cost the column the width of
-               five uppercase letters. Size alone was never the thing carrying the hierarchy - the
-               arrow is. */
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-              {/* A fixed `minWidth` even though the caption is gone: it keeps the manoeuvre column
-                  a stable width, so the instruction beside it does not shift sideways every time
-                  the distance goes from "1.2 km" to "90 m". */}
-              <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 62, flexShrink: 0 }}>
-                <TurnArrow turn={step?.turn} />
-                {step && step.distToNextM > 5 && (
-                  <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.4 }}>
-                    <Typography className="num-hero" sx={{ fontWeight: 900, fontSize: 22, lineHeight: 1.05, fontVariantNumeric: 'tabular-nums' }}>
-                      {splitDist(step.distToNextM, t).value}
+          <Box sx={{ px: 1.25, py: 0.875, minHeight: 62, display: 'flex', alignItems: 'center', gap: 1.25 }}>
+            {active && (!lift || distance) && (
+              // The row mirrors with the text, but the SVG turn path remains physical.
+              <Box sx={{
+                display: 'grid', justifyItems: 'center', alignContent: 'center', minWidth: 68, flexShrink: 0,
+                borderInlineEnd: '1px solid rgba(255,255,255,0.24)', paddingInlineEnd: 0.75,
+              }}>
+                {!lift && <TurnArrow turn={step?.turn} />}
+                {distance && (
+                  <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.4, whiteSpace: 'nowrap' }}>
+                    <Typography className="num-hero" sx={{ fontWeight: 900, fontSize: 24, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>
+                      {distance.value}
                     </Typography>
-                    <Typography sx={{ fontSize: 11, fontWeight: 700, opacity: 0.75 }}>
-                      {splitDist(step.distToNextM, t).unit}
-                    </Typography>
+                    <Typography sx={{ fontSize: 12, fontWeight: 700, color: NAV_BAR_MUTED }}>{distance.unit}</Typography>
                   </Box>
                 )}
               </Box>
-              {/* Half-height hairline, not a full-height Divider: it separates the manoeuvre column
-                  from the instruction without drawing a box around either. Logical-flow only - the
-                  row reverses under RTL and the rule travels with it. */}
-              <Box sx={{ alignSelf: 'center', width: '1px', height: 32, bgcolor: 'rgba(255,255,255,0.18)', flexShrink: 0 }} />
-              <Typography
-                sx={{
-                  flex: 1, minWidth: 0, fontWeight: 800, textAlign: 'center',
-                  fontSize: bannerFont(step?.next ? tr(t, step.next.labelBadge).length : 0),
-                  lineHeight: 1.3,
-                  display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden',
-                }}
-              >
-                {step?.next ? stepNodes(t, step.next, true) : t('nav.arriveAtDestination')}
+            )}
+            {!active && (
+              <Box aria-hidden="true" sx={{
+                display: 'grid', placeItems: 'center', width: 36, height: 36, flexShrink: 0,
+                bgcolor: 'rgba(255,255,255,0.13)', borderRadius: 2,
+                color: completion === 'preview' ? 'var(--sim)' : 'inherit',
+              }}>
+                {reviewRequired ? <WarningAmberIcon fontSize="small" />
+                  : rerouting ? <CircularProgress color="inherit" size={19} />
+                  : offRoute ? <WarningAmberIcon fontSize="small" />
+                  : completion === 'preview' ? <ScienceIcon fontSize="small" />
+                  : completion ? <FlagOutlinedIcon fontSize="small" /> : <GpsNotFixedIcon fontSize="small" />}
+              </Box>
+            )}
+            <Box sx={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}
+              role={reviewRequired || (offRoute && !rerouting) ? 'alert' : !active ? 'status' : undefined}
+            >
+              <Typography sx={{
+                fontWeight: 800, lineHeight: 1.25,
+                fontSize: active && maneuver ? bannerFont(tr(t, maneuver.labelBadge).length) : 18,
+              }}>
+                {routeWarning ? t('statusTrial.navReviewShort')
+                  : rerouting ? t('nav.rerouting')
+                  : offRoute ? t('nav.offRoute')
+                  : completion === 'live' ? t('nav.android.notification.arrived')
+                  : completion === 'preview' ? t('preview.finished')
+                  : waiting ? t('nav.waitingLocation')
+                  : maneuver ? stepNodes(t, maneuver, true) : t('nav.arriveAtDestination')}
               </Typography>
+              {!active && (completion !== 'live' || destinationLabel) && (
+                <Typography component="div" variant="body2" sx={{ color: NAV_BAR_MUTED, fontWeight: 600, mt: 0.25 }}>
+                  {routeWarning ? tr(t, routeWarning)
+                    : rerouting ? t('nav.reroutingHint')
+                    : offRoute ? t('nav.offRouteHint')
+                    : completion === 'live' ? destinationLabel && <bdi>{destinationLabel}</bdi>
+                    : completion === 'preview' ? t('preview.simulationNotice')
+                    : waiting ? t('nav.waitingLocationHint')
+                    : null}
+                </Typography>
+              )}
             </Box>
-          )}
+            {voice && (
+              <Tooltip title={voiceNotice ?? t('nav.voice.settings')}>
+                <IconButton
+                  aria-label={t('nav.voice.settings')}
+                  aria-description={voiceNotice}
+                  aria-haspopup="menu"
+                  aria-expanded={voice.menuOpen}
+                  aria-controls={voice.menuOpen ? voice.menuId : undefined}
+                  onClick={(e) => voice.openMenu(e.currentTarget)}
+                  sx={{ ...NAV_ICON_SX, width: 44, height: 44, flexShrink: 0, color: voice.status !== 'off' || offRoute ? '#fff' : NAV_BAR_MUTED }}
+                >
+                  {voice.status === 'starting' ? <HourglassEmptyIcon />
+                    : voice.status === 'ready' ? <VolumeUpIcon /> : <VolumeOffIcon />}
+                </IconButton>
+              </Tooltip>
+            )}
           </Box>
-          {voice && (
-            <Tooltip title={voiceNotice ?? t('nav.voice.settings')}>
-              <IconButton
-                aria-label={t('nav.voice.settings')}
-                aria-description={voiceNotice}
-                aria-haspopup="menu"
-                aria-expanded={voice.menuOpen}
-                aria-controls={voice.menuOpen ? voice.menuId : undefined}
-                onClick={(e) => voice.openMenu(e.currentTarget)}
-                sx={{ width: 44, height: 44, flexShrink: 0, color: voice.status !== 'off' || offRoute ? '#fff' : NAV_BAR_MUTED }}
-              >
-                {voice.status === 'retry' ? <WarningAmberIcon />
-                  : voice.status === 'starting' ? <HourglassEmptyIcon />
-                  : voice.status === 'ready' ? <VolumeUpIcon /> : <VolumeOffIcon />}
-              </IconButton>
-            </Tooltip>
-          )}
-          </Box>
-          {waypointLabel && !routeWarning && (
-            <Typography variant="caption" sx={{ display: 'block', px: 1.75, pb: 0.5 }}>{waypointLabel}</Typography>
-          )}
         </Paper>
 
         {/* Non-dismissable: a simulated position must never be mistakable for a real one. */}
@@ -447,7 +472,8 @@ export function NavOverlay({
               // reading, so it should take the least width it can and give the map back.
               flexWrap: 'wrap', rowGap: 0.25, columnGap: 0.25, px: 0.5, py: 0.25,
               maxWidth: '100%', borderRadius: 2,
-              ...(preview ? { border: '2px solid var(--sim)' } : null),
+              border: preview ? '1px solid var(--sim)' : '1px solid var(--line)',
+              ...(preview && { bgcolor: NAV_BAR_BG, color: '#fff' }),
             }}
           >
             {/* No "Preview" caption here: the amber chip under the banner already says it, and the
@@ -456,28 +482,24 @@ export function NavOverlay({
             {!preview && (
               <Typography variant="caption" sx={{ fontWeight: 700 }}>{t('nav.devSim')}</Typography>
             )}
-            <IconButton size="small" disabled={reviewRequired || nativePreview?.busy
-              || (nativePlayback && (!sim.path || simS >= sim.path.totalM))} onClick={() => {
+            <IconButton size="small" disabled={reviewRequired || rerouting || nativePreview?.busy
+              || (preview && (!totalM || atPlaybackEnd)) || (nativePlayback && simS >= totalM)} onClick={() => {
               if (nativePreview) nativePreview.control(playing ? 'pause' : 'play', factor);
               else setPlaying(!playing);
-            }} aria-label={playing ? t('nav.pause') : t('nav.play')}>
+            }} aria-label={playing ? t('nav.pause') : t('nav.play')}
+            sx={preview ? {
+              ...NAV_ICON_SX, width: 44, height: 44, touchAction: 'manipulation',
+              bgcolor: 'rgba(255,255,255,0.12)', borderRadius: 1.5,
+            } : undefined}>
               {playing ? <PauseIcon fontSize="small" /> : <PlayArrowIcon fontSize="small" />}
             </IconButton>
             <IconButton
               size="small"
-              aria-label={t('nav.resetSim')}
-              disabled={nativePreview?.busy}
-              onClick={() => {
-                if (nativePreview) { nativePreview.control('reset'); return; }
-                setPlaying(false);
-                setSimS(0);
-                setWebSkipBoundary(undefined);
-                // In Preview, resetting must re-seed at the route start rather than clear the
-                // position — clearing would drop the overlay back to "waiting for location", which
-                // is exactly the dead end Preview exists to avoid.
-                if (preview) voice?.restartPreview();
-                sim.onSim(preview && sim.path ? simulatedPosition(sim.path, 0, 0, 0) : null);
-              }}
+              aria-label={t(preview ? 'preview.restart' : 'nav.resetSim')}
+              title={t(preview ? 'preview.restart' : 'nav.resetSim')}
+              disabled={rerouting || nativePreview?.busy}
+              onClick={resetPlayback}
+              sx={preview ? { ...NAV_ICON_SX, width: 44, height: 44, touchAction: 'manipulation' } : undefined}
             >
               <ReplayIcon fontSize="small" />
             </IconButton>
@@ -488,9 +510,9 @@ export function NavOverlay({
                   <IconButton
                     size="small"
                     aria-label={t('preview.skipTurn')}
-                    disabled={nextSkip == null || reviewRequired || nativePreview?.busy}
+                    disabled={nextSkip == null || reviewRequired || rerouting || nativePreview?.busy}
                     onClick={skipTurn}
-                    sx={nativePreview ? { width: 44, height: 44, touchAction: 'manipulation' } : undefined}
+                    sx={preview ? { ...NAV_ICON_SX, width: 44, height: 44, touchAction: 'manipulation' } : undefined}
                   >
                     <SkipNextIcon fontSize="small" />
                   </IconButton>
@@ -504,13 +526,21 @@ export function NavOverlay({
                 size="small"
                 exclusive
                 value={factor}
-                disabled={nativePreview?.busy}
+                disabled={rerouting || nativePreview?.busy}
                 onChange={(_, v: number | null) => {
                   if (v == null) return;
                   setFactor(v);
                   nativePreview?.control('pace', v);
                 }}
-                sx={{ '& .MuiToggleButton-root': { textTransform: 'none', fontWeight: 700, py: 0.1, px: 0.9, fontSize: 12 } }}
+                sx={{
+                  '& .MuiToggleButton-root': {
+                    color: NAV_BAR_MUTED, textTransform: 'none', fontWeight: 700, minHeight: 38, px: 0.9, fontSize: 12,
+                    borderColor: 'rgba(255,255,255,0.25)',
+                    '&.Mui-selected': { bgcolor: 'rgba(255,255,255,0.16)', color: '#fff' },
+                    '&:hover, &.Mui-focusVisible': { bgcolor: 'rgba(255,255,255,0.24)' },
+                    '&.Mui-disabled': { color: 'rgba(255,255,255,0.42)' },
+                  },
+                }}
               >
                 <ToggleButton value={0.6}>{t('preview.slow')}</ToggleButton>
                 <ToggleButton value={1}>{t('preview.normal')}</ToggleButton>
@@ -522,165 +552,96 @@ export function NavOverlay({
                 <Slider size="small" min={3} max={25} value={speed} onChange={(_, v) => setSpeed(v as number)} sx={{ width: 110 }} />
               </>
             )}
-            {preview && sim.path && sim.path.totalM > 0 && (
-              <Typography variant="caption" sx={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', width: 34, textAlign: 'end' }}>
-                {Math.min(100, Math.round((simS / sim.path.totalM) * 100))}%
+            {preview && totalM > 0 && Number.isFinite(simS) && (
+              <Typography variant="caption" sx={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', minWidth: 34, textAlign: 'center', color: NAV_BAR_MUTED }}>
+                <bdi dir="ltr">{atPlaybackEnd ? 100 : Math.min(99, Math.max(0, Math.floor((simS / totalM) * 100)))}%</bdi>
               </Typography>
             )}
           </Paper>
         )}
-        {/* The bottom card is the STATUS card: where you are, and when you get there. The manoeuvre
-            banner above it is the INSTRUCTION card and carries nothing else, so a glance up answers
-            exactly one question. The run you are on is reference, not instruction, which is why it
-            lives down here beside the ETA rather than under the arrow. */}
-        {/* The bar is SPLIT into the two bottom corners: the speed dial free-standing at the
-            bottom-left, the remaining/ETA card at the bottom-right, with the middle of the screen
-            left clear. That middle is where the skier's own arrow and its current-run chip sit, so
-            a full-width bar across the bottom covers exactly the part of the map the rider is
-            skiing into. Two consequences: the dial needs `.standalone` (an opaque fill and a
-            shadow, because over bare snow or satellite imagery the translucent version has nothing
-            behind it), and the hairline that used to separate the two is gone - they are now two
-            separate objects with air between them, so a rule between them would be drawing a
-            boundary that the layout already states.
-            Pinned to the PHYSICAL corners in every language, hence `flexDirection` rather than the
-            inherited RTL row order: left/right here are positions on the map, not reading order,
-            and a Hebrew skier's speed does not belong on the other side of the screen from an
-            English one's. */}
-        {/* Speed dial stays pinned to the bottom-LEFT corner; the ETA card is CENTRED. The two
-            flanking slots are the same fixed width, which is what puts the card dead centre under
-            `space-between` - centring it with `justifyContent: 'center'` instead would make it
-            drift as soon as the dial appears or disappears. */}
+        {/* Equal flanks (the 54px dial width in App.css) keep ETA centred and speed physically left in RTL. */}
         <Box
           sx={{
             width: '100%', display: 'flex', flexDirection: rtl ? 'row-reverse' : 'row',
             alignItems: 'flex-end', justifyContent: 'space-between', gap: 1,
           }}
         >
-          {!waiting && speedMps != null && speedMps >= 0 ? (
+          {active && speedMps != null && speedMps >= 0 ? (
             <div className="nav-speed-circle standalone">
               <span className="ns-num">{Math.round(speedMps * 3.6)}</span>
               <span className="ns-unit">{t('units.kmhShort')}</span>
             </div>
           ) : (
-            // An empty slot of the SAME width, not a conditional: the card is centred by the two
-            // flanks being equal, so a zero-width slot here would shove it off centre the moment
-            // the dial is absent (waiting for a fix, or no speed yet). Tracks `.nav-speed-circle`'s
-            // width in App.css - change both together or the card stops being centred.
             <Box sx={{ width: 54, flexShrink: 0 }} />
           )}
-        <Paper
-          elevation={8}
-          sx={{
-            pointerEvents: 'auto', minWidth: 0, maxWidth: '100%', borderRadius: 3,
-            // No bottom margin. The row is `alignItems: 'flex-end'`, so the card and the speed dial
-            // are levelled by their bottom edges - any margin here lifts the card off that line and
-            // the pair reads as misaligned. This was a corner-parity nudge from when the two sat in
-            // opposite corners; centred, it has no job left.
-            position: 'relative', overflow: 'hidden',
-            display: 'flex', flexDirection: 'column',
-            bgcolor: offRoute ? 'error.main' : NAV_BAR_BG,
-            color: offRoute ? 'error.contrastText' : '#fff',
-          }}
-        >
-          <Box sx={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 1.25, px: 2.75, py: 0.9, ...(rtl ? { paddingInlineStart: 7 } : { paddingInlineEnd: 7 }) }}>
-          {/* Exit is an absolutely positioned corner icon, not a row of its own: a dedicated band
-              for one control costs the card as much height as the reading it exists to show. Icon
-              only - a labelled button the width of "Exit" squeezed the remaining-distance line into
-              a wrap. The word survives in the tooltip and the aria-label. `insetInlineEnd` so it
-              follows the document direction under RTL. */}
-          <Tooltip title={t('nav.exit')}>
-            <IconButton
-              size="small"
-              aria-label={t('nav.exit')}
-              onClick={onExit}
-              sx={{
-                // Centre Exit on the readings row, not the whole card: an off-route action row
-                // below it must not move the close control away from the clock and countdown.
-                position: 'absolute', top: '50%', transform: 'translateY(-50%)',
-                // Keep it physically right in both languages. Under RTL, inline start is right.
-                ...(rtl ? { insetInlineStart: 9 } : { insetInlineEnd: 9 }),
-                zIndex: 1, p: 0.75,
-                color: offRoute ? 'error.contrastText' : NAV_BAR_MUTED,
-              }}
-            >
-              <CloseIcon sx={{ fontSize: 20 }} />
-            </IconButton>
-          </Tooltip>
-          {/* Padding on the card's physical right clears the corner button so a long remaining/ETA
-              line cannot run under it. */}
-          {/* Roomier than the manoeuvre card's padding on purpose. This card is a free-standing
-              object in a corner rather than a full-width band, so its text has an edge on BOTH
-              sides: 20px of air at the reading end, and 52px at the other so the arrival clock
-              never crowds the ✕. */}
-          <Box sx={{ flex: 1, minWidth: 0 }}>
-            {routeWarning ? (
-              <Typography variant="body2">{t('statusTrial.navReviewShort')}</Typography>
-            ) : remaining ? (
-              <>
-                {/* ARRIVAL CLOCK ON TOP. It is the reading you act on: "19:47" is what you compare
-                    against a lift closing time or a lunch booking, while "36 min left" is the same
-                    fact expressed relative to now and only tells you how long to keep going.
-                    Distance and countdown share the line below - they are two readings of one
-                    thing, so splitting them would say there are three facts here. */}
-                {/* 700, not 800. Hebrew is capped at 600 by the `:lang(he)` weight rule, so the
-                    two languages were rendering this line 200 apart and only the English one read
-                    as shouting - worst on "ETA", which is all-caps and so carries no descenders or
-                    lowercase to break up the mass. Dropping to 700 closes most of that gap and
-                    leaves Hebrew untouched, since the cap still catches it. */}
-                {/* Colours go through `sx`, not the `color` prop. On this card the prop lost to the
-                    Paper's own inherited `color: #fff` and both lines rendered plain white - which
-                    is why the accent this line used to carry was dead code for as long as it
-                    existed. The clock takes the card's plain white: `#4aa8ff` on this navy is ~3.4:1,
-                    under the body-text bar and read in glare on snow, and blue already means
-                    "interactive" everywhere else in the app. Size and weight already separate it
-                    from the caption below, so colour had no job left to do. */}
-                <Typography
-                  sx={{
-                    fontWeight: 700, fontSize: 18, lineHeight: 1.25, whiteSpace: 'nowrap',
-                    fontVariantNumeric: 'tabular-nums',
-                  }}
-                >
-                  {t('preview.eta', { time: etaClock ? `\u2066${etaClock}\u2069` : fmtClock(new Date(Date.now() + remaining.timeS * 1000).toISOString()) })}
-                </Typography>
-                {/* The `:lang(he)` rule in App.css sets `.MuiTypography-caption` to 600, so Hebrew
-                    was rendering this line at 600 while English took MUI's caption default of 400 -
-                    two different weights for one line, which read as English being thinner and
-                    (Arial's larger x-height compounding it) smaller. Stating 600 here levels them:
-                    Hebrew is unchanged, since its own rule already forces exactly that. */}
-                <Typography variant="caption" sx={{ display: 'block', fontSize: 14, fontWeight: 600, lineHeight: 1.3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: offRoute ? 'inherit' : NAV_BAR_MUTED }}>
-                  {t('nav.remaining', { distance: fmtDist(remaining.distM, t), time: fmtTime(remaining.timeS, t) })}
-                </Typography>
-              </>
+          <Paper elevation={8} sx={{
+            pointerEvents: 'auto', minWidth: 0, borderRadius: 3, border: NAV_BAR_LINE,
+            px: 1, py: 0.5, bgcolor: NAV_BAR_BG, color: '#fff',
+          }}>
+            {completion || rerouting ? (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                {rerouting
+                  ? reviewRequired && <Typography variant="body2" role="status" sx={{ px: 1, color: NAV_BAR_MUTED }}>{t('nav.rerouting')}</Typography>
+                  : <Button onClick={onExit} sx={{ ...NAV_ICON_SX, minHeight: 44, px: 2.5, textTransform: 'none', fontWeight: 800 }}>
+                    {t('common.done')}
+                  </Button>}
+                <IconButton aria-label={t('nav.exit')} onClick={onExit} sx={{ ...NAV_ICON_SX, width: 40, height: 42 }}>
+                  <CloseIcon fontSize="small" />
+                </IconButton>
+              </Box>
             ) : (
-              <Typography variant="body2" sx={{ fontSize: 15, color: offRoute ? 'inherit' : NAV_BAR_MUTED }}>
-                {waiting ? t('nav.acquiringGps') : t('nav.enRoute')}
-              </Typography>
+              <>
+                <Box sx={{ display: 'flex', flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 0.5 }}>
+                  <Box sx={{ paddingInlineStart: rtl ? 0 : 0.75, paddingInlineEnd: rtl ? 0.75 : 0, minWidth: 0, flex: 1 }}>
+                    {reviewRequired || offRoute ? (
+                      <Button
+                        variant="contained"
+                        startIcon={<AltRouteIcon />}
+                        onClick={onReroute}
+                        disabled={!canReroute}
+                        sx={{
+                          borderRadius: 2, textTransform: 'none', fontWeight: 700, minHeight: 40, boxShadow: 'none',
+                          '&.Mui-disabled': { bgcolor: 'rgba(255,255,255,0.10)', color: NAV_BAR_MUTED },
+                        }}
+                      >
+                        {t('nav.reroute')}
+                      </Button>
+                    ) : remaining && active ? (
+                      <>
+                        <Typography sx={{ fontWeight: 700, fontSize: 19, lineHeight: 1.15, fontVariantNumeric: 'tabular-nums' }}>
+                          {t('preview.eta', { time: etaClock ? `\u2066${etaClock}\u2069` : fmtClock(new Date(Date.now() + remaining.timeS * 1000).toISOString()) })}
+                        </Typography>
+                        <Typography variant="caption" sx={{ display: 'block', fontSize: 13, fontWeight: 600, lineHeight: 1.3, color: NAV_BAR_MUTED }}>
+                          {t('nav.remaining', { distance: fmtDist(remaining.distM, t), time: fmtTime(remaining.timeS, t) })}
+                        </Typography>
+                      </>
+                    ) : (
+                      <Typography variant="body2" sx={{ color: NAV_BAR_MUTED }}>
+                        {waiting ? t('nav.acquiringGps') : t('nav.enRoute')}
+                      </Typography>
+                    )}
+                  </Box>
+                  <Tooltip title={t('nav.exit')}>
+                    <IconButton size="small" aria-label={t('nav.exit')} onClick={onExit}
+                      sx={{ ...NAV_ICON_SX, color: NAV_BAR_MUTED, width: 40, height: 42, flexShrink: 0 }}>
+                      <CloseIcon sx={{ fontSize: 20 }} />
+                    </IconButton>
+                  </Tooltip>
+                </Box>
+                {(offRoute || reviewRequired) && !canReroute && (
+                  <Typography variant="caption" sx={{ display: 'block', px: 0.75, pb: 0.25, color: NAV_BAR_MUTED }}>
+                    {rerouteUnavailable ?? t('statusTrial.rerouteNeedsFix')}
+                  </Typography>
+                )}
+                {reviewRequired && onReviewRoute && (
+                  <Button size="small" onClick={onReviewRoute} sx={{ ...NAV_ICON_SX, width: '100%', minHeight: 36 }}>
+                    {t('nav.reviewRoute')}
+                  </Button>
+                )}
+              </>
             )}
-          </Box>
-          </Box>
-          {/* Re-route is an action, not a reading; its own row keeps it from crowding the ETA. */}
-          {(offRoute || reviewRequired) && (
-            <Box sx={{ px: 1.5, pb: 0.75 }}>
-              <Button
-                fullWidth
-                variant="contained"
-                startIcon={<AltRouteIcon />}
-                onClick={onReroute}
-                disabled={!canReroute}
-                sx={{ borderRadius: 5, textTransform: 'none', fontWeight: 700, px: 2, boxShadow: 2, flexShrink: 0 }}
-              >
-                {t('nav.reroute')}
-              </Button>
-              {!canReroute && (
-                <Typography variant="caption">{rerouteUnavailable ?? t('statusTrial.rerouteNeedsFix')}</Typography>
-              )}
-            </Box>
-          )}
-        </Paper>
-        {/* Balances the speed dial so the card lands dead centre. Always present, even when the
-            dial is not, because the dial's slot is held open too. Width tracks `.nav-speed-circle`
-            in App.css. */}
-        <Box sx={{ width: 48, flexShrink: 0 }} />
+          </Paper>
+          <Box sx={{ width: 54, flexShrink: 0 }} />
         </Box>
       </Box>
     </>

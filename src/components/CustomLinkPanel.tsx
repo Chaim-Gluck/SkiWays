@@ -1,23 +1,12 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { bidiName } from '../utils/format';
 import type { GraphEdge, MeaningfulPoint, PisteColor } from '../types/domain';
-import { fmtDistance } from '../utils/format';
-import Box from '@mui/material/Box';
-import Typography from '@mui/material/Typography';
-import TextField from '@mui/material/TextField';
-import MenuItem from '@mui/material/MenuItem';
-import Autocomplete from '@mui/material/Autocomplete';
-import Button from '@mui/material/Button';
-import ToggleButton from '@mui/material/ToggleButton';
-import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
-import List from '@mui/material/List';
-import ListItem from '@mui/material/ListItem';
-import ListItemButton from '@mui/material/ListItemButton';
-import IconButton from '@mui/material/IconButton';
-import CloseIcon from '@mui/icons-material/Close';
-import PlaceIcon from '@mui/icons-material/Place';
-import AddIcon from '@mui/icons-material/Add';
+import { bidiName, fmtDistance } from '../utils/format';
+import { Autocomplete, Box, Button, IconButton, MenuItem, Stack, TextField, Typography } from '@mui/material';
+import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
+import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
+import { PlanRow, PlanRows, type PanelBackAction } from './PlanSurfaces';
+import { UtilityDialog } from './UtilityDialog';
 import { pinSvg } from './pinGlyphs';
 
 export type LinkColor = PisteColor | 'none';
@@ -38,12 +27,23 @@ interface Props {
   links: GraphEdge[];
   nodeLabel: (nodeId: string) => string;
   onAdd: (color: LinkColor, direction: LinkDirection) => void;
+  /** Optional validated submit; returning false keeps the editor (and its draft) open. */
+  tryAdd?: (color: LinkColor, direction: LinkDirection) => boolean;
   onDelete: (edgeIds: string[]) => void;
   onLocate: (coords: [number, number][]) => void;
   onClear: () => void;
+  /** When provided, this component owns the dialog chrome as well as the list/editor screens. */
+  open?: boolean;
+  onClose?: () => void;
+  back?: PanelBackAction;
+  /** Compatibility with the existing App call site; utility dialogs are now inset on phones too. */
+  fullScreen?: boolean;
+  dir?: 'ltr' | 'rtl';
+  centerOnMap?: boolean;
 }
 
 const COLORS: LinkColor[] = ['green', 'blue', 'red', 'black', 'none'];
+const DIRECTIONS = { ab: 'link.dirAb', ba: 'link.dirBa', both: 'link.dirBoth' } as const;
 const SLOPE_HEX: Record<string, string> = { green: '#2e7d32', blue: '#1565c0', red: '#d32f2f', black: '#222', none: '#ff9800' };
 
 interface LinkGroup {
@@ -94,128 +94,152 @@ function EndpointRow({
   onClear: () => void;
 }) {
   const { t } = useTranslation();
+  const labelId = useId();
   return (
-    <Box sx={{ mb: 1.5 }}>
-      {/* Same reasoning as the Plan form: the label shows the marker, not a colour. It matters more
-          here, because the slope-colour picker a few lines below genuinely uses green and red - so
-          one panel was spending red on two unrelated meanings. */}
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 0.5 }}>
-        <Box
-          aria-hidden
-          sx={{ lineHeight: 0, flex: '0 0 auto' }}
-          dangerouslySetInnerHTML={{ __html: pinSvg(end === 'to' ? 'finish' : 'start', 0.62, false) }}
-        />
-        <Typography variant="body2" sx={{ fontWeight: 700 }}>{label}</Typography>
-      </Box>
-      <Autocomplete
-        size="small"
-        options={points}
-        value={null}
-        getOptionLabel={(o) => bidiName(o.name)}
-        onChange={(_, v) => { if (v) onPick(v.nodeId); }}
-        renderInput={(params) => <TextField {...params} placeholder={value ?? t('picker.placeholder')} />}
-      />
-      <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
-        <Button size="small" fullWidth variant={pinActive ? 'contained' : 'outlined'} startIcon={<PlaceIcon />} onClick={onPin}>
+    <Stack role="group" aria-labelledby={labelId} spacing={0.5}
+      sx={{ px: 1.25, pt: 0.75, pb: 0.25, minWidth: 0 }}>
+      <Typography id={labelId} variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>{label}</Typography>
+      <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minHeight: 42 }}>
+        <Box aria-hidden sx={{ lineHeight: 0, flexShrink: 0 }}
+          dangerouslySetInnerHTML={{ __html: pinSvg(end === 'to' ? 'finish' : 'start', 0.62, false) }} />
+        {value ? (
+          <Typography variant="body2" role="status" sx={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere', fontWeight: 700 }}>
+            <bdi>{value}</bdi>
+          </Typography>
+        ) : (
+          <Autocomplete fullWidth size="small" options={points} getOptionLabel={(o) => bidiName(o.name)}
+            getOptionKey={point => point.id} isOptionEqualToValue={(a, b) => a.id === b.id}
+            onChange={(_, point) => { if (point) onPick(point.nodeId); }}
+            renderInput={(params) => <TextField {...params} placeholder={t('picker.placeholder')}
+              slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, 'aria-labelledby': labelId } }} />} />
+        )}
+      </Stack>
+      <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}>
+        <Button size="small" variant={pinActive ? 'contained' : 'text'} startIcon={<PlaceOutlinedIcon />}
+          aria-describedby={labelId} onClick={onPin} sx={{ minHeight: 44 }}>
           {pinActive ? t('picker.clickMap') : t('link.pinAnywhere')}
         </Button>
-        {value && <Button size="small" variant="outlined" color="inherit" onClick={onClear}>{t('link.clear')}</Button>}
-      </Box>
-    </Box>
+        {value && <Button size="small" color="inherit" aria-describedby={labelId} onClick={onClear} sx={{ minHeight: 44 }}>
+          {t('link.clear')}
+        </Button>}
+      </Stack>
+    </Stack>
   );
 }
 
 export function CustomLinkPanel({
   points, fromLabel, toLabel, onPickFrom, onPickTo, onPinFrom, onPinTo,
   pinFromActive, pinToActive, onClearFrom, onClearTo, links, nodeLabel,
-  onAdd, onDelete, onLocate, onClear,
+  onAdd, tryAdd, onDelete, onLocate, onClear, open, onClose, back, dir, centerOnMap,
 }: Props) {
   const { t } = useTranslation();
+  const titleId = useId();
   const [color, setColor] = useState<LinkColor>('blue');
   const [direction, setDirection] = useState<LinkDirection>('ab');
   const [adding, setAdding] = useState(false);
-  const ready = fromLabel && toLabel;
+  const ready = Boolean(fromLabel && toLabel);
   const groups = groupLinks(links);
+  const title = t(adding ? 'link.addCustom' : 'app.links.title');
 
-  return (
-    <Box>
+  const leaveEditor = () => {
+    setAdding(false);
+    setColor('blue');
+    setDirection('ab');
+    onClearFrom();
+    onClearTo();
+  };
+  const submit = () => {
+    if (!ready) return;
+    if (tryAdd) {
+      if (!tryAdd(color, direction)) return;
+    } else {
+      onAdd(color, direction);
+    }
+    setAdding(false);
+    setColor('blue');
+    setDirection('ab');
+  };
+  const body = (
+    <Stack spacing={1.25}>
       {adding ? (
-        <Box sx={{ mb: 1.5, p: 1.25, border: 1, borderColor: 'divider', borderRadius: 2 }}>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-            {t('link.intro')}
-          </Typography>
-
-          <EndpointRow label={t('link.from')} end="from" value={fromLabel} points={points}
-            onPick={onPickFrom} onPin={onPinFrom} pinActive={pinFromActive} onClear={onClearFrom} />
-          <EndpointRow label={t('link.to')} end="to" value={toLabel} points={points}
-            onPick={onPickTo} onPin={onPinTo} pinActive={pinToActive} onClear={onClearTo} />
-
-          <TextField select size="small" fullWidth label={t('link.slopeColor')} sx={{ mb: 1.5 }}
-            value={color} onChange={(e) => setColor(e.target.value as LinkColor)}>
-            {COLORS.map((c) => <MenuItem key={c} value={c}>{c === 'none' ? t('link.colorFlat') : t(`color.${c}`)}</MenuItem>)}
-          </TextField>
-
-          <Box sx={{ mb: 1.5 }}>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>{t('link.direction')}</Typography>
-            <ToggleButtonGroup exclusive size="small" value={direction} onChange={(_, v) => v && setDirection(v)}>
-              <ToggleButton value="ab">{t('link.dirAb')}</ToggleButton>
-              <ToggleButton value="ba">{t('link.dirBa')}</ToggleButton>
-              <ToggleButton value="both">{t('link.dirBoth')}</ToggleButton>
-            </ToggleButtonGroup>
-          </Box>
-
-          <Box sx={{ display: 'flex', gap: 1 }}>
-            <Button variant="contained" disabled={!ready} onClick={() => { onAdd(color, direction); setAdding(false); }}>
-              {t('link.add')}
-            </Button>
-            <Button variant="text" color="inherit" onClick={() => setAdding(false)}>{t('link.cancel')}</Button>
-          </Box>
-        </Box>
-      ) : (
-        <Button variant="outlined" fullWidth startIcon={<AddIcon />} onClick={() => setAdding(true)} sx={{ mb: groups.length ? 1.5 : 0 }}>
-          {t('link.addCustom')}
-        </Button>
-      )}
-
-      {groups.length > 0 ? (
         <>
-          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.5 }}>
-            <Typography variant="body2" color="text.secondary">{t('link.count', { count: groups.length })}</Typography>
-            <Button size="small" onClick={onClear}>{t('link.clearAll')}</Button>
-          </Box>
-          <List dense disablePadding>
-            {groups.map((grp) => (
-              <ListItem key={grp.ids.join(',')} disableGutters
-                secondaryAction={
-                  <IconButton edge="end" size="small" title={t('link.delete')} onClick={() => onDelete(grp.ids)}>
-                    <CloseIcon fontSize="small" />
-                  </IconButton>
-                }>
-                <ListItemButton sx={{ borderRadius: 1, alignItems: 'flex-start' }} onClick={() => onLocate(grp.geometry)} title={t('common.showOnMap')}>
-                  <Box sx={{ width: 10, height: 10, borderRadius: '50%', mr: 1, mt: 0.5, flexShrink: 0, bgcolor: SLOPE_HEX[grp.color] ?? '#ff9800' }} />
-                  <Box sx={{ minWidth: 0, flex: 1 }}>
-                    <Typography variant="body2" noWrap>{nodeLabel(grp.fromNodeId)}</Typography>
-                    <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', lineHeight: 1, my: 0.25 }}>
-                      {grp.bidirectional ? '↕' : '↓'}
-                    </Typography>
-                    <Typography variant="body2" noWrap>{nodeLabel(grp.toNodeId)}</Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      {grp.color === 'none' ? t('link.flat') : t(`color.${grp.color}`)} · {fmtDistance(grp.lengthM)}
-                    </Typography>
-                  </Box>
-                </ListItemButton>
-              </ListItem>
-            ))}
-          </List>
+          {open === undefined && <Typography component="h3" variant="subtitle1" sx={{ fontWeight: 700 }}>{title}</Typography>}
+          <PlanRows>
+            <EndpointRow label={t('link.from')} end="from" value={fromLabel} points={points}
+              onPick={onPickFrom} onPin={onPinFrom} pinActive={pinFromActive} onClear={onClearFrom} />
+            <EndpointRow label={t('link.to')} end="to" value={toLabel} points={points}
+              onPick={onPickTo} onPin={onPinTo} pinActive={pinToActive} onClear={onClearTo} />
+          </PlanRows>
+          <TextField select size="small" fullWidth label={t('link.kind')} value={color}
+            onChange={(e) => setColor(e.target.value as LinkColor)}>
+            {COLORS.map((c) => <MenuItem key={c} value={c}>
+              {c === 'none' ? t('link.colorFlat') : t(`color.${c}`)}
+            </MenuItem>)}
+          </TextField>
+          <TextField select size="small" fullWidth label={t('link.direction')} value={direction}
+            onChange={(e) => setDirection(e.target.value as LinkDirection)}>
+            {Object.entries(DIRECTIONS).map(([key, label]) => <MenuItem key={key} value={key}>{t(label)}</MenuItem>)}
+          </TextField>
+          <Button variant="contained" fullWidth disabled={!ready} onClick={submit} sx={{ minHeight: 44 }}>
+            {t('link.add')}
+          </Button>
+          {open === undefined && <Button onClick={leaveEditor}>{t('link.cancel')}</Button>}
+          <Typography variant="body2" color="text.secondary">{t('link.intro')}</Typography>
         </>
       ) : (
-        !adding && (
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
-            {t('link.empty')}
-          </Typography>
-        )
+        <>
+          <Typography variant="body2" color="text.secondary">{t('link.localOnly')}</Typography>
+          {groups.length > 0 && (
+            <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+              <Typography variant="body2" color="text.secondary">{t('link.count', { count: groups.length })}</Typography>
+              <Button size="small" color="error" onClick={onClear} sx={{ minHeight: 44 }}>{t('link.clearAll')}</Button>
+            </Stack>
+          )}
+          <PlanRows>
+            {groups.length === 0 ? <PlanRow label={t('link.empty')} /> : groups.map((grp) => {
+              const linkId = `${titleId}-${grp.ids[0]}`;
+              return <PlanRow key={grp.ids.join(',')} label={<span id={linkId}>
+                <bdi>{nodeLabel(grp.fromNodeId)}</bdi>{' '}
+                <Box component="span" sx={{
+                  display: 'inline-block',
+                  transform: theme => !grp.bidirectional && theme.direction === 'rtl' ? 'scaleX(-1)' : undefined,
+                }}>{grp.bidirectional ? '↔' : '→'}</Box>{' '}
+                <bdi>{nodeLabel(grp.toNodeId)}</bdi>
+              </span>}
+                detail={<>
+                  {grp.color === 'none' ? t('link.colorFlat') : t(`color.${grp.color}`)} · {fmtDistance(grp.lengthM)}
+                </>}
+                leading={<Box aria-hidden sx={{
+                  width: 10, height: 10, borderRadius: '50%', flexShrink: 0, bgcolor: SLOPE_HEX[grp.color] ?? SLOPE_HEX.none,
+                }} />}
+                tools={<>
+                  <IconButton title={t('common.showOnMap')} aria-label={t('common.showOnMap')} aria-describedby={linkId}
+                    onClick={() => onLocate(grp.geometry)} sx={{ width: 44, height: 44, flexShrink: 0 }}>
+                    <PlaceOutlinedIcon fontSize="small" />
+                  </IconButton>
+                  <IconButton title={t('link.delete')} aria-label={t('link.delete')} aria-describedby={linkId} color="error"
+                    onClick={() => onDelete(grp.ids)} sx={{ width: 44, height: 44, flexShrink: 0 }}>
+                    <DeleteOutlinedIcon fontSize="small" />
+                  </IconButton>
+                </>} />;
+            })}
+          </PlanRows>
+          <Button variant="contained" fullWidth onClick={() => setAdding(true)} sx={{ minHeight: 44 }}>
+            {t('link.addCustom')}
+          </Button>
+        </>
       )}
-    </Box>
+    </Stack>
+  );
+  if (open === undefined) return body;
+  return (
+    <UtilityDialog open={open} keepMounted id={titleId} title={title} dir={dir} centerOnMap={centerOnMap}
+      back={adding ? { label: t('app.backTo', { screen: t('app.links.title') }), onClick: leaveEditor } : back}
+      onClose={() => {
+        if (adding) leaveEditor();
+        onClose?.();
+      }}>
+      {body}
+    </UtilityDialog>
   );
 }
-

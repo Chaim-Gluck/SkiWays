@@ -74,7 +74,8 @@ test('blocked guidance keeps its closure warning and hides manoeuvres and ETA', 
   await i18n.init({
     lng: 'en', resources: { en: { translation: {
       preview: { eta: 'ETA_SENTINEL {{time}}' },
-      nav: { arriveAtDestination: 'ARRIVAL_SENTINEL', exit: 'Exit', reroute: 'Re-route', remaining: '{{distance}} {{time}}' },
+      nav: { arriveAtDestination: 'ARRIVAL_SENTINEL', exit: 'Exit', reroute: 'Re-route', remaining: '{{distance}} {{time}}',
+        rerouting: 'FINDING_ROUTE', reroutingHint: 'PAUSED_GUIDANCE' },
       statusTrial: {
         navClosed: 'CLOSURE_WARNING', navReviewShort: 'REVIEW_REQUIRED', rerouteNeedsFix: 'NEEDS_FIX',
       },
@@ -115,6 +116,21 @@ test('blocked guidance keeps its closure warning and hides manoeuvres and ETA', 
   assert(!normal.includes('REFRESH_STATUS'));
   assert(!normal.includes('CLOSURE_WARNING'));
 
+  for (const blockedByClosure of [false, true]) {
+    const rerouting = renderToStaticMarkup(
+      <I18nextProvider i18n={i18n}>
+        <NavOverlay remaining={{ distM: 500, timeS: 300 }} offRoute={!blockedByClosure} waiting={false}
+          rerouting routeWarning={blockedByClosure ? { key: 'statusTrial.navClosed' } : undefined}
+          onExit={() => {}} onReroute={() => {}} />
+      </I18nextProvider>,
+    );
+    assert(rerouting.includes('FINDING_ROUTE'));
+    assert.equal(rerouting.includes('CLOSURE_WARNING'), blockedByClosure);
+    assert(!rerouting.includes('ETA_SENTINEL'));
+    assert(!rerouting.includes('ARRIVAL_SENTINEL'));
+    assert(rerouting.includes('aria-label="Exit"'));
+  }
+
   for (const navigating of [false, true]) {
     const notice = renderToStaticMarkup(
       <I18nextProvider i18n={i18n}>
@@ -127,6 +143,7 @@ test('blocked guidance keeps its closure warning and hides manoeuvres and ETA', 
     assert(notice.includes('REFRESH_STATUS'));
     assert(notice.includes('aria-label="DISMISS_NOTICE"'));
     assert(notice.includes('role="alert"'));
+    assert(notice.includes('MuiPaper-outlined'));
   }
   assert.equal(refreshes, 0);
 });
