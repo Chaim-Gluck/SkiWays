@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createInstance } from 'i18next';
 import { I18nextProvider } from 'react-i18next';
 import { NavOverlay } from '../src/components/NavOverlay';
+import { LiveStatusNotice } from '../src/components/LiveStatusNotice';
 import CerviniaStatusPilot from '../src/dev/CerviniaStatusPilot';
 import { assessCerviniaRouting } from '../src/dev/cerviniaRestrictions';
 import type { CerviniaPreview } from '../src/dev/cerviniaStatus';
@@ -68,17 +69,18 @@ test('the pilot shows age and refresh advice without dropping same-day closures 
   assert.equal(refreshes, 0);
 });
 
-test('blocked guidance omits manoeuvres and ETA while retaining explicit reroute and refresh actions', async () => {
+test('blocked guidance keeps its closure warning and hides manoeuvres and ETA', async () => {
   const i18n = createInstance();
   await i18n.init({
     lng: 'en', resources: { en: { translation: {
       preview: { eta: 'ETA_SENTINEL {{time}}' },
       nav: { arriveAtDestination: 'ARRIVAL_SENTINEL', exit: 'Exit', reroute: 'Re-route', remaining: '{{distance}} {{time}}' },
       statusTrial: {
-        navClosed: 'CLOSURE_WARNING', navReviewShort: 'REVIEW_REQUIRED', navActive: 'TRIAL_ACTIVE',
-        navRefresh: 'REFRESH_RECOMMENDED', rerouteNeedsFix: 'NEEDS_FIX',
+        navClosed: 'CLOSURE_WARNING', navReviewShort: 'REVIEW_REQUIRED', rerouteNeedsFix: 'NEEDS_FIX',
       },
       statusPilot: { refresh: 'REFRESH_STATUS' },
+      common: { dismiss: 'DISMISS_NOTICE' },
+      liveStatus: { mapUnavailable: 'MANUAL_CLOSURES_ONLY' },
     } } },
     interpolation: { escapeValue: false },
   });
@@ -90,30 +92,41 @@ test('blocked guidance omits manoeuvres and ETA while retaining explicit reroute
         remaining={{ distM: 500, timeS: 300 }} offRoute={false} waiting={false}
         onExit={() => {}} onReroute={() => { reroutes++; }}
         routeWarning={{ key: 'statusTrial.navClosed' }} canReroute={false}
-        statusNotice={{ key: 'statusTrial.navActive' }} onRefreshStatus={() => { refreshes++; }}
       />
     </I18nextProvider>,
   );
   assert(blocked.includes('CLOSURE_WARNING'));
   assert(blocked.includes('REVIEW_REQUIRED'));
-  assert(blocked.includes('REFRESH_STATUS'));
+  assert(!blocked.includes('REFRESH_STATUS'));
+  assert(!blocked.includes('DISMISS_NOTICE'));
   assert(blocked.includes('NEEDS_FIX'));
   assert(!blocked.includes('ETA_SENTINEL'));
   assert(!blocked.includes('ARRIVAL_SENTINEL'));
   assert.equal(reroutes, 0);
-  assert.equal(refreshes, 0);
   const normal = renderToStaticMarkup(
     <I18nextProvider i18n={i18n}>
       <NavOverlay
         remaining={{ distM: 500, timeS: 300 }} offRoute={false} waiting={false}
         onExit={() => {}} onReroute={() => {}}
-        statusNotice={{ key: 'statusTrial.navRefresh' }} onRefreshStatus={() => { refreshes++; }}
       />
     </I18nextProvider>,
   );
   assert(normal.includes('ETA_SENTINEL'));
-  assert(normal.includes('REFRESH_RECOMMENDED'));
-  assert(normal.includes('REFRESH_STATUS'));
+  assert(!normal.includes('REFRESH_STATUS'));
   assert(!normal.includes('CLOSURE_WARNING'));
+
+  for (const navigating of [false, true]) {
+    const notice = renderToStaticMarkup(
+      <I18nextProvider i18n={i18n}>
+        <LiveStatusNotice notice={{ key: 'liveStatus.mapUnavailable' }} severity="warning" visible
+          navigating={navigating} preview={navigating} dir="ltr" busy={false} onRefresh={() => { refreshes++; }} />
+      </I18nextProvider>,
+    );
+    assert.equal(notice.match(/data-testid="live-status-notice"/g)?.length, 1);
+    assert(notice.includes('MANUAL_CLOSURES_ONLY'));
+    assert(notice.includes('REFRESH_STATUS'));
+    assert(notice.includes('aria-label="DISMISS_NOTICE"'));
+    assert(notice.includes('role="alert"'));
+  }
   assert.equal(refreshes, 0);
 });

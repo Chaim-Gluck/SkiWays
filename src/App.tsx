@@ -118,6 +118,7 @@ import { AndroidNavigation, androidWebOrigin, isAndroidApp } from './native/andr
 import { createLockedTrip } from './native/lockedTrip';
 import type { VoiceSample } from './routing/navigationVoice';
 import { NavOverlay, type SimulatedPosition } from './components/NavOverlay';
+import { LiveStatusNotice } from './components/LiveStatusNotice';
 import { navRunChip } from './components/navChip';
 import type { NavRender } from './components/MapView';
 import { MeasuredSpeedsPanel } from './components/MeasuredSpeedsPanel';
@@ -540,6 +541,10 @@ export default function App() {
     && ((!madonnaTrial.snapshot) || (madonnaTrial.preview.assessment.reason === 'ready'
       && !effectiveGraph && status?.kind === 'loadingResort'));
   const liveStatusUnavailable = wantsLiveStatus && !liveStatusApplied && !waitingForLiveStatus;
+  // A retry clears the request error while it runs, but doesn't end the outage.
+  const [hadLiveStatusOutage, setHadLiveStatusOutage] = useState(false);
+  const liveStatusOutage = liveStatusUnavailable || (wantsLiveStatus && !liveStatusApplied && hadLiveStatusOutage);
+  if (liveStatusOutage !== hadLiveStatusOutage) setHadLiveStatusOutage(liveStatusOutage);
   const currentClosedKeys = useMemo(
     () => mergeCurrentClosures(closedKeys, {
       enabled: statusTrial.enabled, eligible: statusTrial.usableReport,
@@ -704,7 +709,7 @@ export default function App() {
   const handleEnterGlobalView = useCallback(() => setGlobalView(true), []);
   // Only spend the daily notice once we know a usable live report is not being applied.
   useEffect(() => {
-    if (resumeOffer || liveStatusApplied || waitingForLiveStatus) {
+    if (resumeOffer || wantsLiveStatus) {
       setPopup(existing => typeof existing === 'object' && existing?.assumedOpenResortId ? null : existing);
       return;
     }
@@ -721,7 +726,7 @@ export default function App() {
       hrefLabel: t('app.statusNotice.hrefLabel'),
       tip: t('app.statusNotice.tip'),
     });
-  }, [resortId, liveStatusApplied, waitingForLiveStatus, resumeOffer, t]);
+  }, [resortId, wantsLiveStatus, resumeOffer, t]);
   const center: LonLat =
     deepLinkActive && deepLink.lon != null && deepLink.lat != null
       ? { lon: deepLink.lon, lat: deepLink.lat }
@@ -932,6 +937,13 @@ export default function App() {
   const navRestrictionNotice: TextRef | undefined = navNeedsReview
     ? { key: newlyBlocked.length ? 'statusTrial.navClosed' : lostOpenings.length ? 'madonnaPilot.openingUnverified' : 'statusTrial.navReview' }
     : androidReading?.reason === 'needsReview' ? { key: 'nav.android.needsReview' } : undefined;
+  const routeOpeningNotice = navRoute && !navRestrictionNotice && navRoute.stats.operatingStatus?.liveOpeningEdgeIds?.length
+    ? navRoute.stats.operatingStatus.notice : undefined;
+  const statusNotice = liveStatusOutage ? { key: 'liveStatus.mapUnavailable' }
+    : navRoute && statusTrial.enabled
+      ? routeOpeningNotice ?? ((statusTrial.usableReport && statusTrial.assessment.refreshRecommended)
+        || (!wantsLiveStatus && !statusTrial.usableReport) || navRestrictionNotice ? statusTrial.navNotice : undefined)
+      : undefined;
   const androidExpiresAt = navRoute ? androidRouteExpiry(navRoute) : null;
   const androidBlocked = navNeedsReview || (androidExpiresAt !== null && !statusTrial.usableReport);
   useEffect(() => {
@@ -2400,7 +2412,7 @@ export default function App() {
     () => new Set(customEdges.map((e) => e.id.split('-').slice(0, 2).join('-'))).size,
     [customEdges],
   );
-  const closedSummary = liveStatusUnavailable
+  const closedSummary = liveStatusOutage
     ? t('liveStatus.unavailableSummary', { manual: closedKeys.length })
     : statusTrial.enabled
     ? t('statusTrial.closedSummary', { manual: closedKeys.length, reported: reportedClosures.length })
@@ -3034,12 +3046,11 @@ export default function App() {
               {t('app.globalHint')}
             </div>
           )}
-          {liveStatusUnavailable && !globalView && !navRoute && !pinMode && !linkPinMode && !selectingApproachPin && (
-            <Alert severity="warning" dir={dir} data-testid="live-status-map-warning"
-              style={{ left: '50%', transform: 'translateX(-50%)' }}
-              sx={{ position: 'absolute', top: 12, zIndex: 4, maxWidth: 'calc(100% - 112px)', py: 0, pointerEvents: 'none' }}>
-              {t('liveStatus.mapUnavailable')}
-            </Alert>
+          {statusNotice && (
+            <LiveStatusNotice key={`${resortId}:${statusNotice.key}`} notice={statusNotice}
+              severity={liveStatusOutage || !statusTrial.usableReport ? 'warning' : 'info'}
+              visible={!globalView && !pinMode && !linkPinMode && !pickingPlacePin && !selectingApproachPin && !resumeOffer}
+              navigating={!!navRoute} preview={previewMode} dir={dir} busy={statusTrial.busy} onRefresh={statusTrial.refresh} />
           )}
           {pinMode && <div className="pin-hint" dir={dir}>{t('app.pinHintPoint', { which: pinMode === 'from' ? t('app.plan.from')
             : pinMode === 'to' ? t('app.plan.to') : t('app.waypoints.stop', { number: viaStops.findIndex(stop => stop.id === pinMode) + 1 }) })}</div>}
@@ -3178,10 +3189,6 @@ export default function App() {
                 rerouteUnavailable={navRoute.signedCircuit ? t('app.resort.iconicNoReroute')
                   : navRoute.fixedDescentStart !== undefined ? t('longest.rerouteUnavailable')
                   : onStartingLift ? t('app.startPoint.waitForStation') : undefined}
-                statusNotice={navRoute.stats.operatingStatus?.liveOpeningEdgeIds?.length && !navNeedsReview
-                  ? navRoute.stats.operatingStatus.notice : statusTrial.enabled ? statusTrial.navNotice : undefined}
-                onRefreshStatus={statusTrial.enabled ? statusTrial.refresh : undefined}
-                statusBusy={statusTrial.busy}
                 sim={previewMode || import.meta.env.DEV
                   ? { path: navPath, onSim: setSimPos, preview: previewMode, pace: simPace, transitions: navTransitions }
                   : undefined}

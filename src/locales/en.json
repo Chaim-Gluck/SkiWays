@@ -172,7 +172,7 @@
     "cooldownRetained": "The last eligible report is still in use. Its retrieval time has not changed.",
     "appliedClosuresSummary": "Applied operator closures ({{count}})",
     "unavailableSummary": "Manual: {{manual}} · Live status unavailable",
-    "mapUnavailable": "Live closures unavailable. Only manual closures are shown.",
+    "mapUnavailable": "Live closures unavailable. Only manual closures are applied.",
     "refreshHelp": "SkiWays requests a report when you turn this on or enter Madonna. Refresh here for a new check."
   },
   "madonnaPilot": {

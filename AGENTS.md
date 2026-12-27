@@ -2989,10 +2989,11 @@ The manual workflow from `main` always includes the function and panel, with no 
 inputs. The function needs no Azure app setting. With the preference off, on unsupported resorts, or
 after a failed or expired report, keep the manual closure behavior. A refresh cooldown
 (HTTP 429) is not a new observation: retain the last eligible report without renewing
-its timestamp or reactivating it after a real failure. Show explicitly on the map when
-only manual closures are available. Suppress the
-assumed-open warning only while a usable Madonna report is applied (or defer it while
-the initial report loads). Never suppress coverage, hours or terrain warnings.
+its timestamp or reactivating it after a real failure. When Madonna live status is
+enabled, use one dismissible notice over the map for outages instead of the generic
+assumed-open popup or duplicate text in the maneuver banner. Dismissing an outage does
+not change closures and lasts until recovery or leaving the resort. Keep report details
+and refresh in Closed; warnings that pause guidance stay in the maneuver banner.
 If the frontend loads but a newly added preview endpoint returns 404, restart this
 worktree's own dev server: frontend HMR is not proof that new Vite middleware registered.
 

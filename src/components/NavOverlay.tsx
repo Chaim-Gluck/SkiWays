@@ -29,7 +29,6 @@ import TurnSlightRightIcon from '@mui/icons-material/TurnSlightRight';
 import StraightIcon from '@mui/icons-material/Straight';
 import AltRouteIcon from '@mui/icons-material/AltRoute';
 import CloseIcon from '@mui/icons-material/Close';
-import RefreshIcon from '@mui/icons-material/Refresh';
 import VolumeOffIcon from '@mui/icons-material/VolumeOff';
 import VolumeUpIcon from '@mui/icons-material/VolumeUp';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
@@ -74,9 +73,6 @@ interface Props {
   waypointLabel?: string;
   canReroute?: boolean;
   rerouteUnavailable?: string;
-  statusNotice?: TextRef;
-  onRefreshStatus?: () => void;
-  statusBusy?: boolean;
   nativePreview?: { s: number; skipBoundary?: number; playing: boolean; busy: boolean; control: (command: PreviewCommand, factor?: number) => void };
   /**
    * GPS simulator. Shown to end users only in Preview mode (`preview: true`), which App offers when
@@ -201,7 +197,7 @@ function StepBadge({ step, big, inline }: { step?: DisplayStep; big?: boolean; i
 
 export function NavOverlay({
   step, remaining, etaClock, speedMps, offRoute, waiting, voice, onExit, onReroute, sim, nativePreview,
-  routeWarning, waypointLabel, canReroute = true, rerouteUnavailable, statusNotice, onRefreshStatus, statusBusy = false,
+  routeWarning, waypointLabel, canReroute = true, rerouteUnavailable,
 }: Props) {
   const { t, i18n } = useTranslation();
   // The bottom bar is pinned to the physical corners in EVERY language (see the split-corner
@@ -414,16 +410,6 @@ export function NavOverlay({
           </Box>
           {waypointLabel && !routeWarning && (
             <Typography variant="caption" sx={{ display: 'block', px: 1.75, pb: 0.5 }}>{waypointLabel}</Typography>
-          )}
-          {statusNotice && (
-            <Box sx={{ px: 1.75, pb: 0.75 }}>
-              <Typography variant="caption" sx={{ display: 'block' }}>{tr(t, statusNotice)}</Typography>
-              {onRefreshStatus && (
-                <Button size="small" color="inherit" startIcon={<RefreshIcon />} loading={statusBusy} onClick={onRefreshStatus}>
-                  {t('statusPilot.refresh')}
-                </Button>
-              )}
-            </Box>
           )}
         </Paper>
 
