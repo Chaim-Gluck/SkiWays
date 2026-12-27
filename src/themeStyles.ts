@@ -2,8 +2,8 @@ import { createTheme } from '@mui/material/styles';
 import type { ThemeMode } from './theme-context';
 
 export const optionBPanelPalette = {
-  dark: { action: '#1765b9', actionHover: '#13569e', tint: '#233f60', accent: '#a8d3ff', soft: '#1b2e43' },
-  light: { action: '#095ab9', actionHover: '#084b9a', tint: '#e3efff', accent: '#095ab9', soft: '#f1f5fa' },
+  dark: { action: '#1765b9', actionHover: '#13569e', tint: '#233f60', accent: '#a8d3ff', soft: '#1b2e43', neutralBadge: '#384b61' },
+  light: { action: '#095ab9', actionHover: '#084b9a', tint: '#e3efff', accent: '#095ab9', soft: '#f1f5fa', neutralBadge: '#dbe3ec' },
 } as const;
 
 export const optionBTypography = {

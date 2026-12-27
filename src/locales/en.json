@@ -980,6 +980,7 @@
       "iconicNearestEntry": "Nearest reachable entry",
       "iconicNearestFromLocation": "From your location",
       "iconicDirectionLabel": "Direction",
+      "iconicLoopBadge": "Loop",
       "iconicLoopReturn": "The circuit returns to the same entry.",
       "iconicLoopOnly": "Plan from this entry",
       "iconicHoursNote": "The loop returns to this entry. Check the resort's current lift status before setting out.",

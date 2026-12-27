@@ -11,10 +11,10 @@ import Typography from '@mui/material/Typography';
 import CloseIcon from '@mui/icons-material/Close';
 import DownhillSkiingIcon from '@mui/icons-material/DownhillSkiing';
 import MapIcon from '@mui/icons-material/Map';
-import RouteIcon from '@mui/icons-material/Route';
 import type { IconicRouteOverview, IconicRoutesOverview } from '../data/iconicRoutes';
 import { loadIconicRoutes } from '../data/resortData';
 import { measureIconicProfile } from '../routing/iconicProfile';
+import { optionBPanelPalette } from '../themeStyles';
 import type { ResortGraph } from '../types/domain';
 import { IconicRouteDetails } from './IconicRouteDetails';
 import { PisteColors } from './PisteColorMix';
@@ -168,8 +168,15 @@ export function IconicRoutesPanel(props: Props) {
             const profile = profiles.get(route.id);
             return (
               <PlanRow key={route.id} onClick={() => setDetailId(route.id)}
-                leading={route.loop ? <RouteIcon fontSize="small" color="primary" aria-hidden /> : undefined}
-                label={route.loop ? <><bdi>{overview.name}</bdi>{route.name && <> · {name(route)}</>}</> : name(route)}
+                label={route.loop ? (
+                  <Box component="span" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '3px 8px' }}>
+                    <span><bdi>{overview.name}</bdi>{route.name && <> · {name(route)}</>}</span>
+                    <Box component="span" sx={theme => ({
+                      bgcolor: optionBPanelPalette[theme.palette.mode].neutralBadge, color: 'text.primary',
+                      px: 1, py: 0.25, borderRadius: '6px', fontSize: '0.75rem', fontWeight: 700, lineHeight: 1.3,
+                    })}>{t('app.resort.iconicLoopBadge')}</Box>
+                  </Box>
+                ) : name(route)}
                 detail={<>
                   {route.loop && <span>{t(`app.resort.iconicDirection.${route.direction}`)}</span>}
                   {profile && readings(profile, false)}

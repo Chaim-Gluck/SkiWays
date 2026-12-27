@@ -108,7 +108,8 @@ by MUI — style those with tokenized CSS.
   Report voice playback failures in the transient notice; keep the speaker control
   available for retry without using a route-warning triangle for audio.
   In the Iconic catalog, put each difficulty dot beside its color name below the title,
-  including routes with a mix of difficulties.
+  including routes with a mix of difficulties. Mark loop routes with a filled neutral
+  Loop badge beside the title, separate from direction and difficulty.
   Resort Stats uses three centered metric tiles and a schematic, not a terrain profile, for the
   vertical range. Stack tappable high and low elevation cards beside it; preserve the data scope
   and open the map at the actual endpoint rather than offering a route to it.
