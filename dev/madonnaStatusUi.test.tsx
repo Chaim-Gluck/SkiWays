@@ -5,6 +5,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { createInstance } from 'i18next';
 import { I18nextProvider } from 'react-i18next';
+import { SellaStatusReport } from '../src/components/SellaStatusReport';
+import { madonnaReportRows } from '../src/dev/madonnaReportRows';
 import MadonnaStatusPilot from '../src/dev/MadonnaStatusPilot';
 import {
   assessMadonnaObservation, type MadonnaPreview, type MadonnaRow,
@@ -190,7 +192,7 @@ function fixture(): MadonnaPreview {
 
 async function render(
   snapshot: MadonnaPreview, now: number, language = 'en', error: MadonnaStatusPreview['error'] = null, enabled = false,
-  displayOnly = false, snapshotBlocked = error !== null && error !== 'rateLimited', detailDialog = false,
+  displayOnly = false, snapshotBlocked = error !== null && error !== 'rateLimited',
 ) {
   const i18n = createInstance();
   await i18n.init({ lng: language, resources: { en: { translation: en }, he: { translation: he } }, interpolation: { escapeValue: false } });
@@ -215,14 +217,26 @@ async function render(
     current: (mode = 'now', at = now) => trialDecision(assessMadonnaRouting(activeSnapshot, graph, at), enabled, mode, at, MADONNA_TRIAL),
   };
   const html = renderToStaticMarkup(
-    <I18nextProvider i18n={i18n}><MadonnaStatusPilot preview={preview} trial={displayOnly ? undefined : trial} detailDialog={detailDialog} /></I18nextProvider>,
+    <I18nextProvider i18n={i18n}><MadonnaStatusPilot preview={preview} trial={displayOnly ? undefined : trial} /></I18nextProvider>,
   );
   assert.equal(refreshes, 0);
-  return html;
+  const rows = madonnaReportRows(snapshot, now, !snapshotBlocked && preview.assessment.reason === 'ready',
+    displayOnly ? undefined : trial, i18n.t);
+  return { html: html.replace(/<style\b[^>]*>[\s\S]*?<\/style>/g, ''), rows };
 }
 
+type Rendered = Awaited<ReturnType<typeof render>>;
+const reported = (rows: Rendered['rows'], name: string) => {
+  const row = rows.find(row => row.name === name);
+  assert(row, name);
+  return { ...row, text: renderToStaticMarkup(<>{row.details}</>) };
+};
+
+const NOON = Date.parse('2026-11-18T10:10:00.000Z');
+const NEXT_DAY = Date.parse('2026-11-18T23:00:00.000Z');
+
 test('the managed status panel has no routing switch and labels a disabled API as unavailable', async () => {
-  const html = await render(fixture(), Date.parse('2026-11-18T10:10:00.000Z'), 'en', 'unavailable', true, true);
+  const { html } = await render(fixture(), NOON, 'en', 'unavailable', true, true);
   assert(html.includes(escaped(en.madonnaPilot.displayOnly)));
   assert(html.includes(escaped(en.statusPilot.error.unavailable)));
   assert(html.includes('4 lift/service entries and 3 piste/activity entries'));
@@ -230,90 +244,59 @@ test('the managed status panel has no routing switch and labels a disabled API a
   assert(!html.includes(escaped(en.madonnaTrial.active)));
 });
 
-test('Madonna keeps the complete preview without duplicating the settings switch', async () => {
-  const html = await render(fixture(), Date.parse('2026-11-18T10:10:00.000Z'));
-  for (const name of ['Madonna di Campiglio', 'Pinzolo', 'Folgarida-Marilleva', 'Graffer', 'Forest Zip Line', 'Brenta Snowpark', 'Family Park Daolasa']) {
-    assert(html.includes(name), name);
-  }
-  assert.equal((html.match(/>72 · Pinzolo Campiglio express III Colarin-Patascoss</g) ?? []).length, 2);
+test('Madonna keeps every source entry and its published details', async () => {
+  const { html, rows } = await render(fixture(), NOON);
+  assert.equal(rows.length, fixture().items.length);
+  assert.deepEqual(rows.filter(row => row.ref === '72').map(row => row.area), ['madonna', 'pinzolo']);
+  const lift = reported(rows, "Groste' 1");
+  for (const text of ['Source category', '08:30:00 - 16:30', '21/11/26 - 22/11/26']) assert(lift.text.includes(text), text);
+  assert(reported(rows, "Forest Zip Line Pra' Rodont").text.includes('blank or 00:00'));
   assert(html.includes('4 lift/service entries and 3 piste/activity entries'));
   assert(html.includes('Source update time unavailable.'));
-  assert(html.includes('21/11/26 - 22/11/26'));
-  assert(html.includes('08:30:00 - 16:30'));
-  assert(html.includes('blank or 00:00'));
-  assert(!html.includes('type="checkbox"'));
-  assert(!/<input[^>]*checked=""/.test(html));
-  assert(!html.includes(escaped(en.statusTrial.enable)));
-  assert(!html.includes(escaped(en.statusPilot.refresh)));
   assert(!html.includes(escaped(en.madonnaTrial.active)));
   assert(!html.includes(escaped(en.madonnaPilot.refreshRecommended)));
 });
 
-test('Madonna puts both terrain sections in each area and keeps report information collapsed', async () => {
-  const html = (await render(fixture(), Date.parse('2026-11-18T10:10:00.000Z'), 'en', null, true))
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/g, '');
-  const disclosures = [...html.matchAll(/<details([^>]*)><summary[^>]*>(.*?)<\/summary>/g)];
-  assert.deepEqual(disclosures.map(([, , heading]) => heading.replace(/<\/?bdi>/g, '')), [
-    'Madonna di Campiglio', 'Pinzolo', 'Folgarida-Marilleva', en.madonnaPilot.reportDetails,
-  ]);
-  assert.deepEqual(disclosures.map(([, attrs]) => /\bopen=""/.test(attrs)), [true, false, false, false]);
-  for (const [index, area] of ['Madonna di Campiglio', 'Pinzolo', 'Folgarida-Marilleva'].entries()) {
-    const section = html.slice(disclosures[index].index, disclosures[index + 1].index);
-    assert(section.includes(`aria-label="${area}: Lifts / services (`));
-    assert(section.includes(`aria-label="${area}: Pistes / activities (`));
-  }
-  assert.match(html.slice(0, disclosures[0].index), /Retrieved \(resort time\): lifts .* · pistes .*Operator update time: not provided/);
-  assert.equal((html.match(/role="alert"/g) ?? []).length, 1);
-});
-
-test('the Closed report leads with rows and still leads with a warning for previous reports', async () => {
-  const snapshot = fixture();
-  const now = Date.parse('2026-11-18T10:10:00.000Z');
-  const renderReport = (at: number) => render(snapshot, at, 'en', null, true, false, false, true);
-  const fresh = await renderReport(now);
-  assert(!fresh.includes('role="alert"'));
-  assert(fresh.indexOf('Retrieved (resort time)') > fresh.indexOf(escaped(en.madonnaPilot.reportDetails)));
-  const previous = await renderReport(Date.parse('2026-11-18T23:00:00.000Z'));
-  assert.match(previous, /role="alert"/);
-  assert(previous.indexOf(escaped(en.madonnaPilot.reason['different-day'])) < previous.indexOf('Madonna di Campiglio'));
-  assert(previous.includes(escaped(en.madonnaPilot.previousState.closed)));
-});
-
-test('Madonna shows name, number and status while hiding row details by default', async () => {
-  const html = await render(fixture(), Date.parse('2026-11-18T10:10:00.000Z'), 'en', null, true);
-  const firstRow = (html.match(/<li\b[^>]*>[\s\S]*?<\/li>/g) ?? []).find(markup => markup.includes('Details for 45'));
-  assert(firstRow);
-  const controls = firstRow.match(/aria-controls="([^"]+)"/);
-  assert(controls);
-  assert.match(firstRow, /aria-expanded="false"/);
-  const detailsTag = [...firstRow.matchAll(/<div\b[^>]*>/g)].find(([tag]) => tag.includes(` id="${controls[1]}"`));
-  assert(detailsTag);
-  assert.match(detailsTag[0], /\bhidden=""/);
-  const summary = firstRow.slice(0, detailsTag.index);
-  const details = firstRow.slice(detailsTag.index);
-  assert(summary.includes('45 · Groste'));
-  assert(summary.includes('Reported closed'));
-  for (const text of ['Source category', '08:30:00 - 16:30', '21/11/26 - 22/11/26']) {
-    assert(!summary.includes(text), text);
-    assert(details.includes(text), text);
-  }
-});
-
-test('Madonna keeps the same numerical row order and details when a refresh reorders the feed', async () => {
-  const first: MadonnaRow = {
-    ...row('2263', 'madonna', 'piste', 'Genziana', 'Pista rossa'),
-    ref: '45', note: 'Operator note from the first report',
+test('both resort reports share one layout: filters, collapsed information, then rows', async () => {
+  const madonna = (await render(fixture(), NOON, 'en', null, true)).html;
+  const i18n = createInstance();
+  await i18n.init({ lng: 'en', resources: { en: { translation: en } } });
+  const at = '2026-12-28T12:00:00.000Z';
+  const sella = renderToStaticMarkup(<I18nextProvider i18n={i18n}><SellaStatusReport routingAvailable preview={{
+    available: true, busy: false, error: null, snapshotBlocked: false, now: Date.parse(at), refresh: async () => {}, setNow: () => {},
+    snapshot: { retrievedAt: at, omitted: 0, rows: [{ id: 'urn:odhactivitypoi:dss:lift:3_1', sector: '3/3', kind: 'lift', name: 'Example',
+      ref: '1', status: 'open', recordChangedAt: null }] },
+  }} /></I18nextProvider>).replace(/<style\b[^>]*>[\s\S]*?<\/style>/g, '');
+  const outline = (html: string) => {
+    const info = html.match(/<button[^>]*aria-expanded="false"[^>]*aria-controls="([^"]+-info)"[^>]*>/);
+    assert(info);
+    const panel = html.indexOf(`id="${info[1]}"`);
+    const firstRow = html.indexOf('aria-haspopup="dialog"');
+    assert(html.indexOf(en.statusReport.area) < info.index! && info.index! < panel && panel < firstRow);
+    assert.match(html.slice(html.lastIndexOf('<', panel), html.indexOf('>', panel)), /MuiCollapse-hidden/);
+    assert(!html.includes('role="alert"'));
+    return html.slice(panel, firstRow);
   };
-  const second: MadonnaRow = {
-    ...row('2308', 'madonna', 'piste', 'Patascoss', 'Pista rossa'),
-    ref: '94', rawStatus: 'Aperto', rawCode: '1',
-  };
-  const snapshot = { ...fixture(), items: [second, first] };
-  for (const items of [snapshot.items, [...snapshot.items].reverse()]) {
-    const html = await render({ ...snapshot, items }, Date.parse('2026-11-18T10:10:00.000Z'));
-    const labels = [...html.matchAll(/aria-label="(Details for [^"]+)"/g)].map(match => match[1]);
-    assert.deepEqual(labels, ['Details for 45 · Genziana', 'Details for 94 · Patascoss']);
-    assert(html.includes('Operator note from the first report'));
+  assert.match(outline(madonna), /Retrieved \(resort time\): lifts .* · pistes /);
+  assert.match(outline(sella), /Retrieved at .*resort time/);
+});
+
+test('warnings stay in view while the rest of the report information is collapsed', async () => {
+  const { html, rows } = await render(fixture(), NEXT_DAY, 'en', null, true);
+  assert.match(html, /role="alert"/);
+  assert(html.indexOf(escaped(en.madonnaPilot.reason['different-day'])) < html.indexOf(en.statusReport.area));
+  assert(rows.every(row => row.tone === 'unknown' || row.status.startsWith('Last reported')));
+  assert(!html.includes(escaped(en.madonnaTrial.active)));
+});
+
+test('Madonna keeps the same numerical row order when a refresh reorders the feed', async () => {
+  const first: MadonnaRow = { ...row('a', 'madonna', 'lift', 'Genziana', 'Seggiovia'), ref: '9' };
+  const second: MadonnaRow = { ...row('b', 'madonna', 'lift', 'Patascoss', 'Seggiovia'), ref: '45' };
+  const third: MadonnaRow = row('c', 'madonna', 'lift', 'Unnumbered', 'Seggiovia');
+  for (const items of [[third, second, first], [first, third, second]]) {
+    const { html } = await render({ ...fixture(), items }, NOON);
+    const at = ['9 · Genziana', '45 · Patascoss', 'Unnumbered'].map(name => html.indexOf(name));
+    assert(at[0] > 0 && at[0] < at[1] && at[1] < at[2]);
   }
 });
 
@@ -321,92 +304,79 @@ test('Madonna colors the reported state independently of whether a report is usa
   const snapshot = fixture();
   snapshot.items[4] = { ...snapshot.items[4], rawStatus: 'Aperto', rawCode: '1' };
   snapshot.items[5] = { ...snapshot.items[5], rawStatus: '', rawCode: null, missing: true };
-  const now = Date.parse('2026-11-18T10:10:00.000Z');
-  const color = (html: string, label: string) => {
-    const chips = html.matchAll(/<div class="(MuiChip-root[^"]*)"><span[^>]*>([^<]*)<\/span><\/div>/g);
-    return [...chips].find(([, , text]) => text === label)?.[1];
-  };
-  const initial = await render(snapshot, now);
-  assert.match(color(initial, 'Reported open') ?? '', /\bMuiChip-colorSuccess\b/);
-  assert.match(color(initial, 'Reported open') ?? '', /\bMuiChip-filled\b/);
-  assert.match(color(initial, 'Reported closed') ?? '', /\bMuiChip-colorError\b/);
-  const failed = await render(snapshot, now, 'en', 'upstream');
-  assert.match(color(failed, 'Last reported open') ?? '', /\bMuiChip-colorSuccess\b/);
-  assert.match(color(failed, 'Last reported closed') ?? '', /\bMuiChip-colorError\b/);
-  assert(failed.includes(escaped(en.liveStatus.previousReport)));
+  const states = ({ rows }: Rendered) => ['Graffer', 'Family Park Daolasa', 'Brenta Snowpark']
+    .map(name => { const { tone, status } = reported(rows, name); return [tone, status]; });
+  const initial = await render(snapshot, NOON);
+  assert.deepEqual(states(initial), [['open', 'Reported open'], ['closed', 'Reported closed'], ['unknown', 'Unknown']]);
+  assert.match(initial.html, /MuiChip-filled[^"]*MuiChip-colorError/);
+  const previous = [['open', 'Last reported open'], ['closed', 'Last reported closed'], ['unknown', 'Unknown']];
+  const failed = await render(snapshot, NOON, 'en', 'upstream');
+  assert.deepEqual(states(failed), previous);
+  assert(failed.html.includes(escaped(en.liveStatus.previousReport)));
   const earlyAt = '2026-12-16T06:52:29.000Z';
-  const earlySnapshot = { ...snapshot, fetchedAt: earlyAt, pageFetchedAt: { lifts: '2026-12-16T06:52:27.000Z', pistes: earlyAt } };
+  const early = { ...snapshot, fetchedAt: earlyAt, pageFetchedAt: { lifts: '2026-12-16T06:52:27.000Z', pistes: earlyAt } };
   for (const [report, at, reason] of [
-    [earlySnapshot, '2026-12-16T06:53:53.000Z', 'before-window'],
-    [snapshot, '2026-11-18T23:00:00.000Z', 'different-day'],
+    [early, Date.parse('2026-12-16T06:53:53.000Z'), 'before-window'], [snapshot, NEXT_DAY, 'different-day'],
   ] as const) {
-    const reference = await render(report, Date.parse(at), 'en', null, true);
-    assert.match(color(reference, 'Last reported open') ?? '', /\bMuiChip-colorSuccess\b/);
-    assert.match(color(reference, 'Last reported closed') ?? '', /\bMuiChip-colorError\b/);
-    assert.match(color(reference, en.statusPilot.state.unknown) ?? '', /\bMuiChip-colorDefault\b/);
-    assert(reference.includes(escaped(en.madonnaPilot.reason[reason])));
-    assert(!reference.includes(escaped(en.madonnaTrial.active)));
+    const reference = await render(report, at, 'en', null, true);
+    assert.deepEqual(states(reference), previous);
+    assert(reference.html.includes(escaped(en.madonnaPilot.reason[reason])));
   }
 });
 
 test('a refresh cooldown keeps eligible closures without reviving an invalidated or expired report', async () => {
   const snapshot = fixture();
-  const now = Date.parse('2026-11-18T10:10:00.000Z');
-  const retained = await render(snapshot, now, 'en', 'rateLimited', true);
+  const { html: retained } = await render(snapshot, NOON, 'en', 'rateLimited', true);
   assert(retained.includes(escaped(en.liveStatus.cooldownRetained)));
   assert(retained.includes(escaped(en.madonnaTrial.active)));
   assert(!retained.includes(escaped(en.liveStatus.previousReport)));
-  for (const [at, blocked] of [[now, true], [Date.parse('2026-11-18T23:00:00.000Z'), false]] as const) {
-    const inactive = await render(snapshot, at, 'en', 'rateLimited', true, false, blocked);
+  for (const [at, blocked] of [[NOON, true], [NEXT_DAY, false]] as const) {
+    const { html: inactive } = await render(snapshot, at, 'en', 'rateLimited', true, false, blocked);
     assert(!inactive.includes(escaped(en.liveStatus.cooldownRetained)));
     assert(!inactive.includes(escaped(en.madonnaTrial.active)));
     assert(inactive.includes(escaped(en.liveStatus.previousReport)));
   }
 });
 
-test('enabled Madonna trial shows partial coverage and per-row holds without hiding source entries', async () => {
-  const html = await render(fixture(), Date.parse('2026-11-18T10:10:00.000Z'), 'en', null, true);
+test('a closure that routes ignore says so on the row and explains why in its details', async () => {
+  const { html, rows } = await render(fixture(), NOON, 'en', null, true);
   assert(html.includes(escaped(en.madonnaTrial.active)));
   assert(html.includes(escaped(en.madonnaTrial.partial)));
-  assert(html.includes(escaped(en.madonnaTrial.hold.activity)));
-  assert(html.includes(escaped(en.statusTrial.reviewedItem)));
-  assert(html.includes('Brenta Snowpark'));
-  assert(html.includes('4 lift/service entries and 3 piste/activity entries'));
-  assert(!/<input[^>]*checked=""/.test(html));
-  const expired = await render(fixture(), Date.parse('2026-11-18T23:00:00.000Z'), 'en', null, true);
-  assert(!expired.includes(escaped(en.madonnaTrial.active)));
-  assert(expired.includes(escaped(en.madonnaPilot.reason['different-day'])));
+  const park = reported(rows, 'Brenta Snowpark');
+  assert.equal(park.notApplied, true);
+  assert(park.text.includes(escaped(en.madonnaTrial.hold.activity)));
+  const applied = rows.find(row => row.id === JSON.stringify(['lift', '2236']))!;
+  assert.equal(applied.notApplied, false);
+  assert(renderToStaticMarkup(<>{applied.details}</>).includes(escaped(en.statusTrial.reviewedItem)));
+  assert((await render(fixture(), NOON)).rows.every(row => !row.notApplied));
 });
 
 test('Madonna same-day age advice does not discard displayed data and midnight changes its qualification', async () => {
-  const snapshot = fixture();
-  const aged = await render(snapshot, Date.parse('2026-11-18T12:00:00.000Z'));
+  const { html: aged } = await render(fixture(), Date.parse('2026-11-18T12:00:00.000Z'));
   assert(aged.includes(escaped(en.madonnaPilot.refreshRecommended)));
   assert(aged.includes('4 lift/service entries and 3 piste/activity entries'));
-  assert(aged.includes('Source update time unavailable.'));
-  const expired = await render(snapshot, Date.parse('2026-11-18T23:00:00.000Z'));
+  const { html: expired, rows } = await render(fixture(), NEXT_DAY);
   assert(expired.includes(escaped(en.madonnaPilot.reason['different-day'])));
   assert(!expired.includes(escaped(en.madonnaPilot.refreshRecommended)));
-  assert(expired.includes('Graffer'));
+  assert(reported(rows, 'Graffer'));
 });
 
 test('Madonna retains failure and missing-item explanations, escapes source text and does not invent an update clock', async () => {
   const snapshot = fixture();
   snapshot.items.push({
-    ...row('missing', 'folgarida-marilleva', 'piste', 'Skiweg Brenzi', 'Pista blu'),
-    rawStatus: '', rawCode: null, missing: true,
+    ...row('missing', 'folgarida-marilleva', 'piste', 'Skiweg Brenzi', 'Pista blu'), rawStatus: '', rawCode: null, missing: true,
   });
   snapshot.items.push({
-    ...row('unsafe-text', 'madonna', 'piste', '<img src="source-marker">', 'Unknown source category'),
+    ...row('unsafe-text', 'madonna', 'lift', '<img src="source-marker">', 'Unknown source category'),
     rawStatus: 'Unfamiliar status', rawCode: 'new',
   });
-  const html = await render(snapshot, Date.parse('2026-11-18T10:10:00.000Z'), 'en', 'upstream');
+  const { html, rows } = await render(snapshot, NOON, 'en', 'upstream');
   assert(html.includes(escaped(en.statusPilot.previous)));
-  assert(html.includes(escaped(en.statusPilot.issue.missing)));
-  assert(html.includes('Unfamiliar status'));
+  assert(reported(rows, 'Skiweg Brenzi').text.includes(escaped(en.statusPilot.issue.missing)));
+  assert(reported(rows, '<img src="source-marker">').text.includes('Unfamiliar status'));
   assert(html.includes('&lt;img'));
   assert(!html.includes('<img src="source-marker">'));
-  assert(html.includes('4 lift/service entries and 4 piste/activity entries'));
+  assert(html.includes('5 lift/service entries and 3 piste/activity entries'));
   assert.equal(snapshot.sourceUpdatedAt, null);
 });
 
@@ -416,20 +386,17 @@ test('Madonna shows a partial opening and its note instead of a fully open label
     ...row('2283', 'madonna', 'piste', 'Spinale diretta', 'Pista rossa'), ref: '73',
     rawStatus: 'Aperto', rawCode: '1', note: 'Aperta fino al bivio con la pista Fortini (n.77)',
   }];
-  const html = await render(snapshot, Date.parse('2026-11-18T10:10:00.000Z'), 'en', null, true);
-  assert(html.includes('Partially open'));
-  assert(html.includes('Aperta fino al bivio con la pista Fortini (n.77)'));
-  assert(!html.includes('Reported open'));
+  const partial = reported((await render(snapshot, NOON, 'en', null, true)).rows, 'Spinale diretta');
+  assert.deepEqual([partial.tone, partial.status], ['partial', 'Partially open']);
+  assert(partial.text.includes('Aperta fino al bivio con la pista Fortini (n.77)'));
 });
 
 test('Madonna Hebrew renders translated policy and preserves official names', async () => {
-  const html = await render(fixture(), Date.parse('2026-11-18T12:00:00.000Z'), 'he');
-  assert(html.includes(escaped(he.madonnaPilot.title)));
+  const { html, rows } = await render(fixture(), Date.parse('2026-11-18T12:00:00.000Z'), 'he');
   assert(html.includes(escaped(he.madonnaPilot.sourceTimeUnknown)));
   assert(html.includes(escaped(he.madonnaPilot.refreshRecommended)));
-  assert(html.includes('Folgarida-Marilleva'));
-  assert(html.includes('Graffer'));
-  assert(!html.includes('madonnaPilot.'));
+  assert(reported(rows, 'Graffer'));
+  assert(!/madonnaPilot\.|statusReport\./.test(html + rows.map(row => row.status + renderToStaticMarkup(<>{row.details}</>)).join()));
 });
 
 test('Madonna catalogue keys, interpolation and Hebrew dual variants agree', () => {
@@ -442,8 +409,8 @@ test('Madonna catalogue keys, interpolation and Hebrew dual variants agree', () 
     }
     return result;
   };
-  const english = flatten({ madonnaPilot: en.madonnaPilot, madonnaTrial: en.madonnaTrial });
-  const hebrew = flatten({ madonnaPilot: he.madonnaPilot, madonnaTrial: he.madonnaTrial });
+  const english = flatten({ madonnaPilot: en.madonnaPilot, madonnaTrial: en.madonnaTrial, statusReport: en.statusReport, sellaStatus: en.sellaStatus });
+  const hebrew = flatten({ madonnaPilot: he.madonnaPilot, madonnaTrial: he.madonnaTrial, statusReport: he.statusReport, sellaStatus: he.sellaStatus });
   const params = (s: string) => [...s.matchAll(/{{\s*([^}]+?)\s*}}/g)].map(m => m[1]).sort();
   for (const [key, value] of Object.entries(english)) {
     assert.equal(typeof hebrew[key], 'string', key);

@@ -1,5 +1,5 @@
 import type { GeoPoint, GraphEdge, GraphNode, LiftType, ResortGraph } from '../types/domain.ts';
-import { haversineM, projectOnPolyline } from '../utils/geo.ts';
+import { haversineM, projectOnPolyline, projectOnSegment } from '../utils/geo.ts';
 
 export type ReviewedLine = readonly (readonly [lon: number, lat: number])[];
 
@@ -18,6 +18,10 @@ export type ReviewedFeature =
       exclusiveRef?: boolean;
       /** Exact grouping for independently reviewed pieces with no verified connection. */
       components?: readonly (readonly number[])[];
+      /** Area outlines carrying this run's exact label. The caller resolves them separately. */
+      outlines?: readonly number[];
+      /** Reviewed run whose merged junction node sits just beyond the default drift limit. */
+      toleranceM?: number;
       ways: readonly {
         id: number; line: ReviewedLine; pisteName?: string | null; pisteRef?: string | null; connectorOnly?: boolean;
         /** Validate the adjacent mapped piece without assigning its status to this source item. */
@@ -35,16 +39,16 @@ function pointIsValid(point: GeoPoint): boolean {
     && Math.abs(point.lon) <= 180 && Math.abs(point.lat) <= 90;
 }
 
-function edgeIsValid(edge: GraphEdge, nodes: ReadonlyMap<string, GraphNode>): boolean {
+export function edgeIsValid(edge: GraphEdge, nodes: ReadonlyMap<string, GraphNode>, tolerance = TOLERANCE_M): boolean {
   const from = nodes.get(edge.from)?.point;
   const to = nodes.get(edge.to)?.point;
   return !!from && !!to && edge.from !== edge.to && pointIsValid(from) && pointIsValid(to)
     && Array.isArray(edge.geometry) && edge.geometry.length >= 2 && edge.geometry.every(pointIsValid)
-    && haversineM(from, edge.geometry[0]) <= TOLERANCE_M
-    && haversineM(to, edge.geometry[edge.geometry.length - 1]) <= TOLERANCE_M;
+    && haversineM(from, edge.geometry[0]) <= tolerance
+    && haversineM(to, edge.geometry[edge.geometry.length - 1]) <= tolerance;
 }
 
-function referenceLine(line: ReviewedLine): GeoPoint[] {
+export function referenceLine(line: ReviewedLine): GeoPoint[] {
   return line.map(([lon, lat]) => ({ lon, lat, ele: null }));
 }
 
@@ -62,23 +66,42 @@ function* samples(line: GeoPoint[]): Generator<GeoPoint> {
   }
 }
 
-function geometryAgrees(edges: GraphEdge[], line: GeoPoint[], nodes: ReadonlyMap<string, GraphNode>, tolerance = TOLERANCE_M): boolean {
-  for (const edge of edges) {
-    for (const point of [nodes.get(edge.from)!.point, nodes.get(edge.to)!.point, ...edge.geometry]) {
-      if (projectOnPolyline(point, line).dist > tolerance) return false;
-    }
-    for (const point of samples(edge.geometry)) {
-      if (projectOnPolyline(point, line).dist > tolerance) return false;
+/** Whether any segment lies within reach; consecutive samples usually match the segment last used. */
+function nearLine(point: GeoPoint, line: GeoPoint[], tolerance: number, last: { segment: number }): boolean {
+  const count = line.length - 1;
+  for (let i = 0; i < count; i++) {
+    const segment = (last.segment + i) % count;
+    if (projectOnSegment(point, line[segment], line[segment + 1]).dist <= tolerance) {
+      last.segment = segment;
+      return true;
     }
   }
+  return false;
+}
+
+export function geometryAgrees(edges: GraphEdge[], line: GeoPoint[], nodes: ReadonlyMap<string, GraphNode>,
+  tolerance = TOLERANCE_M, /** Accept edges covering only part of the line. */ within = false): boolean {
+  const last = { segment: 0 };
+  for (const edge of edges) {
+    for (const point of [nodes.get(edge.from)!.point, nodes.get(edge.to)!.point, ...edge.geometry]) {
+      if (!nearLine(point, line, tolerance, last)) return false;
+    }
+    for (const point of samples(edge.geometry)) {
+      if (!nearLine(point, line, tolerance, last)) return false;
+    }
+  }
+  if (within) return true;
   // The reverse check catches truncation, not just displacement.
+  const reached = edges.map(edge => ({ edge, last: { segment: 0 } }));
   for (const point of samples(line)) {
-    if (!edges.some(edge => projectOnPolyline(point, edge.geometry).dist <= tolerance)) return false;
+    const hit = reached.findIndex(({ edge, last }) => nearLine(point, edge.geometry, tolerance, last));
+    if (hit < 0) return false;
+    if (hit > 0) reached.unshift(...reached.splice(hit, 1));
   }
   return true;
 }
 
-function components(edges: GraphEdge[]): GraphEdge[][] {
+export function components(edges: GraphEdge[]): GraphEdge[][] {
   const incident = new Map<string, GraphEdge[]>();
   for (const edge of edges) {
     for (const node of [edge.from, edge.to]) {
@@ -189,6 +212,7 @@ function pisteEdges(
   graph: ResortGraph,
   nodes: ReadonlyMap<string, GraphNode>,
 ): GraphEdge[] | null {
+  const tolerance = mapping.toleranceM ?? TOLERANCE_M;
   const ways = new Set(mapping.ways.map(way => way.id));
   const expectedNames = new Map(mapping.ways.map(way => [
     way.id, way.pisteName === undefined ? mapping.pisteName : way.pisteName,
@@ -203,7 +227,7 @@ function pisteEdges(
     return !edge.custom && !edge.synthetic
       && ((names.has(pisteName ?? '') && (relatedRefs.has(pisteRef ?? '') || (mapping.guardUnnumbered && !pisteRef)))
         || (mapping.exclusiveRef && pisteRef === mapping.pisteRef))
-      && (edge.srcWayId === undefined || !ways.has(edge.srcWayId));
+      && (edge.srcWayId === undefined || (!ways.has(edge.srcWayId) && !mapping.outlines?.includes(edge.srcWayId)));
   })) return null;
   const edges = graph.edges.filter(edge => !edge.custom && edge.srcWayId !== undefined && ways.has(edge.srcWayId));
   if (edges.some(edge => {
@@ -212,7 +236,7 @@ function pisteEdges(
       || (edge.kind !== 'piste' && edge.kind !== 'connector')
       || (pisteName ?? null) !== expectedNames.get(edge.srcWayId!)
       || (pisteRef ?? null) !== expectedRefs.get(edge.srcWayId!)
-      || !edgeIsValid(edge, nodes);
+      || !edgeIsValid(edge, nodes, tolerance);
   })) return null;
   const actual = components(edges);
   if (mapping.components) {
@@ -230,8 +254,8 @@ function pisteEdges(
       : !parts.some(edge => edge.kind === 'piste')) return null;
     const line = referenceLine(way.line);
     const ends = [...new Set(parts.flatMap(edge => [edge.from, edge.to]))].map(id => nodes.get(id)!.point);
-    if (![line[0], line[line.length - 1]].every(anchor => ends.some(point => haversineM(point, anchor) <= TOLERANCE_M))
-        || !geometryAgrees(parts, line, nodes)) return null;
+    if (![line[0], line[line.length - 1]].every(anchor => ends.some(point => haversineM(point, anchor) <= tolerance))
+        || !geometryAgrees(parts, line, nodes, tolerance)) return null;
     if (way.excluded) continue;
     if (!way.after) {
       owned.push(...parts);

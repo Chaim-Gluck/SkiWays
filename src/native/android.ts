@@ -40,9 +40,9 @@ export const AndroidNavigation = registerPlugin<{
   addListener(event: 'state', listener: (state: AndroidNavigationState) => void): Promise<PluginListenerHandle>;
 }>('SkiWaysLockedNavigation');
 
-/** Use Android's HTTPS client only for the existing public status endpoint. */
-export async function fetchAndroidMadonnaStatus(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  if (!androidWebOrigin || typeof input !== 'string' || input !== '/api/madonna-status' || init?.method !== 'GET') {
+/** Restrict the native HTTPS bridge to known public status endpoints. */
+export async function fetchAndroidResortStatus(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  if (!androidWebOrigin || (input !== '/api/madonna-status' && input !== '/api/sella-status') || init?.method !== 'GET') {
     throw new Error('Android live status endpoint is not configured');
   }
   init?.signal?.throwIfAborted();

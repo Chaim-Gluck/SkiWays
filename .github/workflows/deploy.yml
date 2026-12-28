@@ -54,6 +54,7 @@ jobs:
       - name: Build
         env:
           VITE_MADONNA_STATUS: 'true'
+          VITE_SELLA_STATUS: 'true'
           VITE_WEB_VERSION: ${{ steps.web_version.outputs.version }}
         run: |
           npm run build
@@ -62,7 +63,7 @@ jobs:
       - name: Check live-status release
         run: npm run probe:status-pilot
 
-      - name: Build Madonna status API
+      - name: Build resort status APIs
         run: npm run build:status-api
 
       - name: Deploy to Azure Static Web Apps

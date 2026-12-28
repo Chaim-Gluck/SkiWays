@@ -15,6 +15,10 @@ export interface TrialAssessment {
     mappedPartialOpenEdgeIds?: readonly string[];
     inferredSkiOutEdgeIds?: readonly string[];
     inferredPisteAccessEdgeIds?: readonly string[];
+    /** Display only: this open report may show through a closure on exactly the same ground. */
+    canShowSharedOpen?: true;
+    /** Display only: this closure may give way to such an open report. */
+    canShareClosureOverlay?: true;
   }[];
   closedKeys: readonly string[];
 }

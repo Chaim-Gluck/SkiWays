@@ -35,7 +35,7 @@ hiding it or increasing the header height.
   routing graphs. The web app never calls Overpass at runtime — it only reads static JSON.
 - **Lint:** oxlint. **Build:** `tsc -b && vite build` (project-reference build).
 - The routing app uses static data files and no database. An optional managed HTTP
-  function serves Madonna status on demand; it is disabled by default.
+  function serves Madonna and Sella Ronda status on demand; use is off by default.
 
 ## Repo layout
 ```
@@ -2157,6 +2157,13 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
   the mountain, so it is always today, or tomorrow when the chosen time has already passed (the
   picker resolves that itself and says so). The wire format stays a `datetime-local` string, so the
   two `planRoutes` call sites are untouched.
+- **A resort opens on its terrain, not on its configured centre** (`src/utils/openingView.ts`).
+  The old fixed zoom 12 showed 7% of Sella Ronda on a phone, because the middle of a ring is
+  empty. The whole resort is framed when it fits at `OPENING_MIN_ZOOM` or closer; otherwise it
+  opens at that zoom on the window with the most lift and piste length. The minimum sits just
+  above `PIN_MINZOOM`, so pins and run names stay visible. `dev/openingView.test.ts` checks
+  all 18 resorts. A graph that loads after the pick only re-frames if the user, a route, a
+  shared link or location following hasn't moved the camera first.
 - **Global vs resort is an explicit MODE, not a zoom range** (`globalView` in `App.tsx`, threshold
   `RESORT_MARKER_MAXZOOM` in `MapView.tsx`). Zooming out past the threshold enters global view; the
   **only** ways out are picking a resort from the list or clicking its flag. Driving it off zoom
@@ -2673,6 +2680,7 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
   emotion cache and `document.dir`), `src/locales/{en,he}.json`. The provider sits **outside**
   `ThemeModeProvider` in `main.tsx`: the RTL emotion cache must wrap MUI's `ThemeProvider` or the
   style plugin never sees MUI's styles.
+- **New English text says "piste", not "run".** Existing "run" wording stays as it is; don't rename it in bulk.
 - **Names are never translated.** Piste, lift and resort names come from OSM and must match the sign
   at the top of the run. Only the app's own wrapper words are translated. Base-map `attribution`
   strings (legal text), `Logo.tsx` (brand) and `ErrorBoundary.tsx` (it renders *after* React has
@@ -2949,8 +2957,12 @@ or open: Skiweg Brenzi disappeared between two 18 November captures, so this is 
 source behavior. The full source list never silently becomes a closure registry: only
 explicitly reviewed identities can restrict, only with the separate switch enabled.
 Operator note rows attach by source ID within their own table and are not status items.
-Sort the full Madonna report by lift or piste number, then by name, within each area;
-refreshes can change the upstream row order. Keep the separate list of applied operator
+Every managed resort report uses `src/components/ResortStatusReport.tsx`; a resort adapter
+supplies rows and text only, never its own layout. It has Area and Terrain pickers, then
+rows. Policy, retrieval time and coverage sit behind the (i), collapsed by default, while
+errors and previous-report warnings always stay visible. Tapping a row opens its details.
+A reported closure that routes ignore says so on the row, with the reason in the details.
+Rows sort by lift or piste number, then by name; refreshes can change the upstream order. Keep the separate list of applied operator
 closures collapsed by default so the full report's item details are easy to find on first load.
 For partial openings, only a reviewed note plus a guarded graph boundary qualifies for
 a section-specific restriction; otherwise the local trial avoids the matched feature.
@@ -2994,6 +3006,28 @@ not change closures and lasts until recovery or leaving the resort. Keep report 
 and refresh in Closed; warnings that pause guidance stay in the maneuver banner.
 If the frontend loads but a newly added preview endpoint returns 404, restart this
 worktree's own dev server: frontend HMR is not proof that new Vite middleware registered.
+
+**Sella Ronda (Dolomites)** uses a separate Open Data Hub/Dolomiti Superski CC0
+adapter, not Madonna's parser or 08:30 rule. The entire configured resort is in
+scope, with Alpe di Siusi separate; the signed circuits are only a subset.
+`sellaReviewed.ts` and `sellaReviewedExpansion.ts` pin operator identity and exact
+mapped extents (2026-12-28: 177 of 179 lifts, 327 of 400 runs; the test pins the count
+by area). Sector, name and number decide identity. DSS lengths and station markers are
+often rounded, copied between records or displaced, so they only corroborate it.
+Records for the same terrain (a run listed by two areas, or a pair whose names and
+numbers cross between the operator and the map) are `peers`: they apply only while
+every one agrees. `reviewedLiftWays.ts` covers a service split over several ways;
+`reviewedOutlines.ts` closes the app's links inside a run's own labelled area, which
+would otherwise bypass its closed centreline. Pins are resolved once per graph; keep it
+that way, since checking them all takes a few hundred milliseconds. The common
+trial applies only reviewed, explicit closures to Now routing. Latest
+successful validated retrieval is the observation time; source update is
+unknown, and an older record modification time is not a routing gate. Failed
+refreshes and expired reports do not provide routing evidence. Never make the
+displayed feed inventory, nearest geometry or names alone the closure registry.
+The rest is deliberately unmatched: Codes (#10) is a real map omission, Fedaia-Pian
+Fiacconi is retired, and most other rows are links or training areas with no line that
+can be tied to the record. The operator's per-run KML links return 403; do not work around it.
 
 The app assumes every lift/run is **OPEN** and shows a once-per-resort-per-day notice
 (`src/state/statusNotice.ts`) with the resort's official `infoUrl` (in `RESORTS`) + a tip to mark

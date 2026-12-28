@@ -23,6 +23,7 @@ import { Legend } from './Legend';
 import { mapControlButtonSx } from './panelStyles';
 import { TERRAIN_MIN_ZOOM, TERRAIN_TAP_RADIUS, type TerrainTap, type TerrainHit } from '../utils/terrainInspection';
 import { routeDirectionLines } from '../utils/routeDirection';
+import { openingView } from '../utils/openingView';
 import {
   CLOSURE_BADGE, LIFT_WIDTH, MAP_INK, MARKED_PISTE_FILTER, PISTE_INK, PISTE_WIDTH,
   ROUTE_CASING_WIDTH, ROUTE_CHEVRON_SPACING, SATELLITE_PISTE_CASING_WIDTH,
@@ -548,6 +549,8 @@ interface MapViewProps {
   onEnterGlobalView?: () => void;
   /** Bumped by App on every resort selection, so re-picking the current resort still re-frames. */
   resortFrameSeq?: number;
+  /** Lift and piste lines to open the resort on; null while they load or a shared link sets the view. */
+  opening?: [number, number][][] | null;
   /**
    * The router's off-piste opt-in. Only used to *follow* it: flipping the preference pushes the
    * off-piste layer to match, so opting in can never leave the router crossing terrain the map
@@ -556,12 +559,21 @@ interface MapViewProps {
   allowOffPiste?: boolean;
 }
 
+/** On a phone the bottom nav covers the foot of the map, so frame the terrain above it. */
+function openingViewFor(map: maplibregl.Map | null, lines: [number, number][][]) {
+  if (!map) return null;
+  const { clientWidth, clientHeight } = map.getContainer();
+  const side = window.innerWidth <= 820 ? 16 : 40;
+  return openingView(lines, clientWidth, clientHeight,
+    { top: side, left: side, right: side, bottom: side + (window.innerWidth <= 820 ? 64 : 0) });
+}
+
 export function MapView({
   center, zoom, geo, routeFC, selectedRange, from, to, waypoints, iconicWaypoints,
   linkFrom, linkTo, focusGeometry, closedGeometry, fitRequest, inspectionPoint, onMapClick, previewSkipBoundary,
   terrainSelection, onInspectTerrain, onInspectionZoomOut, avoidedLabels,
   userPosition, following, navigationActive, nav, navLabel, navHeadingUp, resorts, selectedResortId, onSelectResort, positionSimulated = false,
-  globalView = false, onEnterGlobalView, resortFrameSeq = 0, allowOffPiste = false,
+  globalView = false, onEnterGlobalView, resortFrameSeq = 0, opening, allowOffPiste = false,
 }: MapViewProps) {
   const { t } = useTranslation();
   // The map shell is pinned LTR, so the panels that hold prose have to ask for the reading
@@ -640,6 +652,8 @@ export function MapView({
   globalViewRef.current = globalView;
   const onEnterGlobalViewRef = useRef(onEnterGlobalView);
   onEnterGlobalViewRef.current = onEnterGlobalView;
+  /** A resort was picked before its terrain loaded. Dropped once anything else moves the camera. */
+  const openingPending = useRef(false);
   /** Pins are hidden below PIN_MINZOOM; tracked as state so the marker effects can react. */
   const [pinsVisible, setPinsVisible] = useState(true);
   /**
@@ -1180,6 +1194,7 @@ export function MapView({
     // suspend auto-centering, then recentre on the user once they stop interacting for a beat.
     // `originalEvent` is present only for real user gestures (absent for our own easeTo).
     const onUserGesture = (e: { originalEvent?: unknown }) => {
+      if (e.originalEvent) openingPending.current = false;
       if (!e.originalEvent || !followingRef.current) return;
       followSuspended.current = true;
       if (idleTimer.current) clearTimeout(idleTimer.current);
@@ -1285,6 +1300,7 @@ export function MapView({
     } as never);
     const b = new maplibregl.LngLatBounds(focusGeometry[0], focusGeometry[0]);
     for (const c of focusGeometry) b.extend(c);
+    openingPending.current = false;
     map.fitBounds(b, { padding: 140, maxZoom: 16.5, duration: 700 });
   }, [focusGeometry, loaded]);
 
@@ -1294,6 +1310,7 @@ export function MapView({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !loaded || !fitRequest || fitRequest.coords.length < 2) return;
+    openingPending.current = false;
     const b = new maplibregl.LngLatBounds(fitRequest.coords[0], fitRequest.coords[0]);
     for (const c of fitRequest.coords) b.extend(c);
     const mobile = typeof window !== 'undefined' && window.innerWidth <= 820;
@@ -1310,6 +1327,7 @@ export function MapView({
       .setLngLat(center).addTo(map);
     marker.getElement().setAttribute('aria-hidden', 'true');
     cameraGuard.current = true;
+    openingPending.current = false;
     map.easeTo({ center, zoom: 15.5, duration: 650 });
     return () => { marker.remove(); };
   }, [inspectionPoint, loaded]);
@@ -1317,10 +1335,22 @@ export function MapView({
   useEffect(() => {
     // In global view the camera is the user's to drive; only a resort selection re-frames.
     if (globalView) return;
+    openingPending.current = opening !== undefined && !opening;
     cameraGuard.current = true;
-    mapRef.current?.easeTo({ center: [center.lon, center.lat], zoom });
+    const view = opening && openingViewFor(mapRef.current, opening);
+    mapRef.current?.easeTo(view || { center: [center.lon, center.lat], zoom });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [center.lon, center.lat, zoom, globalView, resortFrameSeq]);
+
+  // The picked resort's terrain has arrived; settle on it unless the camera already has another job.
+  useEffect(() => {
+    if (!opening || !loaded || !openingPending.current || globalView || following) return;
+    openingPending.current = false;
+    const view = openingViewFor(mapRef.current, opening);
+    if (!view) return;
+    cameraGuard.current = true;
+    mapRef.current?.easeTo(view);
+  }, [opening, loaded, globalView, following]);
 
   // Global vs resort view: flags at every zoom and nothing else, or the resort as usual.
   useEffect(() => {

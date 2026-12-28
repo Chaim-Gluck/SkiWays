@@ -101,7 +101,7 @@ import { closedRemainingEdges, heldClosureEdges } from './routing/routeAvailabil
 import { mergeCurrentClosures } from './routing/closurePolicy';
 import { useCerviniaRoutingTrial } from './dev/useCerviniaRoutingTrial';
 import { useMadonnaRoutingTrial } from './dev/useMadonnaRoutingTrial';
-import { trialOpenEvidence, trialProvenance } from './dev/statusTrial';
+import { trialOpenEvidence, trialProvenance, type TrialAssessment } from './dev/statusTrial';
 import { MADONNA_STATUS_RESORT } from './dev/madonnaStatus';
 import { reviewedLocalResort } from './dev/reviewedLocalResort';
 import { buildRoutePath, snapToRoute, sliceAt, remainingStats, nextStep, stepTransitions, type RoutePath } from './routing/navigation';
@@ -151,6 +151,11 @@ import { AppBarOverflow, type MoreDialog } from './components/AppBarOverflow';
 import { AboutDialog } from './components/AboutDialog';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LiveStatusSettingsDialog } from './components/LiveStatusSettingsDialog';
+import { SellaStatusReport } from './components/SellaStatusReport';
+import { SELLA_RESORT } from './dev/sellaStatus';
+import { OPENING_MIN_ZOOM, openingLines } from './utils/openingView';
+import { SELLA_STATUS_AVAILABLE } from './dev/useSellaStatusPreview';
+import { useSellaRoutingTrial } from './dev/useSellaRoutingTrial';
 import MadonnaStatusPilot from './dev/MadonnaStatusPilot';
 import './App.css';
 
@@ -160,8 +165,10 @@ const CerviniaStatusPilot = import.meta.env.DEV
   : null;
 // Load the panel with the app so an open session never needs a separate code fetch to show a report.
 const MADONNA_STATUS_AVAILABLE = import.meta.env.DEV || import.meta.env.VITE_MADONNA_STATUS === 'true';
-const liveStatusResorts = MADONNA_STATUS_AVAILABLE ? RESORTS.filter(resort => resort.id === MADONNA_STATUS_RESORT) : [];
-const otherStatusResorts = MADONNA_STATUS_AVAILABLE ? RESORTS.filter(resort => resort.id !== MADONNA_STATUS_RESORT) : [];
+const LIVE_STATUS_AVAILABLE = MADONNA_STATUS_AVAILABLE || SELLA_STATUS_AVAILABLE;
+const liveStatusResorts = RESORTS.filter(({ id }) =>
+  (MADONNA_STATUS_AVAILABLE && id === MADONNA_STATUS_RESORT) || (SELLA_STATUS_AVAILABLE && id === SELLA_RESORT));
+const otherStatusResorts = RESORTS.filter(resort => !liveStatusResorts.includes(resort));
 
 /** A custom-link endpoint: an existing graph node, or an arbitrary map point. */
 type ExistingPointTarget = 'from' | 'to' | `via-${number}`;
@@ -325,6 +332,7 @@ export default function App() {
   const [statsFocus, setStatsFocus] = useState<(ElevationEndpoint & { end: 'highest' | 'lowest' }) | null>(null);
   const showStatusPilot = resortId === 'cervinia-zermatt' && import.meta.env.DEV;
   const wantsLiveStatus = prefs.useLiveStatus && MADONNA_STATUS_AVAILABLE && resortId === MADONNA_STATUS_RESORT;
+  const wantsSellaStatus = prefs.useLiveStatus && SELLA_STATUS_AVAILABLE && resortId === SELLA_RESORT;
   const visibleResortTab = resortTab === 'statusPilot' && !showStatusPilot ? 'overview' : resortTab;
   // Custom links and About are once-a-session actions, so they live in the AppBar overflow menu as
   // dialogs rather than each claiming a panel card and a bottom-nav slot.
@@ -358,7 +366,7 @@ export default function App() {
   const placePinRestorePanel = useRef(false);
   const [liveStatusSettingsOpen, setLiveStatusSettingsOpen] = useState(false);
   const [moreDialog, setMoreDialog] = useState<{ target: MoreDialog; anchor: HTMLElement } | null>(null);
-  const openLiveStatusSettings = MADONNA_STATUS_AVAILABLE ? () => {
+  const openLiveStatusSettings = LIVE_STATUS_AVAILABLE ? () => {
     setMoreDialog(null);
     setLiveStatusSettingsOpen(true);
   } : undefined;
@@ -610,17 +618,20 @@ export default function App() {
   }, [effectiveGraph, activeEdgeStart, viaStops, finishAnchor, toNodeId]);
   const cerviniaTrial = useCerviniaRoutingTrial(resortId, effectiveGraph);
   const madonnaTrial = useMadonnaRoutingTrial(resortId, effectiveGraph, wantsLiveStatus);
-  const statusTrial = wantsLiveStatus ? madonnaTrial : cerviniaTrial;
-  const liveStatusApplied = wantsLiveStatus && madonnaTrial.usableReport;
-  const openEvidence = useMemo(() => trialOpenEvidence(madonnaTrial.assessment, liveStatusApplied),
-    [madonnaTrial.assessment, liveStatusApplied]);
-  const waitingForLiveStatus = wantsLiveStatus && !madonnaTrial.error
-    && ((!madonnaTrial.snapshot) || (madonnaTrial.preview.assessment.reason === 'ready'
-      && !effectiveGraph && status?.kind === 'loadingResort'));
-  const liveStatusUnavailable = wantsLiveStatus && !liveStatusApplied && !waitingForLiveStatus;
+  const sellaTrial = useSellaRoutingTrial(resortId, effectiveGraph, wantsSellaStatus);
+  const statusTrial = wantsLiveStatus ? madonnaTrial : wantsSellaStatus ? sellaTrial : cerviniaTrial;
+  const wantsManagedStatus = wantsLiveStatus || wantsSellaStatus;
+  const managedStatusApplied = wantsManagedStatus && statusTrial.usableReport;
+  const statusAssessment: TrialAssessment = statusTrial.assessment;
+  const openEvidence = useMemo(() => trialOpenEvidence(statusAssessment, managedStatusApplied),
+    [statusAssessment, managedStatusApplied]);
+  const waitingForLiveStatus = wantsManagedStatus && !statusTrial.error
+    && (!statusTrial.snapshot || (!effectiveGraph && status?.kind === 'loadingResort'
+      && (wantsSellaStatus || madonnaTrial.preview.assessment.reason === 'ready')));
+  const liveStatusUnavailable = wantsManagedStatus && !managedStatusApplied && !waitingForLiveStatus;
   // A retry clears the request error while it runs, but doesn't end the outage.
   const [hadLiveStatusOutage, setHadLiveStatusOutage] = useState(false);
-  const liveStatusOutage = liveStatusUnavailable || (wantsLiveStatus && !liveStatusApplied && hadLiveStatusOutage);
+  const liveStatusOutage = liveStatusUnavailable || (wantsManagedStatus && !managedStatusApplied && hadLiveStatusOutage);
   if (liveStatusOutage !== hadLiveStatusOutage) setHadLiveStatusOutage(liveStatusOutage);
   const currentClosedKeys = useMemo(
     () => mergeCurrentClosures(closedKeys, {
@@ -734,7 +745,7 @@ export default function App() {
   }, []);
   // Only spend the daily notice once we know a usable live report is not being applied.
   useEffect(() => {
-    if (resumeOffer || wantsLiveStatus) {
+    if (resumeOffer || wantsManagedStatus) {
       setPopup(existing => existing && typeof existing === 'object' && 'assumedOpenResortId' in existing ? null : existing);
       return;
     }
@@ -744,13 +755,17 @@ export default function App() {
       return;
     }
     setPopup({ assumedOpenResortId: resortId });
-  }, [resortId, wantsLiveStatus, resumeOffer]);
+  }, [resortId, wantsManagedStatus, resumeOffer]);
   const center: LonLat =
     deepLinkActive && deepLink.lon != null && deepLink.lat != null
       ? { lon: deepLink.lon, lat: deepLink.lat }
       : resortEntry
         ? { lon: resortEntry.center.lon, lat: resortEntry.center.lat }
         : { lon: 10.826, lat: 46.23 };
+
+  // The loaded graph can lag behind the picker, so never frame one resort on another's terrain.
+  const opening = useMemo(() => !deepLinkActive && graph?.resortId === resortId ? openingLines(graph.edges) : null,
+    [deepLinkActive, graph, resortId]);
 
   const nodeMap = useMemo(() => {
     const m = new Map<string, GraphNode>();
@@ -960,7 +975,7 @@ export default function App() {
   const statusNotice = liveStatusOutage ? { key: 'liveStatus.mapUnavailable' }
     : navRoute && statusTrial.enabled
       ? routeOpeningNotice ?? ((statusTrial.usableReport && statusTrial.assessment.refreshRecommended)
-        || (!wantsLiveStatus && !statusTrial.usableReport) || navRestrictionNotice ? statusTrial.navNotice : undefined)
+        || (!wantsManagedStatus && !statusTrial.usableReport) || navRestrictionNotice ? statusTrial.navNotice : undefined)
       : undefined;
   const androidExpiresAt = navRoute ? androidRouteExpiry(navRoute) : null;
   const androidBlocked = navNeedsReview || (androidExpiresAt !== null && !statusTrial.usableReport);
@@ -2539,13 +2554,13 @@ export default function App() {
 
   const closedGeometry = useMemo(() => {
     if (!effectiveGraph) return [];
-    const reviewed = liveStatusApplied ? madonnaTrial.assessment.reviewedItems : [];
+    const reviewed = managedStatusApplied ? statusAssessment.reviewedItems : [];
     return closedGeometries(effectiveGraph, currentClosedKeys, {
       manualKeys: closedKeys,
       reportedOpenEdgeIds: new Set(reviewed.filter(item => item.canShowSharedOpen).flatMap(item => item.edgeIds)),
       shareableClosedEdgeIds: new Set(reviewed.filter(item => item.canShareClosureOverlay).flatMap(item => item.edgeIds)),
     });
-  }, [effectiveGraph, currentClosedKeys, closedKeys, liveStatusApplied, madonnaTrial.assessment.reviewedItems]);
+  }, [effectiveGraph, currentClosedKeys, closedKeys, managedStatusApplied, statusAssessment.reviewedItems]);
   const avoidedLabels = useMemo(() => avoidedTerrainLabels(effectiveGraph?.edges ?? [], avoidedKeys, currentClosedEdgeIds),
     [effectiveGraph, avoidedKeys, currentClosedEdgeIds]);
   const canInspectTerrain = prefs.inspectTerrain !== false && !!effectiveGraph && effectiveGraph.resortId === resortId
@@ -2560,11 +2575,13 @@ export default function App() {
     setTerrainTap({ point: tap.point, candidates, key: candidates.length === 1 ? candidates[0].key : undefined });
     if (isMobile) setPanelOpen(false);
   };
-  const inspectedReport = inspectedTerrain && liveStatusApplied ? madonnaTrial.assessment.reviewedItems
-    .find(item => !item.mappedSectionsOnly && inspectedTerrain.edges.every(edge => item.edgeIds.includes(edge.id)))?.state : undefined;
-  const inspectedRetrieval = inspectedTerrain && inspectedReport ? madonnaTrial.snapshot?.pageFetchedAt[
+  const inspectedReport = inspectedTerrain && managedStatusApplied ? statusTrial.assessment.reviewedItems
+    .find(item => !('mappedSectionsOnly' in item && item.mappedSectionsOnly)
+      && inspectedTerrain.edges.every(edge => item.edgeIds.includes(edge.id)))?.state : undefined;
+  const inspectedRetrieval = inspectedTerrain && inspectedReport
+    ? wantsSellaStatus ? sellaTrial.snapshot?.retrievedAt : madonnaTrial.snapshot?.pageFetchedAt[
     inspectedTerrain.edge.kind === 'lift' ? 'lifts' : 'pistes'
-  ] : undefined;
+    ] : undefined;
 
   const locateClosure = (key: string) => {    if (!effectiveGraph) return;
     const coords = geometryForClosure(effectiveGraph, key);
@@ -2752,7 +2769,7 @@ export default function App() {
         : visibleResortTab === 'statusPilot' ? t('statusPilot.tab') : t('app.resort.explore'),
       icon: null,
     },
-    closed: { title: t(wantsLiveStatus || closedKeys.length ? 'closed.overviewTitle' : 'closed.emptyTitle'), icon: <DoNotDisturbOnIcon fontSize="small" /> },
+    closed: { title: t(wantsManagedStatus || closedKeys.length ? 'closed.overviewTitle' : 'closed.emptyTitle'), icon: <DoNotDisturbOnIcon fontSize="small" /> },
     prefs: { title: t('prefs.chooseFilters'), icon: <TuneIcon fontSize="small" /> },
   } as Record<string, { title: string; icon: ReactNode }>)[mobileTab]
     ?? { title: t('app.plan.title'), icon: <SearchIcon fontSize="small" /> };
@@ -3266,18 +3283,21 @@ export default function App() {
             onReopen={reopenClosure}
             onReopenAll={reopenAllClosures}
             onLocate={locateClosure}
-            liveStatusRefresh={wantsLiveStatus ? { refresh: madonnaTrial.refresh, busy: madonnaTrial.busy } : undefined}
+            liveStatusRefresh={wantsManagedStatus ? { refresh: statusTrial.refresh, busy: statusTrial.busy } : undefined}
             localStatusTrial={statusTrial.enabled}
             reportedClosures={reportedClosures}
             liveStatusApplied={statusTrial.enabled && statusTrial.usableReport}
             waitingForLiveStatus={waitingForLiveStatus}
-            operatorReport={wantsLiveStatus && (
+            operatorReport={wantsManagedStatus && (
               <ErrorBoundary fallback={(retry) => (
                 <Alert severity="warning" action={<Button color="inherit" size="small" onClick={retry}>{t('liveStatus.retryDisplay')}</Button>}>
                   {t('liveStatus.displayError')}
                 </Alert>
               )}>
-                <MadonnaStatusPilot preview={madonnaTrial.preview} trial={madonnaTrial} detailDialog />
+                {wantsSellaStatus ? <SellaStatusReport preview={sellaTrial.preview}
+                  routingAvailable={sellaTrial.usableReport} reviewedItems={sellaTrial.assessment.reviewedItems}
+                  heldItems={sellaTrial.assessment.heldItems} />
+                  : <MadonnaStatusPilot preview={madonnaTrial.preview} trial={madonnaTrial} />}
               </ErrorBoundary>
             )}
           />
@@ -3323,7 +3343,8 @@ export default function App() {
         <main className="map-wrap" dir="ltr">
           <MapView
             center={center}
-            zoom={deepLinkActive && deepLink.zoom != null ? deepLink.zoom : 12}
+            zoom={deepLinkActive && deepLink.zoom != null ? deepLink.zoom : deepLinkActive ? 12 : OPENING_MIN_ZOOM}
+            opening={opening}
             geo={effectiveGeo}
             routeFC={iconicMapPreview ? EMPTY_ROUTE_FEATURES : routeFC}
             selectedRange={selectedRange}
@@ -3933,7 +3954,7 @@ export default function App() {
             onClear={clearCustomLinks}
       />
 
-      {MADONNA_STATUS_AVAILABLE && (
+      {LIVE_STATUS_AVAILABLE && (
         <LiveStatusSettingsDialog open={liveStatusSettingsOpen} useLiveStatus={prefs.useLiveStatus}
           supported={liveStatusResorts} unsupported={otherStatusResorts}
           onClose={() => closeMoreDialog('liveStatus', () => setLiveStatusSettingsOpen(false))}

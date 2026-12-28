@@ -69,7 +69,7 @@ and existing browser-storage keys are preserved for compatibility.
 
 ## Safety, status and privacy
 **There is no live queue feed.** Terrain is assumed open unless you mark it closed or a
-reviewed operator closure applies through the optional Madonna live-status feature.
+reviewed operator closure applies through the optional live-status feature at a supported resort.
 Opening-hours warnings use the hours recorded in the data, where available;
 missing hours and queue waits rely on assumptions, not live resort information.
 Follow official closures, signs and resort instructions. Times and GPS positions are estimates,
@@ -132,6 +132,7 @@ PowerShell:
 ```powershell
 $env:VITE_ANDROID_WEB_ORIGIN = 'https://your-public-skiways-site.example'
 $env:VITE_MADONNA_STATUS = 'true'
+$env:VITE_SELLA_STATUS = 'true'
 npm run android:sync
 Set-Location android
 .\gradlew.bat :app:assembleDebug
@@ -141,7 +142,7 @@ After `android:sync`, run `.\gradlew.bat :app:testDebugUnitTest` from `android\`
 exercise the bundled Preview engine in the same JavaScript runtime as Android.
 
 Set the public web origin to the existing SkiWays site for share links and the optional
-Madonna status API. The debug APK is written to
+resort status API. The debug APK is written to
 `android\app\build\outputs\apk\debug\app-debug.apk`.
 
 ### Wear OS companion
@@ -389,6 +390,32 @@ reviewed closures to **Now** routing. An expired or failed report restores manua
 behavior and its warnings; old results are displayed for reference only. A deployment
 with the feature enabled uses the same reviewed Madonna difficulty floors when
 live status is opted in; the operator feed cannot change those floors.
+
+### Managed Sella Ronda live status
+
+The optional **Closed today → Resort report** covers **Sella Ronda (Dolomites)**,
+not just the signed circuit. The [Open Data Hub feed](https://tourism.api.opendatahub.com/v1/MetaData/21bfb1f4-0274-45f0-8789-211955e95e20)
+provides Dolomiti Superski lift and piste reports under CC0. Alpe di Siusi is
+shown separately. The API filters out unpublished or unlicensed records and
+known out-of-scope terrain. The report lists provider items; its coverage
+counter shows which are matched to the SkiWays graph. The inventories do not
+count the same things.
+
+Only explicit, reviewed closures affect Now routing. Reported open never
+overrides lift hours, routing preferences, or manual closures. A successful
+retrieval is the observation time, not the operator's update time; record
+modification dates are not freshness gates. The report expires for routing
+at resort-local midnight. Failed requests do not advance its observation time,
+and a cooldown does not restore an invalidated report. Unmatched and unknown
+items do not automatically open or close any route segment. The report shows how
+many of the selected area's lifts and runs are matched. When the operator lists the
+same terrain more than once, a closure applies only if all of its records agree.
+
+Vite development uses a loopback-only endpoint. The managed app uses
+`GET /api/sella-status` (`VITE_SELLA_STATUS=true` with the server API build;
+Android also requires `VITE_ANDROID_WEB_ORIGIN`). Successful snapshots are
+shared for up to one minute per server instance, never across resort-local
+midnight. The setting remains off by default.
 
 > **Contributors / AI agents:** see [`AGENTS.md`](./AGENTS.md) for architecture, data model,
 > domain invariants, gotchas, and conventions.

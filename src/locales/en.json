@@ -194,17 +194,8 @@
     "mapUnavailable": "Live closures unavailable. Only manual closures are applied."
   },
   "madonnaPilot": {
-    "terrainDetails": "Reported terrain details",
-    "reportedStatus": "Reported status",
-    "itemUpdateTimeUnknown": "Operator update time: not provided.",
-    "backToReport": "Back to report",
-    "reportDetails": "Report information",
     "retrievalSummary": "Retrieved (resort time): lifts {{lifts}} · pistes {{pistes}}.",
-    "pistes": "Pistes",
-    "noEntries": "No entries reported.",
     "tab": "Lift & piste status",
-    "title": "Madonna lift & piste status",
-    "localOnly": "Local development only. Display-only unless you enable the separate reviewed routing trial below. No operator closures are saved or published.",
     "displayOnly": "This report does not affect SkiWays routes. Check with the resort before skiing.",
     "policy": "Reports retrieved from 08:30 resort time are usable until local midnight. Refresh is recommended after 20 minutes.",
     "sourceTimeUnknown": "Source update time unavailable. We show when the official live pages were retrieved, not when the operator changed their statuses.",
@@ -214,16 +205,6 @@
     "expires": "Today's observation expires at {{value}} (Europe/Rome).",
     "inventory": "This refresh contains {{lifts}} lift/service entries and {{pistes}} piste/activity entries across the three areas.",
     "scope": "These are source entries, not a count of distinct physical lifts or runs: a shared lift can appear in two areas. Parks, sledging and route entries keep their source categories. Missing items become Unknown for one refresh; unreported terrain is not assumed open. Hours and opening periods are informational only.",
-    "liftHeading_one": "Lifts / services ({{count}})",
-    "liftHeading_other": "Lifts / services ({{count}})",
-    "pisteHeading_one": "Pistes / activities ({{count}})",
-    "pisteHeading_other": "Pistes / activities ({{count}})",
-    "itemDetails": "Details for {{name}}",
-    "previousState": {
-      "open": "Last reported open",
-      "closed": "Last reported closed",
-      "partial": "Last reported partly open"
-    },
     "sourceType": "Source category: {{value}}",
     "hours": "Published service hours: {{value}}",
     "hoursUnknown": "Usable service hours not supplied; blank or 00:00–00:00 is unknown.",
@@ -244,7 +225,6 @@
     "operatorNote": "Operator note: {{note}}",
     "period": "Published opening period: {{value}} — not a current operating state.",
     "length": "Published length: {{value}}",
-    "loaded": "Operator report retrieved. The operator’s update time is unknown.",
     "liftsSource": "Official lift report",
     "pistesSource": "Official piste report",
     "reason": {
@@ -279,6 +259,41 @@
       "conflict": "Not used for routing: source observations do not provide a confirmed, consistent state. No closure is inferred.",
       "not-reviewed": "Not used for routing: this source item has not yet been reviewed."
     }
+  },
+  "statusReport": {
+    "pistes": "Pistes",
+    "itemDetails": "Details for {{name}}",
+    "terrainDetails": "Reported terrain details",
+    "reportedStatus": "Reported status",
+    "updateTimeUnknown": "Operator update time: not provided.",
+    "back": "Back to report",
+    "info": "Report information",
+    "previous": {
+      "open": "Last reported open",
+      "closed": "Last reported closed",
+      "partial": "Last reported partly open"
+    },
+    "area": "Area",
+    "terrain": "Terrain",
+    "noRows": "No items reported for this selection. That does not mean the terrain is open.",
+    "noReport": "No operator report yet. Use Refresh status to request one.",
+    "notApplied": "Not applied to routes",
+    "matched": "Matched to the map. Reported closures apply to routes."
+  },
+  "sellaStatus": {
+    "coverage": "All areas: {{mapped}} of {{total}} reported items matched for routing",
+    "areaCoverage": "This area: {{lifts}} of {{liftTotal}} lifts and {{runs}} of {{runTotal}} pistes matched for routing",
+    "unmatchedClosure": "Not applied to routes: map match unverified",
+    "disagreeingClosure": "Not applied to routes: other operator records for this terrain disagree",
+    "scope": "Only reviewed closures affect routes. Other terrain is unverified. The operator's update time is not published.",
+    "displayOnly": "Operator report only. This report does not change routes. The operator's update time is not published.",
+    "previousNotice": "Previous report. Check resort signs or refresh before relying on it.",
+    "applied": "Uses today's reviewed Sella Ronda closures only. Other terrain is unverified.",
+    "appliedRefresh": "Uses today's reviewed Sella Ronda closures only. Refresh for newer reports.",
+    "navActive": "Only reviewed Sella Ronda closures are in use.",
+    "navRefresh": "Refresh the Sella Ronda report when safe.",
+    "retrieved": "Retrieved at {{value}} resort time",
+    "source": "Source: Dolomiti Superski via Open Data Hub (CC0)"
   },
   "statusTrial": {
     "enable": "Use reviewed closures for local Now routes",
