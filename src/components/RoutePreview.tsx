@@ -1,15 +1,14 @@
 import { useTranslation } from 'react-i18next';
 import type { Route } from '../types/domain';
 import { fmtClock, fmtDistance, fmtDuration } from '../utils/format';
-import { routeLabelKey, routeOptionLabels } from '../utils/routeLabels';
+import { routeOptionLabels } from '../utils/routeLabels';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import Chip from '@mui/material/Chip';
-import { tr } from '../utils/text';
 import { PlanMetrics } from './PlanSurfaces';
 import { GondolaIcon } from './GondolaIcon';
-import { optionBPanelPalette } from '../themeStyles';
 import { MapOptionCard } from './MapOptionCard';
+import { RouteObjectivePills } from './RouteObjectivePills';
+import { RouteSafetyCue } from './RoutePlanningNotices';
 
 const SLOPE_HEX: Record<string, string> = {
   green: '#2e7d32', blue: '#1565c0', red: '#d32f2f', black: '#222', unknown: '#ff9800', none: '#ff9800',
@@ -37,12 +36,9 @@ export function RoutePreview({ routes, selectedIndex, onSelect, onStart, onDetai
   if (!r) return null;
   const s = r.stats;
   const colorParts = Object.entries(s.colorBreakdownM).filter(([, m]) => (m ?? 0) > 0);
-  const usesLiftDownhill = r.legs.some((l) => l.kind === 'lift' && l.isDownload);
   const cycle = (d: number) => onSelect((selectedIndex + d + n) % n);
   const leaveBy = s.timingMode === 'arrive_by' && !!s.startTime;
   const clock = leaveBy ? s.startTime : s.arriveTime;
-  const status = s.operatingStatus;
-  const statusWarning = status && (!status.applied || status.liveOpeningEdgeIds?.length) ? status.notice : undefined;
   const labels = routeOptionLabels(routes)[selectedIndex];
 
   return (
@@ -50,15 +46,8 @@ export function RoutePreview({ routes, selectedIndex, onSelect, onStart, onDetai
       onPrev={() => cycle(-1)} onNext={() => cycle(1)} onDismiss={onDismiss} onDetails={onDetails}
       primaryLabel={t('app.routes.navigate')} onPrimary={onStart}>
       {labels.length > 0 && (
-        <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', mb: 0.875 }}>
-          {labels.map(label => (
-            <Chip key={label} size="small" label={t(routeLabelKey(label))}
-              sx={theme => ({
-                height: 22, fontSize: '0.6875rem', borderRadius: '6px', fontWeight: 760,
-                bgcolor: optionBPanelPalette[theme.palette.mode].tint, color: optionBPanelPalette[theme.palette.mode].accent,
-                '& .MuiChip-label': { px: 0.75 },
-              })} />
-          ))}
+        <Box sx={{ mb: 0.875 }}>
+          <RouteObjectivePills labels={labels} />
         </Box>
       )}
       <PlanMetrics readings={[
@@ -79,16 +68,7 @@ export function RoutePreview({ routes, selectedIndex, onSelect, onStart, onDetai
         </Box>
       )}
 
-      {usesLiftDownhill && (
-        <Typography variant="caption" color="warning.main" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.5 }}>
-          <GondolaIcon sx={{ fontSize: 16 }} />{t('route.liftDownhill')}
-        </Typography>
-      )}
-      {statusWarning && (
-        <Typography variant="caption" color="warning.main" sx={{ display: 'block', mt: 0.5 }}>
-          {tr(t, statusWarning)}
-        </Typography>
-      )}
+      <RouteSafetyCue route={r} />
     </MapOptionCard>
   );
 }

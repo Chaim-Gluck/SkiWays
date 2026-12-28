@@ -84,7 +84,8 @@ export function PointPicker({
               <PlanRow label={t('picker.myLocation')} detail={t('picker.gpsHint')} leading={<MyLocationIcon fontSize="small" />} onClick={() => run(onUseLocation)} />
               <PlanRow label={t(pinActive ? 'picker.clickMap' : 'picker.pinOnMap')} leading={<PlaceIcon fontSize="small" />} onClick={() => run(onPinMode)} />
               {onSavedPlaces && <PlanRow label={t('savedPlaces.title')} leading={<BookmarkBorderIcon fontSize="small" />}
-                disabled={!hasSavedPlaces} onClick={() => run(onSavedPlaces)} />}
+                detail={!hasSavedPlaces ? t('savedPlaces.empty') : undefined}
+                disabled={!hasSavedPlaces} onClick={() => run(onSavedPlaces)} opensDialog />}
               {selected && onSavePoint && <PlanRow label={t('savedPlaces.saveThisPlace')} detail={<bdi>{selected}</bdi>}
                 leading={<BookmarkAddOutlinedIcon fontSize="small" />} onClick={() => run(onSavePoint)} opensDialog />}
               {typeof end === 'number' && onRemoveStop && <PlanRow

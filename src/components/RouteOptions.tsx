@@ -2,7 +2,7 @@ import { Fragment, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Route, RouteLabel } from '../types/domain';
 import { fmtClock, fmtDistance, fmtDuration } from '../utils/format';
-import { routeLabelKey, routeOptionLabels } from '../utils/routeLabels';
+import { routeOptionLabels } from '../utils/routeLabels';
 import { tr } from '../utils/text';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
@@ -14,6 +14,7 @@ import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
 import { GondolaIcon } from './GondolaIcon';
 import { PlanFeature, PlanMetrics, PlanRow, PlanRows } from './PlanSurfaces';
+import { RouteObjectivePills } from './RouteObjectivePills';
 import { RouteEstimateNotes, RoutePlanningNotices } from './RoutePlanningNotices';
 
 const ROUTE_COLORS = ['#ff9800', '#3949ab', '#00897b'];
@@ -65,7 +66,7 @@ export function RouteComparison({ routes, selectedIndex, expandedIndex, onToggle
       )}
       <PlanRows>
         {routes.map((route, index) => {
-          const labels = optionLabels[index].map(label => t(routeLabelKey(label)));
+          const labels = optionLabels[index];
           const clock = route.stats.timingMode === 'arrive_by' && route.stats.startTime
             ? t('preview.leave', { time: fmtClock(route.stats.startTime) })
             : route.stats.arriveTime && t('preview.eta', { time: fmtClock(route.stats.arriveTime) });
@@ -75,13 +76,14 @@ export function RouteComparison({ routes, selectedIndex, expandedIndex, onToggle
             <Fragment key={route.id}>
               <PlanRow pressed={index === selectedIndex} onClick={() => onToggleDetails(index)}
                 disclosure={{ expanded, controls: contentId }}
-                label={[...(labels.length ? labels : [t('preview.option', { index: index + 1, total: routes.length })]),
-                  fmtDuration(route.stats.totalDurationS)].join(' \u00b7 ')}
-                detail={<>
-                  {[fmtDistance(route.stats.totalDistanceM), t('route.lifts', { count: route.stats.liftCount }), clock]
+                label={labels.length ? <RouteObjectivePills labels={labels} /> : t('preview.option', { index: index + 1, total: routes.length })}
+                detail={<Box component="span" sx={{ display: 'block', mt: 0.375 }}>
+                  <Box component="strong" sx={{ color: 'text.primary', whiteSpace: 'nowrap' }}>
+                    <bdi>{fmtDuration(route.stats.totalDurationS)}</bdi>
+                  </Box>
+                  {' \u00b7 '}{[fmtDistance(route.stats.totalDistanceM), t('route.lifts', { count: route.stats.liftCount }), clock]
                     .filter(Boolean).join(' \u00b7 ')}
-                  {!expanded && <RoutePlanningNotices route={route} compact />}
-                </>}
+                </Box>}
                 trailing={<Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0, color: 'text.secondary' }}>
                   {index === selectedIndex && <Typography component="span" variant="caption">{t('app.routes.selected')}</Typography>}
                   {expanded ? <ExpandLessIcon fontSize="small" /> : <ExpandMoreIcon fontSize="small" />}
@@ -153,21 +155,21 @@ function RouteCard({
   const stepsId = useId();
   const s = route.stats;
   const colorParts = Object.entries(s.colorBreakdownM).filter(([, m]) => (m ?? 0) > 0);
-  const routeLabels = labels.map(label => t(routeLabelKey(label)));
   const optionLabel = t('preview.option', { index: index + 1, total });
-  const title = [...(routeLabels.length ? routeLabels : [optionLabel]), fmtDuration(s.totalDurationS)].join(' \u00b7 ');
+  const duration = fmtDuration(s.totalDurationS);
   const leaveBy = s.timingMode === 'arrive_by' && !!s.startTime;
   const clock = leaveBy ? s.startTime : s.arriveTime;
 
   return (
     <Box sx={{ display: 'grid', gap: 0.875, mb: 1 }}>
       {inlineDetail ? null : detailOnly
-        ? <PlanFeature label={t('app.routes.selectedRoute')} title={title}
+        ? <PlanFeature label={t('app.routes.selectedRoute')} title={<bdi>{duration}</bdi>}
           hint={endpoints.length > 0 ? <Endpoints names={endpoints} /> : undefined} />
         : <PlanRows>
-          <PlanRow label={title} detail={optionLabel} pressed={selected} onClick={onSelect}
+          <PlanRow label={<bdi>{duration}</bdi>} detail={optionLabel} pressed={selected} onClick={onSelect}
             leading={<Box aria-hidden sx={{ width: 9, height: 9, borderRadius: '50%', bgcolor: color }} />} />
         </PlanRows>}
+      {!inlineDetail && <RouteObjectivePills labels={labels} />}
       {!inlineDetail && <PlanMetrics readings={[
         [t('app.routes.distance'), fmtDistance(s.totalDistanceM)],
         [t('app.routes.liftUse'), t('route.lifts', { count: s.liftCount })],

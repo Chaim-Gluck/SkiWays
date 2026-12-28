@@ -21,7 +21,7 @@ import { LongestRunPanel, type LongestRunView } from '../src/components/LongestR
 import { LongestPreview } from '../src/components/LongestPreview';
 import { SharePointPopover } from '../src/components/SharePointPopover';
 import { SharedDestinationCard } from '../src/components/SharedDestinationCard';
-import type { ResortGraph, Route } from '../src/types/domain';
+import type { DisplayStep, ResortGraph, Route } from '../src/types/domain';
 import { pointPisteColors } from '../src/utils/pointPisteColors';
 import { routeOptionLabels } from '../src/utils/routeLabels';
 import { SHIELD_SLOT } from '../src/utils/text';
@@ -93,19 +93,27 @@ test('Longest map preview puts the count between the chevrons and keeps coverage
   assert.doesNotMatch(html, /Operator coverage fixture|#2 of 3 longest/);
 });
 
-test('lift guidance renders one inline gondola, with a turn arrow on approach but not while aboard', async () => {
+test('guidance centers the instruction, with one inline gondola and a turn arrow only on lift approach', async () => {
   const i18n = createInstance();
   await i18n.init({ lng: 'en', resources: { en: { translation: { ...locale, nextFixture: 'Next piste' } } } });
   const next = { ...route('route', 'Test run').steps[0], labelBadge: { key: 'nextFixture' } };
   const lift = { ...next, kind: 'lift' as const,
     labelBadge: { key: 'step.liftUpBadge', params: { badge: SHIELD_SLOT, name: 'Test lift' } } };
-  const render = (aboard: boolean, distToNextM = 900) => renderToStaticMarkup(<I18nextProvider i18n={i18n}>
-    <NavOverlay step={{ current: aboard ? lift : next, next: aboard ? next : lift, distToNextM, turn: 'right' }}
+  const render = (aboard: boolean, distToNextM = 900, upcoming: DisplayStep = lift) => renderToStaticMarkup(<I18nextProvider i18n={i18n}>
+    <NavOverlay step={{ current: aboard ? lift : next, next: aboard ? next : upcoming, distToNextM, turn: 'right' }}
       remaining={{ distM: 1200, timeS: 600 }} legKind={aboard ? 'lift' : 'piste'}
       offRoute={false} waiting={false} onExit={unexpected} onReroute={unexpected} />
   </I18nextProvider>);
   const approach = render(false);
   const aboard = render(true);
+  const traverse = render(false, 40, { ...next, kind: 'connector', labelBadge: { key: 'step.traverse' } });
+  const piste = render(false, 40, next);
+  for (const [html, instruction] of [[approach, 'Take'], [aboard, 'Take'], [traverse, 'Traverse'], [piste, 'Next piste']]) {
+    const textClass = [...html.matchAll(/<p class="MuiTypography-root MuiTypography-body1 ([\w-]+)">([\s\S]*?)<\/p>/g)]
+      .find(([, , content]) => content.replace(/<style\b[^>]*>[\s\S]*?<\/style>|<[^>]+>/g, '').trimStart().startsWith(instruction))?.[1];
+    assert.ok(textClass, instruction);
+    assert.match(html, new RegExp(`\\.${textClass}\\{[^}]*text-align:center;`));
+  }
   for (const html of [approach, aboard, render(true, 4)]) {
     assert.match(html, /Take<span[^>]*class="pbadge big inline lift"[\s\S]*?data-testid="GondolaIcon"[\s\S]*?<\/span>Test lift up/);
     assert.equal(html.match(/data-testid="GondolaIcon"/g)?.length, 1);
@@ -233,10 +241,13 @@ test('route comparison shows option badges and the departure clock without rende
   assert.equal(options.filter(option => option.includes('aria-expanded="false"')).length, 2);
 });
 
-test('a route option keeps its summary and reverses the chevron when details open inline', async () => {
+test('route options keep objective pills separate from the duration when details open inline', async () => {
   const i18n = createInstance();
   await i18n.init({ lng: 'en', resources: { en: { translation: locale } } });
-  const routes: Route[] = [route('one', 'Blue run'), { ...route('two', 'Red run'), labels: ['alternative'] }];
+  const routes: Route[] = [
+    { ...route('one', 'Blue run'), labels: ['fastest', 'fewest_lifts', 'preferred'] },
+    { ...route('two', 'Red run'), labels: ['alternative'] },
+  ];
   const html = renderToStaticMarkup(
     <I18nextProvider i18n={i18n}>
       <RouteComparison routes={routes} selectedIndex={0} expandedIndex={0}
@@ -247,6 +258,9 @@ test('a route option keeps its summary and reverses the chevron when details ope
   const options = (html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? []).filter(option => option.includes('aria-expanded'));
   assert.equal(options.length, 2);
   assert.match(options[0], /aria-expanded="true"[\s\S]*Fastest[\s\S]*Selected[\s\S]*data-testid="ExpandLessIcon"/);
+  const pills = [...options[0].matchAll(/<span class="MuiChip-label[^"]*">([^<]+)<\/span>/g)].map(([, label]) => label);
+  assert.deepEqual(pills, ['Fastest', 'Fewest lifts', 'Preferred runs']);
+  assert.match(options[0], /Preferred runs<\/span>[\s\S]*<strong[^>]*><bdi>15 min<\/bdi><\/strong>/);
   assert.match(options[1], /aria-expanded="false"[\s\S]*Alternative[\s\S]*data-testid="ExpandMoreIcon"/);
   const regionId = options[0].match(/aria-controls="([^"]+)"/)?.[1];
   assert.ok(regionId && html.includes(`id="${regionId}"`));
@@ -292,7 +306,7 @@ test('the floating route preview keeps the option count, objective, departure cl
   assert.match(html, />Navigate</);
 });
 
-test('the floating preview uses mock 24 colors without document-level CSS variables', async () => {
+test('the floating preview gives objective pills a visible outline in both themes', async () => {
   const i18n = createInstance();
   await i18n.init({ lng: 'en', resources: { en: { translation: locale } } });
   for (const [mode, action, tag, text] of [
@@ -308,6 +322,7 @@ test('the floating preview uses mock 24 colors without document-level CSS variab
       </I18nextProvider>,
     );
     assert.ok(html.includes(`background-color:${tag};color:${text}`), `${mode} badge colors`);
+    assert.match(html, /height:24px;[^{}]*border-radius:999px;[^{}]*border:1px solid;border-color:rgba\(/);
     assert.ok(html.includes(`:not(.Mui-disabled){background-color:${action};color:#fff`), `${mode} Navigate colors`);
   }
 });
@@ -361,7 +376,7 @@ test('waypoint options show meaningful badges without changing the route order o
     [['fewest_lifts'], ['fastest'], ['longest_ab']]);
 });
 
-test('the floating route preview leaves routine report and timing detail out but keeps route warnings', async () => {
+test('route planning notices are disclosed in Details and the preview keeps only short safety cues', async () => {
   const i18n = createInstance();
   await i18n.init({ lng: 'en', resources: { en: { translation: locale } }, interpolation: { escapeValue: false } });
   const affected = route('one', 'Blue run');
@@ -376,32 +391,45 @@ test('the floating route preview leaves routine report and timing detail out but
     sourceId: 'operator', assessedAt: '2026-12-27T08:00:00Z', applied: true,
     notice: { key: 'madonnaTrial.applied', params: { count: 8 } },
   };
-  const render = (operatingStatus: NonNullable<Route['stats']['operatingStatus']>, details = false) => {
+  const render = (operatingStatus: NonNullable<Route['stats']['operatingStatus']>, surface = 'preview') => {
     const routes = [{ ...affected, stats: { ...affected.stats, operatingStatus } }];
     return renderToStaticMarkup(
-      <I18nextProvider i18n={i18n}>{details
+      <I18nextProvider i18n={i18n}>{surface === 'details'
         ? <RouteOptions routes={routes} selectedIndex={0} detailOnly selectedRange={null}
           onSelect={unexpected} onStepClick={unexpected} onMarkClosed={unexpected} />
-        : <RoutePreview routes={routes} selectedIndex={0} bottom={24}
-          onSelect={unexpected} onStart={unexpected} onDetails={unexpected} onDismiss={unexpected} />
+        : surface === 'comparison'
+          ? <RouteComparison routes={routes} selectedIndex={0} expandedIndex={null} expandedDetails={null}
+            onToggleDetails={unexpected} onMap={unexpected} endpoints={[]} />
+          : <RoutePreview routes={routes} selectedIndex={0} bottom={24}
+            onSelect={unexpected} onStart={unexpected} onDetails={unexpected} onDismiss={unexpected} />
       }</I18nextProvider>,
     );
   };
   const preview = render(status);
-  assert.doesNotMatch(preview, /reviewed restrictions|opening-hours data|Some lift hours unknown|Opening hours are unknown|Default lift wait times/);
-  const details = render(status, true);
+  assert.match(preview, /Lift closing soon/);
+  assert.doesNotMatch(preview, /reviewed restrictions|opening-hours data|Some lift hours unknown|Opening hours are unknown|Default lift wait times|Zeledria|Unverified connection/);
+  const details = render(status, 'details');
   assert.doesNotMatch(details, /reviewed restrictions|app-added bridge|Opening hours unknown for/);
+  const disclosure = details.match(/<details\b(?![^>]*\bopen(?:=|\s|>))[^>]*>(?:(?!<\/details>)[\s\S])*?route-warning-chevron[\s\S]*?<\/details>/)?.[0];
+  assert.ok(disclosure, 'warning details are closed by default');
+  assert.match(disclosure, /WarningAmberIcon[\s\S]*See more[\s\S]*See less[\s\S]*ExpandMoreIcon/);
+  assert.match(disclosure, /<\/summary>[\s\S]*Zeledria closes in ~5 min/);
+  assert.doesNotMatch(render(status, 'comparison'), /Unverified connection|Lift closing soon|See more|Fortini Express/);
   assert.equal(details.split(locale.app.notes.verifyConnection).length - 1, 1);
   assert.equal(details.split('Check lift hours: Fortini Express.').length - 1, 1);
   assert.match(details, /Zeledria closes in ~5 min/);
   assert.match(details, /<details[\s\S]*Default lift wait times/);
 
   const opening = { ...status, liveOpeningEdgeIds: ['piste-1'], notice: { key: 'madonnaPilot.reportedRunOutRoute' } };
-  assert.ok(render(opening).includes(locale.madonnaPilot.reportedRunOutRoute));
-  assert.ok(render(opening, true).includes(locale.madonnaPilot.reportedRunOutRoute));
+  assert.match(render(opening), /Uses a reported opening/);
+  assert.ok(!render(opening).includes(locale.madonnaPilot.reportedRunOutRoute));
+  assert.ok(render(opening, 'details').includes(locale.madonnaPilot.reportedRunOutRoute));
   const unapplied = { ...status, applied: false, notice: { key: 'statusTrial.futurePlan' } };
-  assert.match(render(unapplied), /Current operator closures were not applied/);
-  assert.match(render(unapplied, true), /Current operator closures were not applied/);
+  assert.doesNotMatch(render(unapplied), /Current operator closures were not applied/);
+  assert.match(render(unapplied, 'details'), /<\/summary>[\s\S]*Current operator closures were not applied/);
+  const early = { ...status, applied: false, notice: { key: 'madonnaPilot.reason.before-window' } };
+  assert.doesNotMatch(render(early), /08:30/);
+  assert.match(render(early, 'details'), /<\/summary>[\s\S]*08:30/);
 });
 
 test('Start and Destination use the same choice-first picker with Set and Change labels', async () => {
@@ -487,19 +515,33 @@ test('an insertion divider exposes its position and opens the shared picker with
   const i18n = createInstance();
   await i18n.init({ lng: 'en', resources: { en: { translation: locale } } });
   const theme = createTheme({ components: { MuiDialog: { defaultProps: { disablePortal: true } } } });
-  const html = renderToStaticMarkup(
+  const render = (hasSavedPlaces: boolean) => renderToStaticMarkup(
     <I18nextProvider i18n={i18n}>
       <ThemeProvider theme={theme}>
         <PointPicker label="Insert stop 2" insertionLabel="Insert stop 2" end={2} valueNodeId={null}
-          points={[]} pinActive={false} hasSavedPlaces={false} initialStage="choose"
+          points={[]} pinActive={false} hasSavedPlaces={hasSavedPlaces} initialStage="choose"
           onPick={unexpected} onUseLocation={unexpected} onPinMode={unexpected} onSavedPlaces={unexpected} />
       </ThemeProvider>
     </I18nextProvider>,
   );
+  const html = render(false);
   assert.match(html, /data-plan-divider=""/);
   assert.match(html, /aria-label="Insert stop 2"[^>]*aria-haspopup="dialog"/);
   assert.match(html, /role="dialog"[\s\S]*Insert stop 2[\s\S]*Search by name/);
   assert.doesNotMatch(html, />Set<|>Save this place</);
+
+  const savedButton = (markup: string) =>
+    (markup.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? []).find(button => button.includes('>Saved places<')) ?? '';
+  const unavailable = savedButton(html);
+  assert.match(unavailable, /<button[^>]*disabled=""/);
+  assert.match(html, /\.Mui-disabled\{opacity:0\.55;\}/);
+  assert.ok(unavailable.includes(locale.savedPlaces.empty));
+  assert.doesNotMatch(unavailable, /ChevronRightIcon|aria-haspopup/);
+
+  const available = savedButton(render(true));
+  assert.match(available, /<button[^>]*aria-haspopup="dialog"/);
+  assert.match(available, /ChevronRightIcon/);
+  assert.doesNotMatch(available, /disabled=""|No saved places/);
 });
 
 test('Remove stop is only in the stop chooser and uses a trash icon distinct from Close', async () => {

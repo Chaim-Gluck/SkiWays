@@ -48,6 +48,7 @@ by MUI — style those with tokenized CSS.
 - **Primary buttons** use the shared contained-primary style: deep blue with white text.
   Selected bottom tabs use the same palette's blue tint and accent text. Keep disabled and
   destructive styles distinct. The **orange `--accent`** is the route/warm highlight.
+  Disabled shared action rows are muted, with no hover highlight or default chevron.
   Slope colours (green/blue/red/black) are **semantic** — keep them, and
   keep black legible (a colour dot + normal text, or a ring, not black-on-dark).
 - **Big, glanceable numbers** for what a skier reads at a glance (next distance, ETA, speed).
@@ -98,9 +99,9 @@ by MUI — style those with tokenized CSS.
   fallback for unnamed nodes instead of borrowing a nearby point's name.
   Point search uses a muted gondola-on-a-cable glyph for stations and a difficulty dot plus text for
   pistes whose mapped rating can be identified. Reuse that same gondola throughout app-owned lift UI;
-  don't use a train pictogram or a platform emoji. In the guidance banner, show one maneuver at
-  a time. Put the gondola inside the lift instruction and reserve the separate readout for distance
-  and the approach turn, if applicable. Aboard a lift show only the current maneuver,
+  don't use a train pictogram or a platform emoji. In the guidance banner, center the instruction
+  in its own column and show one maneuver at a time. Put the gondola inside the lift instruction
+  and reserve the separate readout for distance and the approach turn, if applicable. Aboard a lift show only the current maneuver,
   without a generic exit hint, following run, or itinerary stop. Keep closure review and
   off-route instructions prominent. While
   rerouting, give visible progress without showing a maneuver or ETA; a closure still
@@ -109,7 +110,9 @@ by MUI — style those with tokenized CSS.
   available for retry without using a route-warning triangle for audio.
   In the Iconic catalog, put each difficulty dot beside its color name below the title,
   including routes with a mix of difficulties. Mark loop routes with a filled neutral
-  Loop badge beside the title, separate from direction and difficulty.
+  Loop badge beside the title, followed by the signed direction arrow (orange clockwise,
+  green counterclockwise). Keep difficulty and distance below and spell out the direction
+  in the route details.
   Resort Stats uses three centered metric tiles and a schematic, not a terrain profile, for the
   vertical range. Stack tappable high and low elevation cards beside it; preserve the data scope
   and open the map at the actual endpoint rather than offering a route to it.
@@ -119,23 +122,26 @@ by MUI — style those with tokenized CSS.
   with recovery actions. **Options** opens the comparison. The preview's **Details** opens that
   same comparison with the selected route expanded. Each option's chevron expands or collapses
   its inline details without hiding the other options or clearing the selection.
-  In the floating map preview, put the selected option's specialty tag above the metrics and
-  the lift count (with a gondola glyph) between the metrics and difficulty bar. Match mock 24's
-  tinted tag and white-on-blue Navigate button in both themes. Label unlabeled
-  alternatives by visible differences, not by their position. Keep the general operator report
-  and lift-hour details off the preview; retain notices when the report was not applied or the
-  route relies on a specific reported opening.
-  Keep collapsed options to time, distance, lift count, ETA or departure, and at most one short
-  warning that could affect the choice. Put actionable warnings in one block in the expanded
-  option: name lifts whose hours are unknown when possible, and mention unverified connections
-  only once. Keep general operator coverage in **Closed** and estimate notes under **More route
-  stats**. Use the **Plan** tab to edit the itinerary rather than repeating an Edit plan button.
+  In the floating map preview, put the selected option's objective pills above the metrics
+  and the lift count (with a gondola glyph) between the metrics and difficulty bar. Use tinted
+  pills with a visible outline and keep the white-on-blue Navigate button in both themes.
+  Use those same pills in the comparison and detail headers, with duration separate from the labels.
+  Label alternatives by visible differences, not by their position.
+  Keep collapsed options to time, distance, lift count, and ETA or departure. In the expanded
+  option, put planning notices in one collapsed warning row with **See more** and a chevron.
+  Name lifts whose hours are unknown when possible and mention unverified connections only
+  once. Keep only brief, route-specific safety cues on the preview before navigation. During
+  planning, don't repeat the resort outage on the map when the selected route already carries
+  an unapplied-report notice in Details. Keep operator coverage in **Closed** and estimate notes
+  under **More route stats**. Use **Plan** to edit the itinerary rather than repeating an Edit plan button.
   A successful route with lifts is not a failure. Keep the chosen destination rather
   than suggesting a different ski-only endpoint.
-  Keep Plan / Options as segmented tabs. On phones, use the Resort task list to reach
-  each focused screen and a header action to return; keep the desktop Resort tabs.
+  Keep Plan / Options as segmented tabs. The Resort overview stays a task list.
+  Inside a Resort view, use Longest / Iconic / Stats tabs to switch directly; on phones
+  the switcher stays visible while scrolling and the header chevron returns to the overview.
   Entering Longest from the Resort task list calculates the results and shows the map selector
-  automatically. Keep the poling switch in Details and recalculate there without closing the
+  automatically. Switching to Longest from a peer tab on phones keeps the sheet open.
+  Keep the poling switch in Details and recalculate there without closing the
   sheet. Use **Show on map** to return to the selector; only the selector offers **Ski this run**.
   Put labeled, icon-only chevrons beside the result count when there is more than one descent.
   On mobile, return from Longest, Iconic, and Resort Stats with a leading chevron; close

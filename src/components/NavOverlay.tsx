@@ -396,7 +396,7 @@ export function NavOverlay({
               role={reviewRequired || (offRoute && !rerouting) ? 'alert' : !active ? 'status' : undefined}
             >
               <Typography sx={{
-                fontWeight: 800, lineHeight: 1.25,
+                fontWeight: 800, lineHeight: 1.25, textAlign: 'center',
                 fontSize: active && maneuver ? bannerFont(tr(t, maneuver.labelBadge).length) : 18,
               }}>
                 {routeWarning ? t('statusTrial.navReviewShort')

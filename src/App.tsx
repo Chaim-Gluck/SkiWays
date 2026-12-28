@@ -132,7 +132,6 @@ import { PanelTaskList } from './components/PanelTaskList';
 import type { ElevationEndpoint } from './utils/resortStats';
 import { PreferencesPanel } from './components/PreferencesPanel';
 import { RouteComparison, RouteOptions } from './components/RouteOptions';
-import { RoutePlanningNotices } from './components/RoutePlanningNotices';
 import { CustomLinkPanel, type LinkColor, type LinkDirection } from './components/CustomLinkPanel';
 import { ClosedPanel } from './components/ClosedPanel';
 import { LongestRunPanel } from './components/LongestRunPanel';
@@ -2584,6 +2583,10 @@ export default function App() {
   const shownStatsPoint = openSection === 'longest' && visibleResortTab === 'stats'
     && !globalView && !navRoute && !pinMode && !linkPinMode && !pickingPlacePin && !selectingApproachPin
     && (!isMobile || !panelOpen) ? statsFocus : null;
+  const previewPlan = plan && plan.routes.length > 0 && !iconicMapPreview && !navRoute && !shownStatsPoint
+    && !previewDismissed && (!isMobile || !panelOpen) ? plan : null;
+  const planExplainsOutage = !navRoute && selected?.stats.operatingStatus?.applied === false
+    && (previewPlan !== null || (planTab === 'routes' && (!isMobile || panelOpen)));
   const shownSharedDestination = sharePrompt && sharePrompt.resortId === resortId && sharePrompt.nodeId === toNodeId
     && openSection === 'plan' && !plan && !globalView && !navRoute && !pinMode && !linkPinMode
     && !pickingPlacePin && !selectingApproachPin && (!isMobile || !panelOpen) ? sharePrompt : null;
@@ -2653,9 +2656,13 @@ export default function App() {
     setFeaturedIconicId(undefined);
     setIconicScreen('catalog');
     if (tab !== 'iconic') setIconicSelection(null);
-    if (tab === 'longest' && visibleResortTab !== 'longest') setLongestMap('pending');
+    if (tab === 'longest' && visibleResortTab !== 'longest') {
+      // Entering from the task list is map-first; switching tabs on mobile stays in the sheet.
+      setLongestMap(!isMobile || visibleResortTab === 'overview' ? 'pending' : 'hidden');
+    }
     setResortTab(tab);
   };
+  const showResortSwitcher = visibleResortTab !== 'overview' && (!isMobile || visibleResortTab !== 'statusPilot');
 
   // The sheet's open/close, backdrop and swipe-to-dismiss now belong to PanelShell's MUI drawer.
 
@@ -2944,7 +2951,6 @@ export default function App() {
                       [t('app.routes.travelTime'), fmtDuration(arrivalResult.stats.totalDurationS)],
                       [t('app.routes.liftUse'), t('route.lifts', { count: arrivalResult.stats.liftCount })],
                     ]} />
-                    <RoutePlanningNotices route={arrivalResult} />
                     <Button variant="contained" fullWidth onClick={() => { setCompareArrivalPlan(plan); setDetailedPlan(plan); }}
                       sx={{ borderRadius: '9px' }}>{t('app.routes.reviewSelected')}</Button>
                     <Box><Button size="small" onClick={() => setCompareArrivalPlan(plan)}>{t('app.routes.backToCompare')}</Button></Box>
@@ -3005,31 +3011,36 @@ export default function App() {
                     onClick: () => selectResortTab('statusPilot') }] : []),
                 ]} />
               </Box>
-            ) : !isMobile && <>
-            <Button size="small" onClick={() => selectResortTab('overview')} sx={{ mb: 0.5 }}>{t('app.resort.explore')}</Button>
-            <Tabs
-              value={visibleResortTab}
-              onChange={(_, v: ResortTab) => selectResortTab(v)}
-              variant={showStatusPilot ? 'scrollable' : 'fullWidth'}
-              sx={panelTabsSx}
-            >
-              <Tab value="longest" id="resort-tab-longest" aria-controls="resort-panel-longest"
-                   icon={<EmojiEventsIcon />} iconPosition="start"
-                   label={t('app.resort.tabLongest')} />
-              <Tab value="iconic" id="resort-tab-iconic" aria-controls="resort-panel-iconic"
-                   icon={<StarIcon />} iconPosition="start"
-                   label={t('app.resort.tabIconic')} />
-              <Tab value="stats" id="resort-tab-stats" aria-controls="resort-panel-stats"
-                   icon={<BarChartIcon />} iconPosition="start"
-                   label={t('app.resort.tabStats')} />
-              {showStatusPilot && (
-                <Tab value="statusPilot" id="resort-tab-status-pilot" aria-controls="resort-panel-status-pilot"
-                     label={t('statusPilot.tab')} />
-              )}
-            </Tabs>
-            </>}
+            ) : showResortSwitcher && (
+              <Box sx={isMobile ? { position: 'sticky', top: 0, zIndex: 1, bgcolor: 'background.paper', pb: 0.75, mb: 0.75 } : undefined}>
+                {!isMobile && <Button size="small" onClick={() => selectResortTab('overview')} sx={{ mb: 0.5 }}>
+                  {t('app.resort.explore')}
+                </Button>}
+                <Tabs
+                  aria-label={t('app.resort.title')}
+                  value={visibleResortTab}
+                  onChange={(_, v: ResortTab) => selectResortTab(v)}
+                  variant={showStatusPilot && !isMobile ? 'scrollable' : 'fullWidth'}
+                  sx={isMobile ? [panelTabsSx, { mb: 0 }] : panelTabsSx}
+                >
+                  <Tab value="longest" id="resort-tab-longest" aria-controls="resort-panel-longest"
+                       icon={<EmojiEventsIcon />} iconPosition="start"
+                       label={t('app.resort.tabLongest')} />
+                  <Tab value="iconic" id="resort-tab-iconic" aria-controls="resort-panel-iconic"
+                       icon={<StarIcon />} iconPosition="start"
+                       label={t('app.resort.tabIconic')} />
+                  <Tab value="stats" id="resort-tab-stats" aria-controls="resort-panel-stats"
+                       icon={<BarChartIcon />} iconPosition="start"
+                       label={t('app.resort.tabStats')} />
+                  {showStatusPilot && !isMobile && (
+                    <Tab value="statusPilot" id="resort-tab-status-pilot" aria-controls="resort-panel-status-pilot"
+                         label={t('statusPilot.tab')} />
+                  )}
+                </Tabs>
+              </Box>
+            )}
 
-          <Box role={isMobile ? undefined : 'tabpanel'} id="resort-panel-longest" aria-labelledby={isMobile ? undefined : 'resort-tab-longest'} hidden={visibleResortTab !== 'longest'}>
+          <Box role="tabpanel" id="resort-panel-longest" aria-labelledby="resort-tab-longest" hidden={visibleResortTab !== 'longest'}>
           {visibleResortTab === 'longest' && (
           <LongestRunPanel
             runs={longestRuns}
@@ -3044,7 +3055,7 @@ export default function App() {
           )}
           </Box>
 
-          <Box role={isMobile ? undefined : 'tabpanel'} id="resort-panel-iconic" aria-labelledby={isMobile ? undefined : 'resort-tab-iconic'} hidden={visibleResortTab !== 'iconic'}>
+          <Box role="tabpanel" id="resort-panel-iconic" aria-labelledby="resort-tab-iconic" hidden={visibleResortTab !== 'iconic'}>
             {visibleResortTab === 'iconic' && (
               <IconicRoutesPanel key={resortId} resortId={resortId} graph={routingGraph} selectedId={iconicMapPreview?.route.id} initialRouteId={featuredIconicId}
                 onBackToResort={isMobile ? undefined : () => selectResortTab('overview')}
@@ -3060,7 +3071,7 @@ export default function App() {
             )}
           </Box>
 
-          <Box role={isMobile ? undefined : 'tabpanel'} id="resort-panel-stats" aria-labelledby={isMobile ? undefined : 'resort-tab-stats'} hidden={visibleResortTab !== 'stats'}>
+          <Box role="tabpanel" id="resort-panel-stats" aria-labelledby="resort-tab-stats" hidden={visibleResortTab !== 'stats'}>
           {visibleResortTab === 'stats' && effectiveGraph && (
             <ResortStatsPanel graph={effectiveGraph} pointCount={points.length}
               onLocate={navRoute || globalView ? undefined : (point, end) => {
@@ -3270,7 +3281,7 @@ export default function App() {
           {statusNotice && (
             <LiveStatusNotice key={`${resortId}:${statusNotice.key}`} notice={statusNotice}
               severity={liveStatusOutage || !statusTrial.usableReport ? 'warning' : 'info'}
-              visible={!globalView && !pinMode && !linkPinMode && !pickingPlacePin && !selectingApproachPin && !resumeOffer}
+              visible={!planExplainsOutage && !globalView && !pinMode && !linkPinMode && !pickingPlacePin && !selectingApproachPin && !resumeOffer}
               navigating={!!navRoute} preview={previewMode} dir={dir} busy={statusTrial.busy} onRefresh={statusTrial.refresh} />
           )}
           {pinMode && <Paper variant="outlined" dir={dir} sx={{
@@ -3440,14 +3451,14 @@ export default function App() {
                 setIconicStart({ route, entry: route.loop ? null : route.routing.entryNodes[0] });
               }} />
           )}
-          {plan && plan.routes.length > 0 && !iconicMapPreview && !navRoute && !shownStatsPoint && !previewDismissed && (!isMobile || !panelOpen) && (
+          {previewPlan && (
             <div dir={dir}>
               <RoutePreview
-                routes={plan.routes}
+                routes={previewPlan.routes}
                 selectedIndex={selectedRoute}
                 onSelect={(i) => { setSelectedRoute(i); setSelectedRange(null); }}
                 onStart={startNav}
-                onDetails={() => { setCompareArrivalPlan(plan); setDetailedPlan(plan); setOpenSection('routes'); setPanelOpen(true); }}
+                onDetails={() => { setCompareArrivalPlan(previewPlan); setDetailedPlan(previewPlan); setOpenSection('routes'); setPanelOpen(true); }}
                 onDismiss={() => setPreviewDismissed(true)}
                 bottom={isMobile ? 'calc(64px + env(safe-area-inset-bottom, 0px))' : 16}
               />

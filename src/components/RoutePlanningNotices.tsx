@@ -1,12 +1,37 @@
 import { useTranslation } from 'react-i18next';
-import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import type { Route } from '../types/domain';
 import { bidiName } from '../utils/format';
 import { tr } from '../utils/text';
 
-export function RoutePlanningNotices({ route, compact = false }: { route: Route; compact?: boolean }) {
+function safetyCueKeys(route: Route) {
+  const has = (code: Route['warnings'][number]['code']) => route.warnings.some(warning => warning.code === code);
+  return [
+    has('lift_closed') && 'app.notes.liftClosed',
+    has('lift_closing_soon') && 'app.notes.liftClosing',
+    has('off_piste') && 'app.notes.offPiste',
+    !!route.stats.operatingStatus?.liveOpeningEdgeIds?.length && 'app.notes.reportedOpening',
+  ].filter((key): key is string => typeof key === 'string');
+}
+
+export function RouteSafetyCue({ route }: { route: Route }) {
+  const { t, i18n } = useTranslation();
+  const keys = safetyCueKeys(route);
+  if (!keys.length) return null;
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'start', gap: 0.5, mt: 0.75 }}>
+      <WarningAmberIcon aria-hidden sx={{ fontSize: 16, flexShrink: 0, color: 'warning.main' }} />
+      <Typography variant="caption" sx={{ color: 'text.primary' }}>
+        {new Intl.ListFormat(i18n.resolvedLanguage ?? i18n.language).format(keys.map(key => t(key)))}
+      </Typography>
+    </Box>
+  );
+}
+
+export function RoutePlanningNotices({ route }: { route: Route }) {
   const { t, i18n } = useTranslation();
   const warnings = route.warnings;
   const closed = warnings.filter(warning => warning.code === 'lift_closed');
@@ -16,19 +41,6 @@ export function RoutePlanningNotices({ route, compact = false }: { route: Route;
     || route.legs.some(leg => leg.synthetic && !leg.custom);
   const status = route.stats.operatingStatus;
   const usesReportedOpening = !!status?.liveOpeningEdgeIds?.length;
-
-  if (compact) {
-    const key = closed.length ? 'app.notes.liftClosed'
-      : closing.length ? 'app.notes.liftClosing'
-      : offPiste.length ? 'app.notes.offPiste'
-      : unverifiedConnection ? 'app.notes.unverifiedConnection'
-      : usesReportedOpening ? 'app.notes.reportedOpening' : null;
-    return key && (
-      <Typography component="span" variant="caption" sx={{ display: 'block', color: closed.length ? 'error.main' : 'warning.main' }}>
-        {t(key)}
-      </Typography>
-    );
-  }
 
   const unknownHours = warnings.filter(warning => warning.code === 'missing_opening_hours');
   const names = [...new Set(unknownHours.flatMap(({ message }) => typeof message.params?.name === 'string'
@@ -47,14 +59,38 @@ export function RoutePlanningNotices({ route, compact = false }: { route: Route;
   ].filter((message): message is string => typeof message === 'string'))];
 
   if (!messages.length) return null;
+  const summaryKeys = safetyCueKeys(route);
+  if (unverifiedConnection) summaryKeys.push('app.notes.unverifiedConnection');
+  const summary = summaryKeys.length
+    ? new Intl.ListFormat(i18n.resolvedLanguage ?? i18n.language).format(summaryKeys.map(key => t(key)))
+    : t('app.notes.title');
+
   return (
-    <Alert severity={closed.length || closing.length ? 'error' : 'warning'} variant="outlined" sx={{ py: 0.25 }}>
-      {messages.length === 1 ? messages[0] : (
-        <Box component="ul" sx={{ my: 0, ps: 2, '& > li + li': { mt: 0.25 } }}>
-          {messages.map(message => <li key={message}>{message}</li>)}
-        </Box>
-      )}
-    </Alert>
+    <Box component="details" sx={{
+      border: 1, borderColor: 'divider', borderRadius: '9px',
+      '&[open] > summary .route-warning-chevron': { transform: 'rotate(180deg)' },
+      '&:not([open]) > summary .route-warning-less, &[open] > summary .route-warning-more': { display: 'none' },
+    }}>
+      <Box component="summary" sx={{
+        minHeight: 44, px: 1, py: 0.5, display: 'flex', alignItems: 'center', gap: 0.75, cursor: 'pointer',
+        listStyle: 'none', '&::-webkit-details-marker': { display: 'none' },
+        '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: -2, borderRadius: 'inherit' },
+      }}>
+        <WarningAmberIcon aria-hidden sx={{ fontSize: 16, flexShrink: 0, color: closed.length ? 'error.main' : 'warning.main' }} />
+        <Typography component="span" variant="caption" sx={{ flex: 1, fontWeight: 650 }}>{summary}</Typography>
+        <Typography component="span" variant="caption" sx={{ color: 'text.secondary' }}>
+          <span className="route-warning-more">{t('app.notes.seeMore')}</span>
+          <span className="route-warning-less">{t('app.notes.seeLess')}</span>
+        </Typography>
+        <ExpandMoreIcon aria-hidden className="route-warning-chevron" sx={{ fontSize: 16, color: 'text.secondary', flexShrink: 0 }} />
+      </Box>
+      <Box component="ul" sx={{
+        m: 0, pt: 0.5, pb: 1, ps: 3, pe: 1.25, fontSize: '0.8125rem', lineHeight: 1.45,
+        color: 'text.secondary', '& > li + li': { mt: 0.5 },
+      }}>
+        {messages.map(message => <li key={message}>{message}</li>)}
+      </Box>
+    </Box>
   );
 }
 

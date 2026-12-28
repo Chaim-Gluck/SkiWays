@@ -116,7 +116,7 @@ export function PlanRow({ label, detail, leading, trailing, tools, edit, disable
     {edit?.reorder && <Box component="span" aria-hidden sx={{ width: reorderWidth, flexShrink: 0 }} />}
     {edit ? <Typography component="span" variant="caption" color="text.secondary"
       sx={{ width: editWidth, flexShrink: 0, textAlign: 'end' }}>{edit.label}</Typography>
-      : trailing ?? (onClick && <ChevronRightIcon aria-hidden sx={{
+      : trailing ?? (onClick && !disabled && <ChevronRightIcon aria-hidden sx={{
       fontSize: 16, color: 'text.secondary', flexShrink: 0,
       transform: theme => theme.direction === 'rtl' ? 'scaleX(-1)' : undefined,
     }} />)}
@@ -124,9 +124,11 @@ export function PlanRow({ label, detail, leading, trailing, tools, edit, disable
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', position: edit?.reorder ? 'relative' : undefined }}>
       {onClick ? (
-        <ButtonBase type="button" onClick={onClick} disabled={disabled} aria-haspopup={opensDialog ? 'dialog' : undefined}
+        <ButtonBase type="button" onClick={onClick} disabled={disabled} aria-haspopup={opensDialog && !disabled ? 'dialog' : undefined}
           aria-pressed={disclosure ? undefined : pressed} aria-expanded={disclosure?.expanded} aria-controls={disclosure?.controls} sx={{
-          ...rowSx, ...(pressed && { bgcolor: 'action.selected' }), '&:hover': { bgcolor: pressed ? 'action.selected' : 'action.hover' },
+          ...rowSx, ...(pressed && { bgcolor: 'action.selected' }),
+          '&:not(.Mui-disabled):hover': { bgcolor: pressed ? 'action.selected' : 'action.hover' },
+          '&.Mui-disabled': { opacity: 0.55 },
           '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: -2 },
         }}>{contents}</ButtonBase>
       ) : <Box sx={rowSx}>{contents}</Box>}
