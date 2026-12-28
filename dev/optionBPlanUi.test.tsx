@@ -21,6 +21,8 @@ import { LongestRunPanel, type LongestRunView } from '../src/components/LongestR
 import { LongestPreview } from '../src/components/LongestPreview';
 import { SharePointPopover } from '../src/components/SharePointPopover';
 import { SharedDestinationCard } from '../src/components/SharedDestinationCard';
+import { IconicRouteDetails } from '../src/components/IconicRouteDetails';
+import { parseIconicRoutes } from '../src/data/iconicRoutes';
 import type { DisplayStep, ResortGraph, Route } from '../src/types/domain';
 import { pointPisteColors } from '../src/utils/pointPisteColors';
 import { routeOptionLabels } from '../src/utils/routeLabels';
@@ -29,6 +31,42 @@ import { makeTheme } from '../src/themeStyles';
 
 const locale = JSON.parse(readFileSync(new URL('../src/locales/en.json', import.meta.url), 'utf8'));
 const unexpected = () => assert.fail('Rendering must not change the plan or mark a closure');
+
+test('Sellaronda details keep the localized direction beside the matching colored arrow', async () => {
+  const catalog = parseIconicRoutes(JSON.parse(readFileSync(
+    new URL('../public/resorts/sella-ronda/iconic-routes.json', import.meta.url), 'utf8',
+  )), 'sella-ronda');
+  const hebrew = JSON.parse(readFileSync(new URL('../src/locales/he.json', import.meta.url), 'utf8'));
+  for (const [language, translations, dir] of [['en', locale, 'ltr'], ['he', hebrew, 'rtl']] as const) {
+    const i18n = createInstance();
+    await i18n.init({ lng: language, resources: { [language]: { translation: translations } } });
+    for (const mode of ['light', 'dark'] as const) {
+      for (const [direction, icon, color] of [
+        ['clockwise', 'RotateRightIcon', mode === 'dark' ? '#ff9c60' : '#b6420b'],
+        ['counterclockwise', 'RotateLeftIcon', mode === 'dark' ? '#65d59d' : '#096644'],
+        ['descent', null, null],
+      ] as const) {
+        const preset = catalog.routes.find(route => route.direction === direction);
+        assert.ok(preset);
+        const html = renderToStaticMarkup(
+          <I18nextProvider i18n={i18n}><ThemeProvider theme={makeTheme(mode, dir)}>
+            <IconicRouteDetails preset={preset} graph={null} resortName={catalog.name} />
+          </ThemeProvider></I18nextProvider>,
+        );
+        const heading = html.match(/<h3\b[^>]*>[\s\S]*?<\/h3>/)?.[0];
+        assert.ok(heading);
+        if (icon) {
+          assert.match(heading, new RegExp(`<svg[^>]*aria-hidden="true"[^>]*data-testid="${icon}"`));
+          assert.ok(heading.includes(`color:${color}`));
+          assert.ok(heading.includes(`>${translations.app.resort.iconicDirection[direction]}<`));
+        } else {
+          assert.doesNotMatch(heading, /Rotate(?:Left|Right)Icon/);
+          assert.ok(heading.includes(`>${preset.name}<`));
+        }
+      }
+    }
+  }
+});
 
 test('alerts use the neutral outlined surface and retain their severity icon in both themes', () => {
   for (const [mode, surface, text, border] of [

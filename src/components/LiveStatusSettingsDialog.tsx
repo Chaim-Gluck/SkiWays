@@ -1,8 +1,5 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
-import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Switch from '@mui/material/Switch';
@@ -17,32 +14,24 @@ interface Props {
   unsupported: readonly { id: string; name: string }[];
   onClose: () => void;
   back?: PanelBackAction;
-  onSave: (useLiveStatus: boolean) => void;
+  onChange: (useLiveStatus: boolean) => void;
 }
 
-export function LiveStatusSettingsDialog({ open, useLiveStatus, supported, unsupported, onClose, onSave, back }: Props) {
+export function LiveStatusSettingsDialog({ open, useLiveStatus, supported, unsupported, onClose, onChange, back }: Props) {
   const { t } = useTranslation();
-  const [draft, setDraft] = useState<boolean | null>(null);
-  const enabled = draft ?? useLiveStatus;
-  const cancel = () => {
-    setDraft(null);
-    onClose();
-  };
-  const save = () => {
-    onSave(enabled);
-    cancel();
-  };
 
   const sectionHeading = { mt: 1.25, mb: 0.5, fontSize: '0.75rem', fontWeight: 760, color: 'text.secondary' } as const;
 
   return (
-    <PlanDialog compact open={open} onClose={cancel} id="live-status-settings-title" title={t('liveStatus.title')}
-      back={back && { label: back.label, onClick: () => { setDraft(null); back.onClick(); } }}>
-      <DialogContent sx={{ px: 1.75, pt: 1.5, pb: 0.5 }}>
+    <PlanDialog compact open={open} onClose={onClose} id="live-status-settings-title" title={t('liveStatus.title')} back={back}>
+      <DialogContent sx={{ px: 1.75, pt: 1.5, pb: 1.75 }}>
         <PlanRows>
           <FormControlLabel labelPlacement="start" disableTypography
-            sx={{ display: 'flex', justifyContent: 'space-between', gap: 1, m: 0, ps: 1.25, minHeight: 48 }}
-            control={<Switch checked={enabled} size="small" onChange={(event) => setDraft(event.target.checked)}
+            sx={theme => ({
+              display: 'flex', justifyContent: 'space-between', gap: 1, m: 0,
+              paddingInlineStart: theme.spacing(1.25), minHeight: 48,
+            })}
+            control={<Switch checked={useLiveStatus} size="small" onChange={(_, checked) => onChange(checked)}
               sx={theme => ({
                 flexShrink: 0, m: 0.5,
                 '& .MuiSwitch-switchBase.Mui-checked': { color: optionBPanelPalette[theme.palette.mode].accent },
@@ -75,10 +64,6 @@ export function LiveStatusSettingsDialog({ open, useLiveStatus, supported, unsup
           </>
         )}
       </DialogContent>
-      <DialogActions sx={{ px: 1.75, pt: 0.5, pb: 1.75 }}>
-        <Button variant="contained" fullWidth disabled={enabled === useLiveStatus} onClick={save}
-          sx={{ minHeight: 44, borderRadius: '9px', fontSize: '0.75rem', fontWeight: 750 }}>{t('liveStatus.saveSettings')}</Button>
-      </DialogActions>
     </PlanDialog>
   );
 }

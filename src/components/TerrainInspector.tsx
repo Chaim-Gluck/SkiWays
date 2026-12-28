@@ -8,6 +8,7 @@ import { GondolaIcon } from './GondolaIcon';
 import { PersonalTerrainActionsDisclosure } from './PersonalTerrainActions';
 import { PisteDot } from './PisteColorMix';
 import { PlanMetrics, PlanRow, PlanRows } from './PlanSurfaces';
+import { operatorStatusColor, operatorStatusTones } from '../themeStyles';
 
 interface Props {
   candidates: TerrainSelection[];
@@ -42,6 +43,7 @@ export function TerrainInspector({ candidates, selected, onSelect, onDismiss, av
   const hours = lift && selected && new Set(selected.edges.map(edge => edge.openingHours)).size === 1
     ? selected.edge.openingHours : undefined;
   const reportedTime = retrievedAt && new Intl.DateTimeFormat(i18n.resolvedLanguage, { timeZone, timeStyle: 'short' }).format(new Date(retrievedAt));
+  const operatorState = reported === 'unknown' ? undefined : reported;
   return (
     <Paper component="section" dir={dir} aria-labelledby={titleId} variant="outlined" sx={{
       position: 'absolute', insetInline: 0, mx: 'auto', zIndex: 8, width: 'min(380px, calc(100% - 20px))',
@@ -76,17 +78,21 @@ export function TerrainInspector({ candidates, selected, onSelect, onDismiss, av
               {t(lift ? 'terrain.stations' : 'terrain.endpoints', { start: elevation(metrics.start), end: elevation(metrics.finish) })}
             </Typography>
           )}
-          {(manualClosed || avoided || reported === 'closed') && (
+          {(manualClosed || avoided || operatorState) && (
             <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
               {manualClosed && <Chip size="small" label={t('terrain.closedByYou')} color="error" variant="outlined" />}
               {avoided && !manualClosed && reported !== 'closed' && <Chip size="small" label={t('terrain.avoidedByYou')} />}
-              {reported === 'closed' && <Chip size="small" label={t('terrain.reported.closed')} color="error" variant="outlined" />}
+              {operatorState && <Chip size="small" label={t(`terrain.reported.${operatorState}`)}
+                color={operatorStatusColor[operatorState]} variant="outlined" sx={theme => {
+                  const [, color] = operatorStatusTones[theme.palette.mode][operatorState];
+                  return { color, borderColor: 'currentColor' };
+                }} />}
             </Box>
           )}
-          {reported !== 'closed' && (
-            <Typography variant="caption" color="text.secondary">{t(`terrain.reported.${reported ?? 'unknown'}`)}</Typography>
+          {!operatorState && (
+            <Typography variant="caption" color="text.secondary">{t('terrain.reported.unknown')}</Typography>
           )}
-          {reported && reported !== 'unknown' && reportedTime && (
+          {operatorState && reportedTime && (
             <Typography variant="caption" color="text.secondary">{t('terrain.retrievedAt', { time: reportedTime })}</Typography>
           )}
           {hours && <Typography variant="caption" color="text.secondary">{t('terrain.publishedHours', { hours })}</Typography>}

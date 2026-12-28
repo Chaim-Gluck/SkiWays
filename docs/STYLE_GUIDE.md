@@ -54,7 +54,8 @@ by MUI — style those with tokenized CSS.
 - **Terrain inspection:** Tap visible pistes and lifts while browsing at resort zoom.
   If the tap is ambiguous, let the skier choose. Keep **Tap pistes and lifts for details**
   in **More** only, and keep pin placement and guidance separate. Show operating status
-  separately from personal closures and avoids; never infer that unknown terrain is open.
+  separately from personal closures and avoids. Use outlined pills for reported open
+  (green), partially open (amber), and closed (red); show unknown as neutral text.
   Show a lift's recorded ride time as minutes and seconds (e.g. **8 min 54 sec**),
   without queue time. Keep route and guidance times at their existing precision.
   Mark selected terrain with a strong tap dot and a soft slate halo that preserves the
@@ -131,8 +132,8 @@ by MUI — style those with tokenized CSS.
   In the Iconic catalog, put each difficulty dot beside its color name below the title,
   including routes with a mix of difficulties. Mark loop routes with a filled neutral
   Loop badge beside the title, followed by the signed direction arrow (orange clockwise,
-  green counterclockwise). Keep difficulty and distance below and spell out the direction
-  in the route details.
+  green counterclockwise). Keep difficulty and distance below. In route details, reuse
+  the colored arrow beside the written direction.
   Resort Stats uses three centered metric tiles and a schematic, not a terrain profile, for the
   vertical range. Stack tappable high and low elevation cards beside it; preserve the data scope
   and open the map at the actual endpoint rather than offering a route to it.
@@ -187,8 +188,8 @@ by MUI — style those with tokenized CSS.
   The report opens directly to lifts and pistes by area. Retrieval time and applied
   restrictions stay below the rows in collapsed sections, but previous or unavailable
   reports show their qualification above the rows. Live status
-  settings list supported and not-yet-supported resorts directly, with one Save settings
-  action and the header close.
+  settings list supported and not-yet-supported resorts directly. The switch saves
+  immediately without closing the dialog; the setting remains off by default.
   Filters uses the sheet title once on mobile and starts with the shared compact rows
   and muted `PlanRowValue` for short values and small chevrons. Skier settings groups
   maximum difficulty, pace, and learned speeds; Routing preferences groups the route

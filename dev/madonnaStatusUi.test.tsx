@@ -17,6 +17,7 @@ import type { ResortGraph } from '../src/types/domain';
 import { ClosedPanel } from '../src/components/ClosedPanel';
 import { ResortClosureNotice } from '../src/components/ResortClosureNotice';
 import { LiveStatusSettingsDialog } from '../src/components/LiveStatusSettingsDialog';
+import { TerrainInspector } from '../src/components/TerrainInspector';
 import { DEFAULT_PREFERENCES } from '../src/config/defaults';
 
 const en = JSON.parse(readFileSync(new URL('../src/locales/en.json', import.meta.url), 'utf8'));
@@ -96,7 +97,8 @@ test('Closed today puts live refresh before the closure lists and hides it when 
   assert(!renderClosed(false, true, false).includes('Applied operator closures (1)'));
 });
 
-test('the live-status form shows the single saved switch and resort coverage in both languages', async () => {
+test('live status is opt-in and its settings show one immediate switch without a save button', async () => {
+  assert.equal(DEFAULT_PREFERENCES.useLiveStatus, false);
   const theme = createTheme({ components: { MuiDialog: { defaultProps: { disablePortal: true } } } });
   for (const [language, catalogue, dir, enabled] of [
     ['en', en, 'ltr', DEFAULT_PREFERENCES.useLiveStatus],
@@ -109,14 +111,14 @@ test('the live-status form shows the single saved switch and resort coverage in 
         <LiveStatusSettingsDialog open useLiveStatus={enabled}
           supported={[{ id: 'madonna-di-campiglio', name: 'Madonna di Campiglio' }]}
           unsupported={[{ id: 'verbier', name: 'Verbier' }]}
-          onClose={() => {}} onSave={() => assert.fail('Opening settings must not save')} />
+          onClose={() => {}} onChange={() => assert.fail('Opening settings must not change the preference')} />
       </ThemeProvider></I18nextProvider>,
     );
     assert(html.includes(`dir="${dir}"`));
     for (const text of [
       catalogue.liveStatus.title, catalogue.liveStatus.setting,
       catalogue.liveStatus.supported, catalogue.liveStatus.notSupported,
-      catalogue.liveStatus.saveSettings, 'Madonna di Campiglio', 'Verbier',
+      'Madonna di Campiglio', 'Verbier',
     ]) assert(html.includes(escaped(text)), text);
     assert(html.includes(`aria-label="${escaped(catalogue.common.close)}"`));
     assert(!html.includes(`>${escaped(catalogue.common.cancel)}<`));
@@ -125,7 +127,41 @@ test('the live-status form shows the single saved switch and resort coverage in 
     const switches = html.match(/<input[^>]*role="switch"[^>]*>/g) ?? [];
     assert.equal(switches.length, 1);
     assert.equal(switches[0].includes('checked=""'), enabled);
-    assert.match(html, /<button[^>]*disabled=""[^>]*>/);
+    assert.equal((html.match(/<button\b/g) ?? []).length, 1, 'Only the close button is needed');
+    assert.match(html, /padding-inline-start:10px/);
+  }
+});
+
+test('terrain cards distinguish reported statuses with outlined pills and keep unknown neutral', async () => {
+  const lift = graph.edges.find(edge => edge.kind === 'lift');
+  const piste = graph.edges.find(edge => edge.kind === 'piste');
+  assert(lift && piste);
+  for (const [lng, catalogue, dir, mode, edge] of [
+    ['en', en, 'ltr', 'light', lift], ['he', he, 'rtl', 'dark', piste],
+  ] as const) {
+    const i18n = createInstance();
+    await i18n.init({ lng, resources: { [lng]: { translation: catalogue } } });
+    const selected = { key: edge.id, edge, edges: [edge] };
+    const render = (status?: 'open' | 'partial' | 'closed' | 'unknown', manualClosed = false) => renderToStaticMarkup(
+      <I18nextProvider i18n={i18n}><ThemeProvider theme={createTheme({ palette: { mode } })}>
+        <TerrainInspector candidates={[selected]} selected={selected} reported={status} manualClosed={manualClosed}
+          avoided={false} mobile dir={dir} onSelect={() => {}} onDismiss={() => {}} onAvoid={() => {}} onCloseToday={() => {}} />
+      </ThemeProvider></I18nextProvider>,
+    );
+    for (const [status, color] of [['open', 'Success'], ['partial', 'Warning'], ['closed', 'Error']] as const) {
+      const html = render(status);
+      assert.match(html, new RegExp(`MuiChip-outlined[^"]*MuiChip-color${color}`));
+      assert(html.includes(escaped(catalogue.terrain.reported[status])));
+      assert(!html.includes(escaped(catalogue.terrain.reported.unknown)));
+    }
+    for (const status of [undefined, 'unknown'] as const) {
+      const html = render(status);
+      assert(html.includes(escaped(catalogue.terrain.reported.unknown)));
+      assert.doesNotMatch(html, /MuiChip-root/);
+    }
+    const manual = render('open', true);
+    assert(manual.includes(escaped(catalogue.terrain.reported.open)));
+    assert(manual.includes(escaped(catalogue.terrain.closedByYou)));
   }
 });
 

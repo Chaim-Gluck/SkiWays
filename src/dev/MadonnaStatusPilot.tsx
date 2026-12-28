@@ -13,7 +13,7 @@ import ListItem from '@mui/material/ListItem';
 import Typography from '@mui/material/Typography';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import { PlanDialog, PlanFeature, PlanRow, PlanRows } from '../components/PlanSurfaces';
-import { optionBPanelPalette } from '../themeStyles';
+import { operatorStatusColor, operatorStatusTones, optionBPanelPalette } from '../themeStyles';
 import { bidiName, fmtDistance } from '../utils/format';
 import { tr } from '../utils/text';
 import {
@@ -27,11 +27,6 @@ const AREAS: readonly { id: MadonnaArea; name: string }[] = [
   { id: 'pinzolo', name: 'Pinzolo' },
   { id: 'folgarida-marilleva', name: 'Folgarida-Marilleva' },
 ];
-const STATE_COLOR = { open: 'success', closed: 'error', partial: 'warning', unknown: 'default' } as const;
-const STATUS_TONES = {
-  dark: { open: ['#173b2c', '#b4efd2'], closed: ['#512a31', '#ffc0bf'], partial: ['#402f19', '#ffdf99'] },
-  light: { open: ['#e1f5e8', '#165337'], closed: ['#ffebea', '#9f2429'], partial: ['#fff3da', '#69450d'] },
-} as const;
 const REPORT_ORDER = new Intl.Collator('it', { numeric: true, sensitivity: 'base' });
 
 export default function MadonnaStatusPilot({ preview, trial, detailDialog = false }: {
@@ -128,9 +123,9 @@ export default function MadonnaStatusPilot({ preview, trial, detailDialog = fals
                         const tone = inferredSkiOut || review?.skiOutNeedsReview ? 'partial' : reading.state;
                         const status = (
                           <Chip label={t(statusKey)}
-                            color={STATE_COLOR[tone]} size="small" sx={theme => {
+                            color={operatorStatusColor[tone]} size="small" sx={theme => {
                               const [bgcolor, color] = tone === 'unknown'
-                                ? ['background.paper', 'text.secondary'] : STATUS_TONES[theme.palette.mode][tone];
+                                ? ['background.paper', 'text.secondary'] : operatorStatusTones[theme.palette.mode][tone];
                               return {
                                 height: 'auto', maxWidth: '45%', borderRadius: '6px', fontSize: '0.6875rem',
                                 fontWeight: 750, lineHeight: 1.45, bgcolor, color, border: 1,

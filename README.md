@@ -294,8 +294,8 @@ local HTTP boundary checks; that command does not query the operator or render a
 
 ### Local Madonna status preview
 
-With `npm run dev`, open **More (⋮) → Live lift & piste status**, turn on **Use live
-lift & piste status where available**, and select **Save**. **Preferences → Route** has a shortcut to the
+With `npm run dev`, open **More (⋮) → Live lift & piste status** and turn on **Use live
+closures**. The switch saves immediately. **Preferences → Route** has a shortcut to the
 same form, which lists supported and unsupported resorts. Select **Madonna** and open
 **Closed today**. The preference is off by default and saved in the
 browser, but operator closures never update saved manual closures. Enabling the

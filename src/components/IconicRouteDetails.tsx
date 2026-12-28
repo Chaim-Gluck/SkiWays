@@ -6,6 +6,7 @@ import Typography from '@mui/material/Typography';
 import type { IconicRouteOverview } from '../data/iconicRoutes';
 import type { ResortGraph } from '../types/domain';
 import { measureIconicProfile } from '../routing/iconicProfile';
+import { IconicDirectionArrow } from './IconicDirectionArrow';
 import { PisteColorMix, PisteColors } from './PisteColorMix';
 import { PlanFeature, PlanMetrics } from './PlanSurfaces';
 
@@ -27,6 +28,16 @@ export function IconicRouteDetails({ preset, graph, measuredProfile, resortName 
   const elevation = (meters: number | null) => meters === null
     ? '—' : t('units.m', { value: format.format(meters) });
   const reasonKey = `iconicDetails.reasons.${preset.id}`;
+  const directionLabel = t(`app.resort.iconicDirection.${preset.direction}`);
+  const title = preset.loop ? (
+    <>
+      {preset.name && <Box component="span" sx={{ display: 'block' }}><bdi>{preset.name}</bdi></Box>}
+      <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+        <IconicDirectionArrow direction={preset.direction} />
+        <span>{directionLabel}</span>
+      </Box>
+    </>
+  ) : preset.name ? <bdi>{preset.name}</bdi> : directionLabel;
   const readings: { label: string; value: ReactNode }[] = profile ? [
     { label: t('iconicDetails.distance'), value: distance(profile.distanceM) },
     { label: t('iconicDetails.descent'), value: elevation(profile.descentM) },
@@ -39,8 +50,7 @@ export function IconicRouteDetails({ preset, graph, measuredProfile, resortName 
 
   return (
     <Box component="section" sx={{ display: 'grid', gap: 0.75, my: 1 }}>
-      <PlanFeature label={resortName ?? t('iconicDetails.why')}
-        title={preset.name ? <bdi>{preset.name}</bdi> : t(`app.resort.iconicDirection.${preset.direction}`)}
+      <PlanFeature label={resortName ?? t('iconicDetails.why')} title={title}
         hint={i18n.exists(reasonKey) ? t(reasonKey) : undefined} />
       {profile ? (
         <>

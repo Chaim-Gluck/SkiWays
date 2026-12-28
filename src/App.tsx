@@ -3938,7 +3938,7 @@ export default function App() {
           supported={liveStatusResorts} unsupported={otherStatusResorts}
           onClose={() => closeMoreDialog('liveStatus', () => setLiveStatusSettingsOpen(false))}
           back={moreBack('liveStatus', () => setLiveStatusSettingsOpen(false))}
-          onSave={useLiveStatus => setPrefs(p => ({ ...p, useLiveStatus }))} />
+          onChange={useLiveStatus => setPrefs(p => ({ ...p, useLiveStatus }))} />
       )}
       <AboutDialog open={aboutOpen} onClose={() => closeMoreDialog('about', () => setAboutOpen(false))}
         back={moreBack('about', () => setAboutOpen(false))} dir={dir} centerOnMap={!isMobile}

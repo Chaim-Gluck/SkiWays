@@ -12,6 +12,12 @@ export const optionBTypography = {
   rowSecondary: { fontSize: '0.6875rem', fontWeight: 400, lineHeight: 1.45, letterSpacing: 'normal', color: 'text.secondary' },
 } as const;
 
+export const operatorStatusColor = { open: 'success', closed: 'error', partial: 'warning', unknown: 'default' } as const;
+export const operatorStatusTones = {
+  dark: { open: ['#173b2c', '#b4efd2'], closed: ['#512a31', '#ffc0bf'], partial: ['#402f19', '#ffdf99'] },
+  light: { open: ['#e1f5e8', '#165337'], closed: ['#ffebea', '#9f2429'], partial: ['#fff3da', '#69450d'] },
+} as const;
+
 /** Also mirrored to CSS custom properties for map overlays. */
 export const themeTokens = {
   dark: {

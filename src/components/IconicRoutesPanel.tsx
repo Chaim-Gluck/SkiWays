@@ -11,13 +11,12 @@ import Typography from '@mui/material/Typography';
 import CloseIcon from '@mui/icons-material/Close';
 import DownhillSkiingIcon from '@mui/icons-material/DownhillSkiing';
 import MapIcon from '@mui/icons-material/Map';
-import RotateLeftIcon from '@mui/icons-material/RotateLeft';
-import RotateRightIcon from '@mui/icons-material/RotateRight';
 import type { IconicRouteOverview, IconicRoutesOverview } from '../data/iconicRoutes';
 import { loadIconicRoutes } from '../data/resortData';
 import { measureIconicProfile } from '../routing/iconicProfile';
 import { optionBPanelPalette } from '../themeStyles';
 import type { ResortGraph } from '../types/domain';
+import { IconicDirectionArrow } from './IconicDirectionArrow';
 import { IconicRouteDetails } from './IconicRouteDetails';
 import { PisteColors } from './PisteColorMix';
 import { PlanFeature, PlanRow, PlanRows } from './PlanSurfaces';
@@ -168,8 +167,6 @@ export function IconicRoutesPanel(props: Props) {
         <PlanRows>
           {overview.routes.map(route => {
             const profile = profiles.get(route.id);
-            const clockwise = route.direction === 'clockwise';
-            const DirectionIcon = clockwise ? RotateRightIcon : RotateLeftIcon;
             return (
               <PlanRow key={route.id} onClick={() => setDetailId(route.id)}
                 label={route.loop ? (
@@ -180,10 +177,8 @@ export function IconicRoutesPanel(props: Props) {
                         bgcolor: optionBPanelPalette[theme.palette.mode].neutralBadge, color: 'text.primary',
                         px: 1, py: 0.25, borderRadius: '6px', fontSize: '0.75rem', fontWeight: 700, lineHeight: 1.3,
                       })}>{t('app.resort.iconicLoopBadge')}</Box>
-                      <DirectionIcon titleAccess={t(`app.resort.iconicDirection.${route.direction}`)} sx={theme => ({
-                        fontSize: 20,
-                        color: theme.palette.mode === 'dark' ? (clockwise ? '#ff9c60' : '#65d59d') : (clockwise ? '#b6420b' : '#096644'),
-                      })} />
+                      <IconicDirectionArrow direction={route.direction}
+                        titleAccess={t(`app.resort.iconicDirection.${route.direction}`)} />
                     </Box>
                   </Box>
                 ) : name(route)}
