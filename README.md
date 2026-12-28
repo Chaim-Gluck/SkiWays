@@ -92,6 +92,8 @@ receive those coordinates.
 
 The [SkiWays Privacy Policy](public/privacy.html) is served at `/privacy.html` and is
 also available under **More → About → Privacy Policy**.
+**More → About** reports the installed version and build number on Android,
+and the deployed web version in a browser.
 
 ## Getting started
 Use a supported **Node.js LTS** release (22.12 or newer) and npm.

@@ -19,6 +19,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(SkiWaysSpeechPlugin.class);
         registerPlugin(LockedNavigationPlugin.class);
         registerPlugin(SavedDataPlugin.class);
+        registerPlugin(AppVersionPlugin.class);
         super.onCreate(savedInstanceState);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         getWindow().setBackgroundDrawable(new ColorDrawable(SYSTEM_BAR_BACKGROUND));

@@ -111,7 +111,7 @@ import { useLiveLocation, type LivePosition } from './hooks/useLiveLocation';
 import { useMeasuredSkiing } from './hooks/useMeasuredSkiing';
 import { useNavigationVoice } from './hooks/useNavigationVoice';
 import { useAndroidTrip } from './hooks/useAndroidTrip';
-import { AndroidNavigation, androidWebOrigin, isAndroidApp } from './native/android';
+import { AndroidNavigation, AndroidVersion, androidWebOrigin, isAndroidApp, type AndroidAppVersion } from './native/android';
 import { createLockedTrip } from './native/lockedTrip';
 import { voiceCueAt, type VoiceSample } from './routing/navigationVoice';
 import { NavOverlay, type SimulatedPosition } from './components/NavOverlay';
@@ -330,6 +330,18 @@ export default function App() {
   // dialogs rather than each claiming a panel card and a bottom-nav slot.
   const [linksOpen, setLinksOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [androidVersion, setAndroidVersion] = useState<AndroidAppVersion | null>();
+  useEffect(() => {
+    if (!isAndroidApp || !aboutOpen) return;
+    let closed = false;
+    AndroidVersion.getVersion().then(version => {
+      if (!closed) setAndroidVersion(version);
+    }).catch(error => {
+      console.warn('Could not read the installed Android app version.', error);
+      if (!closed) setAndroidVersion(null);
+    });
+    return () => { closed = true; };
+  }, [aboutOpen]);
   const [savedDataOpen, setSavedDataOpen] = useState(false);
   const [placesMode, setPlacesMode] = useState<PointTarget | 'manage' | 'create' | null>(null);
   const [places, setPlaces] = useState<SavedPlace[] | null>(() => {
@@ -3930,7 +3942,7 @@ export default function App() {
       )}
       <AboutDialog open={aboutOpen} onClose={() => closeMoreDialog('about', () => setAboutOpen(false))}
         back={moreBack('about', () => setAboutOpen(false))} dir={dir} centerOnMap={!isMobile}
-        webVersion={isAndroidApp ? undefined : import.meta.env.VITE_WEB_VERSION} />
+        version={isAndroidApp ? { platform: 'android', info: androidVersion } : { platform: 'web', value: import.meta.env.VITE_WEB_VERSION }} />
       {savedDataOpen && <SavedDataDialog onClose={() => closeMoreDialog('backup', () => setSavedDataOpen(false))}
         back={moreBack('backup', () => setSavedDataOpen(false))} centerOnMap={!isMobile}
         canChange={!navRoute && !androidState?.active && !androidState?.starting} />}

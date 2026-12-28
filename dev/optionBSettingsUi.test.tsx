@@ -9,6 +9,7 @@ import { PreferencesPanel } from '../src/components/PreferencesPanel';
 import { MeasuredSpeedsPanel } from '../src/components/MeasuredSpeedsPanel';
 import { MorePopover, type MoreChoice } from '../src/components/MorePopover';
 import { AppBarOverflow } from '../src/components/AppBarOverflow';
+import { AboutVersionRow, type AboutVersion } from '../src/components/AboutVersionRow';
 import { ThemeModeContext } from '../src/theme-context';
 import { DEFAULT_PREFERENCES } from '../src/config/defaults';
 import type { ReactNode } from 'react';
@@ -22,6 +23,18 @@ async function render(children: ReactNode) {
   const theme = createTheme({ components: { MuiPopover: { defaultProps: { disablePortal: true, container: () => null } } } });
   return renderToStaticMarkup(<I18nextProvider i18n={i18n}><ThemeProvider theme={theme}>{children}</ThemeProvider></I18nextProvider>);
 }
+
+test('About distinguishes the installed Android app version from the web deployment', async () => {
+  const about = (version: AboutVersion) => render(<AboutVersionRow version={version} />);
+  const android = await about({ platform: 'android', info: { name: '1.8.13', code: 22 } });
+  assert.match(android, />App version<[\s\S]*<bdi dir="ltr">1\.8\.13 \(22\)<\/bdi>/);
+  assert.doesNotMatch(android, /Web version|No version information available/);
+  const web = await about({ platform: 'web', value: '1.0.3' });
+  assert.match(web, />Web version<[\s\S]*<bdi dir="ltr">1\.0\.3<\/bdi>/);
+  assert.doesNotMatch(web, /App version/);
+  assert.match(await about({ platform: 'android', info: undefined }), /Reading version/);
+  assert.match(await about({ platform: 'android', info: null }), /No version information available/);
+});
 
 test('#63 separates skier settings from routing and exposes direct difficulty and pace pickers', async () => {
   const prefs = { ...DEFAULT_PREFERENCES, maxDifficulty: 'blue' as const, skillLevel: 'expert' as const, allowedLiftTypes: [] };

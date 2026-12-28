@@ -7,6 +7,15 @@ const configuredOrigin = import.meta.env?.VITE_ANDROID_WEB_ORIGIN;
 export const androidWebOrigin = isAndroidApp && typeof configuredOrigin === 'string'
   && /^https:\/\/[a-z0-9.-]+$/i.test(configuredOrigin) ? configuredOrigin : null;
 
+export interface AndroidAppVersion {
+  name: string;
+  code: number;
+}
+
+export const AndroidVersion = registerPlugin<{
+  getVersion(): Promise<AndroidAppVersion>;
+}>('SkiWaysAppVersion');
+
 export interface AndroidVoice {
   id: string;
   lang: string;

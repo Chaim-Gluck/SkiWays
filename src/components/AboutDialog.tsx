@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Box, Link, Stack, Typography } from '@mui/material';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
+import { AboutVersionRow, type AboutVersion } from './AboutVersionRow';
 import { Logo } from './Logo';
 import { SHIELD_SLOT } from '../utils/text';
 import { PlanRow, PlanRows, type PanelBackAction } from './PlanSurfaces';
@@ -18,11 +19,11 @@ interface Props {
   onClose: () => void;
   back?: PanelBackAction;
   dir: 'ltr' | 'rtl';
-  webVersion?: string;
+  version: AboutVersion;
   centerOnMap?: boolean;
 }
 
-export function AboutDialog({ open, onClose, back, dir, webVersion, centerOnMap }: Props) {
+export function AboutDialog({ open, onClose, back, dir, version, centerOnMap }: Props) {
   const { t } = useTranslation();
   const titleId = useId();
   const [page, setPage] = useState<'about' | 'privacy' | 'attribution'>('about');
@@ -76,10 +77,7 @@ export function AboutDialog({ open, onClose, back, dir, webVersion, centerOnMap 
           <PlanRows>
             <PlanRow label={t('app.about.privacy')} onClick={() => setPage('privacy')} />
             <PlanRow label={t('app.about.attribution')} onClick={() => setPage('attribution')} />
-            <PlanRow label={t(webVersion ? 'app.about.webVersion' : 'app.about.version')}
-              trailing={<Typography variant="caption" color="text.secondary" sx={{ textAlign: 'end' }}>
-                {webVersion ? <bdi dir="ltr">{webVersion}</bdi> : t('app.about.versionUnavailable')}
-              </Typography>} />
+            <AboutVersionRow version={version} />
           </PlanRows>
         </Stack>
       )}
