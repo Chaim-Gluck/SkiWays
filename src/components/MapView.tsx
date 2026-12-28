@@ -21,7 +21,12 @@ import TerrainIcon from '@mui/icons-material/Terrain';
 import SatelliteAltIcon from '@mui/icons-material/SatelliteAlt';
 import { Legend } from './Legend';
 import { mapControlButtonSx } from './panelStyles';
-import { CLOSURE_BADGE, LIFT_WIDTH, MAP_INK, MARKED_PISTE_FILTER, PISTE_INK, PISTE_WIDTH, SATELLITE_PISTE_CASING_WIDTH } from './mapInk';
+import { TERRAIN_MIN_ZOOM, TERRAIN_TAP_RADIUS, type TerrainTap, type TerrainHit } from '../utils/terrainInspection';
+import { routeDirectionLines } from '../utils/routeDirection';
+import {
+  CLOSURE_BADGE, LIFT_WIDTH, MAP_INK, MARKED_PISTE_FILTER, PISTE_INK, PISTE_WIDTH,
+  ROUTE_CASING_WIDTH, ROUTE_CHEVRON_SPACING, SATELLITE_PISTE_CASING_WIDTH,
+} from './mapInk';
 import { pinEl, pinOffset, LINK_PIN_SCALE } from './pinGlyphs';
 import type { GeoFeatureCollection, ResortIndexEntry } from '../data/resortData';
 import type { LivePosition } from '../hooks/useLiveLocation';
@@ -503,6 +508,10 @@ interface MapViewProps {
    * closing a run changed the routing silently and the map still showed it as skiable.
    */
   closedGeometry?: [number, number][][];
+  terrainSelection?: { point: LonLat; kind: string; lines: [number, number][][] };
+  onInspectTerrain?: (tap: TerrainTap) => void;
+  onInspectionZoomOut?: () => void;
+  avoidedLabels?: { kind: string; point: [number, number] }[];
   /**
    * True while the shown position comes from Preview mode rather than the GPS. Marks both markers
    * with a dashed ring — deliberately a SHAPE difference, not a recolour, so it survives greyscale
@@ -550,6 +559,7 @@ interface MapViewProps {
 export function MapView({
   center, zoom, geo, routeFC, selectedRange, from, to, waypoints, iconicWaypoints,
   linkFrom, linkTo, focusGeometry, closedGeometry, fitRequest, inspectionPoint, onMapClick, previewSkipBoundary,
+  terrainSelection, onInspectTerrain, onInspectionZoomOut, avoidedLabels,
   userPosition, following, navigationActive, nav, navLabel, navHeadingUp, resorts, selectedResortId, onSelectResort, positionSimulated = false,
   globalView = false, onEnterGlobalView, resortFrameSeq = 0, allowOffPiste = false,
 }: MapViewProps) {
@@ -573,6 +583,7 @@ export function MapView({
   // DEM has actually raised the ground under it.
   const [terrainSeq, setTerrainSeq] = useState(0);
   const [showPistes, setShowPistes] = useState(true);
+  const [showAvoided, setShowAvoided] = useState(false);
   const [showLifts, setShowLifts] = useState(true);
   const [showAreas, setShowAreas] = useState(false);
   // Off-piste defaults OFF so the map agrees with the router, which refuses these edges unless
@@ -605,6 +616,10 @@ export function MapView({
   stepRef.current = selectedRange;
   const clickCb = useRef(onMapClick);
   clickCb.current = onMapClick;
+  const inspectCb = useRef(onInspectTerrain);
+  inspectCb.current = onInspectTerrain;
+  const zoomOutCb = useRef(onInspectionZoomOut);
+  zoomOutCb.current = onInspectionZoomOut;
   // Latest follow inputs in refs, so the one-time map 'load' handlers can implement
   // "suspend auto-centering while the user interacts, then recentre after they stop".
   const followingRef = useRef(following);
@@ -697,6 +712,9 @@ export function MapView({
       map.addSource('areas', { type: 'geojson', data: EMPTY_FC });
       map.addSource('lifts', { type: 'geojson', data: EMPTY_FC });
       map.addSource('route', { type: 'geojson', data: EMPTY_FC });
+      map.addSource('route-direction', { type: 'geojson', data: EMPTY_FC });
+      map.addSource('terrain-selection', { type: 'geojson', data: EMPTY_FC });
+      map.addSource('avoided-terrain', { type: 'geojson', data: EMPTY_FC });
       map.addSource('focus', { type: 'geojson', data: EMPTY_FC });
 
       // Area polygons (wide open bowls/aprons): translucent fill + outline, OFF by default.
@@ -787,7 +805,7 @@ export function MapView({
         type: 'line',
         source: 'route',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': MAP_INK.route, 'line-width': 13, 'line-opacity': 0.72 },
+        paint: { 'line-color': MAP_INK.route, 'line-width': ROUTE_CASING_WIDTH, 'line-opacity': 0.72 },
       });
       map.addLayer({
         id: 'route-line',
@@ -827,6 +845,60 @@ export function MapView({
         filter: ['==', ['get', 'stepIndex'], -1],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': '#ffffff', 'line-width': 7, 'line-opacity': 0.95 },
+      });
+      if (!map.hasImage('route-chevron')) {
+        const size = 18, pixelRatio = 2;
+        const stroke = 1.35;
+        const halfSpan = (ROUTE_CASING_WIDTH - stroke) / 2;
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = size * pixelRatio;
+        const ctx = canvas.getContext('2d')!;
+        ctx.scale(pixelRatio, pixelRatio);
+        ctx.lineCap = ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(6, size / 2 - halfSpan);
+        ctx.lineTo(12, size / 2);
+        ctx.lineTo(6, size / 2 + halfSpan);
+        ctx.lineWidth = 2.1;
+        ctx.strokeStyle = '#783c19';
+        ctx.stroke();
+        ctx.lineWidth = stroke;
+        ctx.strokeStyle = '#fff';
+        ctx.stroke();
+        map.addImage('route-chevron', ctx.getImageData(0, 0, canvas.width, canvas.height), { pixelRatio });
+      }
+      map.addLayer({
+        id: 'route-direction',
+        type: 'symbol',
+        source: 'route-direction',
+        minzoom: 11,
+        layout: {
+          'symbol-placement': 'line', 'symbol-spacing': ROUTE_CHEVRON_SPACING, 'icon-image': 'route-chevron',
+          'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map', 'icon-keep-upright': false,
+          // Treat chevrons as route ink. Labels can draw above them without leaving long gaps.
+          'icon-allow-overlap': true, 'icon-ignore-placement': true,
+        },
+        paint: { 'icon-opacity': 0.92 },
+      });
+      const selectionInk = MAP_INK.terrainSelection;
+      map.addLayer({
+        id: 'terrain-selection-halo', type: 'line', source: 'terrain-selection',
+        filter: ['==', '$type', 'LineString'],
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': selectionInk.color, 'line-width': selectionInk.width, 'line-gap-width': selectionInk.gap,
+          'line-opacity': selectionInk.opacity, 'line-blur': selectionInk.blur,
+        },
+      }, 'pistes-line');
+      map.addLayer({
+        id: 'terrain-selection-point', type: 'circle', source: 'terrain-selection',
+        filter: ['==', '$type', 'Point'],
+        paint: { 'circle-radius': 5, 'circle-color': '#16233d', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 },
+      });
+      map.addLayer({
+        id: 'avoided-terrain', type: 'symbol', source: 'avoided-terrain', minzoom: TERRAIN_MIN_ZOOM,
+        layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': 11, 'text-padding': 6 },
+        paint: { 'text-color': '#fff', 'text-halo-color': '#34475e', 'text-halo-width': 2 },
       });
       // Focus highlight for a located custom link (bright yellow halo on top).
       map.addLayer({
@@ -1076,13 +1148,26 @@ export function MapView({
     // at some arbitrary spot in Europe.
     map.on('click', (e) => {
       if (globalViewRef.current) return;
-      clickCb.current?.({ lon: e.lngLat.lng, lat: e.lngLat.lat },
+      const point = { lon: e.lngLat.lng, lat: e.lngLat.lat };
+      clickCb.current?.(point,
         point => map.project([point.lon, point.lat]).dist(e.point));
+      if (!inspectCb.current || map.getZoom() < TERRAIN_MIN_ZOOM || !map.getLayer('lifts-line')) return;
+      const r = TERRAIN_TAP_RADIUS;
+      const bounds: [[number, number], [number, number]] = [[e.point.x - r, e.point.y - r], [e.point.x + r, e.point.y + r]];
+      const hits: TerrainHit[] = map.queryRenderedFeatures(bounds, { layers: ['pistes-line', 'pistes-offpiste-line', 'lifts-line'] })
+        .flatMap(feature => {
+          const { kind, name, ref, synthetic, custom } = feature.properties;
+          return !synthetic && !custom && (kind === 'piste' || kind === 'lift')
+            ? [{ kind, name: typeof name === 'string' && name ? name : undefined, ref: typeof ref === 'string' && ref ? ref : undefined }]
+            : [];
+        });
+      inspectCb.current({ hits, point, pixel: e.point, project: p => map.project([p.lon, p.lat]) });
     });
     // Zoom drives BOTH mode transitions. Entering global view is one-way here: only an explicit
     // resort selection leaves it again, which is the whole point of making it a mode.
     const syncZoomMode = () => {
       const z = map.getZoom();
+      if (z < TERRAIN_MIN_ZOOM) zoomOutCb.current?.();
       setPinsVisible(z >= PIN_MINZOOM);
       if (z < RESORT_MARKER_MAXZOOM && !globalViewRef.current && !cameraGuard.current) {
         onEnterGlobalViewRef.current?.();
@@ -1152,6 +1237,32 @@ export function MapView({
     if (!map || !loaded) return;
     (map.getSource('route') as maplibregl.GeoJSONSource | undefined)?.setData((routeFC ?? EMPTY_FC) as never);
   }, [routeFC, loaded]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loaded) return;
+    const lines = navigationActive || globalView ? [] : routeDirectionLines(routeFC?.features.map(feature => feature.geometry.coordinates) ?? []);
+    (map.getSource('route-direction') as maplibregl.GeoJSONSource | undefined)?.setData(linesFC(lines) as never);
+  }, [routeFC, loaded, navigationActive, globalView]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loaded) return;
+    const lines = linesFC(terrainSelection?.lines);
+    (map.getSource('terrain-selection') as maplibregl.GeoJSONSource | undefined)?.setData({
+      type: 'FeatureCollection',
+      features: terrainSelection && !globalView && (terrainSelection.kind === 'lift' ? showLifts : showPistes) ? [...lines.features, {
+        type: 'Feature', properties: {},
+        geometry: { type: 'Point', coordinates: [terrainSelection.point.lon, terrainSelection.point.lat] },
+      }] : [],
+    });
+    (map.getSource('avoided-terrain') as maplibregl.GeoJSONSource | undefined)?.setData({
+      type: 'FeatureCollection',
+      features: (showAvoided && !globalView ? avoidedLabels ?? [] : [])
+        .filter(item => item.kind === 'lift' ? showLifts : showPistes)
+        .map(({ point }) => ({ type: 'Feature', properties: { label: t('terrain.avoidedBadge') }, geometry: { type: 'Point', coordinates: point } })),
+    });
+  }, [loaded, terrainSelection, globalView, avoidedLabels, showAvoided, showPistes, showLifts, t]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -1609,6 +1720,11 @@ export function MapView({
                   />
                 ),
               )}
+                {!!avoidedLabels?.length && (
+                  <FormControlLabel sx={{ m: 0, minHeight: 32, gridColumn: '1 / -1' }}
+                    control={<Checkbox size="small" sx={{ p: 0.5 }} checked={showAvoided} onChange={e => setShowAvoided(e.target.checked)} />}
+                    label={t('terrain.avoidedTitle')} slotProps={{ typography: { variant: 'caption' } }} />
+                )}
               </Box>
             </Box>
       </Paper>

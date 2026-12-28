@@ -65,6 +65,15 @@ export function RoutePlanningNotices({ route }: { route: Route }) {
     ? new Intl.ListFormat(i18n.resolvedLanguage ?? i18n.language).format(summaryKeys.map(key => t(key)))
     : t('app.notes.title');
 
+  return <RouteWarningDisclosure summary={summary} messages={messages} severe={closed.length > 0} />;
+}
+
+export function RouteWarningDisclosure({ summary, messages, severe = false }: {
+  summary: string;
+  messages: readonly string[];
+  severe?: boolean;
+}) {
+  const { t } = useTranslation();
   return (
     <Box component="details" sx={{
       border: 1, borderColor: 'divider', borderRadius: '9px',
@@ -76,7 +85,7 @@ export function RoutePlanningNotices({ route }: { route: Route }) {
         listStyle: 'none', '&::-webkit-details-marker': { display: 'none' },
         '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: -2, borderRadius: 'inherit' },
       }}>
-        <WarningAmberIcon aria-hidden sx={{ fontSize: 16, flexShrink: 0, color: closed.length ? 'error.main' : 'warning.main' }} />
+        <WarningAmberIcon aria-hidden sx={{ fontSize: 16, flexShrink: 0, color: severe ? 'error.main' : 'warning.main' }} />
         <Typography component="span" variant="caption" sx={{ flex: 1, fontWeight: 650 }}>{summary}</Typography>
         <Typography component="span" variant="caption" sx={{ color: 'text.secondary' }}>
           <span className="route-warning-more">{t('app.notes.seeMore')}</span>

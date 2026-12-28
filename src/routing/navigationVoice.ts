@@ -37,8 +37,7 @@ export function plainStepName(value: string | undefined): string {
   return value?.replace(/[\u2066-\u2069]/g, '').trim() ?? '';
 }
 
-export function stepAction(step: DisplayStep, uncertain: boolean): TextRef {
-  if (uncertain) return { key: 'nav.voice.checkMap' };
+export function stepAction(step: DisplayStep): TextRef {
   const name = plainStepName(step.name);
   if (step.kind === 'lift') {
     if (step.alreadyOnLift) return { key: 'nav.voice.stayOnLift' };
@@ -57,9 +56,12 @@ export function maneuverLeadM(speed: number): number {
   return Math.min(200, Math.max(45, speed * 9));
 }
 
-export function voiceCueAt(sample: VoiceSample, lastCue = -1, trigger: 'progress' | 'preview-jump' = 'progress'): VoiceCue | null {
+export function voiceCueAt(
+  sample: VoiceSample, lastCue = -1, trigger: 'progress' | 'preview-progress' | 'preview-jump' = 'progress',
+): VoiceCue | null {
   const { position, snap, step: { current, next, distToNextM, turn }, remainingM, uncertainApproach, uncertainNext } = sample;
   const jumped = trigger === 'preview-jump';
+  const live = trigger === 'progress';
   if (!current || (!jumped && lastCue === Infinity)) return null;
 
   if (!next && position.accuracy <= 15 && remainingM + snap.offM <= 18) {
@@ -76,19 +78,22 @@ export function voiceCueAt(sample: VoiceSample, lastCue = -1, trigger: 'progress
   const tooLateM = Math.max(12, position.accuracy, speed * 3);
   if (next && (jumped || distToNextM <= leadM)) {
     if (!jumped && (next.fromLeg <= lastCue || distToNextM <= tooLateM)) return null;
-    const action = stepAction(next, uncertainNext);
+    if (live && uncertainNext) {
+      return { atLeg: next.fromLeg, message: { key: 'nav.voice.unverifiedAhead' } };
+    }
+    const action = stepAction(next);
     const meters = jumped && distToNextM < 10
       ? Math.max(1, Math.round(distToNextM)) : Math.round(distToNextM / 10) * 10;
     if (current.kind === 'lift' && next.kind !== 'lift') {
       return { atLeg: next.fromLeg, message: { key: 'nav.voice.afterLift', params: { action } } };
     }
     const direction = current.kind !== 'lift' && next.kind !== 'lift'
-      && !uncertainApproach && !uncertainNext
+      && (!live || !uncertainApproach)
       && (turn === 'left' || turn === 'right') ? turn : 'ahead';
     return { atLeg: next.fromLeg, message: { key: `nav.voice.${direction}`, params: { meters, action } } };
   }
-  if (lastCue < 0 && current.fromLeg === 0 && snap.s <= 20 && (position.speed == null || speed <= 4)) {
-    return { atLeg: 0, message: stepAction(current, uncertainApproach) };
+  if ((!live || !uncertainApproach) && lastCue < 0 && current.fromLeg === 0 && snap.s <= 20 && (position.speed == null || speed <= 4)) {
+    return { atLeg: 0, message: stepAction(current) };
   }
   return null;
 }

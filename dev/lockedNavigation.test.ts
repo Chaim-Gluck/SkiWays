@@ -36,7 +36,8 @@ const trip: LockedTrip = {
     'nav.voice.piste': 'Follow piste {{piste}}.',
     'nav.voice.arrived': 'Destination reached.',
     'nav.voice.destinationAhead': 'Destination ahead.',
-    'nav.voice.checkMap': 'Check the map when stopped.',
+    'nav.voice.unverifiedAhead': 'Unverified connection ahead.',
+    'nav.watch.checkMap': 'Check the map when stopped.',
     'nav.android.waiting': 'Wait for GPS.',
     'nav.android.needsReview': 'Guidance paused.',
     'nav.android.offRoute': 'Off route.',
@@ -186,6 +187,24 @@ test('wrist Preview offers guidance with voice off but suppresses alerts for pau
   assert.equal(reading.wrist?.icon, 'check');
   assert.equal(reading.wrist?.pisteColor, undefined);
   assert.equal(reading.wrist?.alert, false);
+});
+
+test('native live guidance announces an unverified connection without a turn; Preview speaks the planned step', () => {
+  const unclear = { ...trip, unclearLegs: [false, true] };
+  const navigate = createLockedNavigator(unclear);
+  const live = navigate(fix(45, NOW), NOW, false, null);
+  assert.equal(live.utterance, 'Unverified connection ahead.');
+  assert.equal(live.wrist?.icon, 'check');
+  assert.equal(live.wrist?.instruction, 'Check the map when stopped');
+  assert.equal(navigate(fix(50, NOW + 500), NOW + 500, false, null).utterance, undefined);
+
+  for (const command of ['play', 'skip'] as const) {
+    const preview = createLockedPreview(unclear, { ...previewOptions,
+      progress: { s: 45, lastCue: -1, playing: false } });
+    const reading = preview(0, NOW, false, true, command);
+    assert.match(reading.utterance ?? '', /^In about \d+ meters\. Follow piste 2\.$/);
+    assert.equal(reading.wrist?.icon, 'check');
+  }
 });
 
 test('wrist guidance keeps an inferred transition neutral until the actual approach', () => {

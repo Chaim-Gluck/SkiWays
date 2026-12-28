@@ -220,7 +220,8 @@ export function useNavigationVoice(
     if (playing !== undefined && playing !== Infinity
       && (sample.snap.leg > playing || (playing > 0 && sample.snap.leg === playing))) cancel();
     // Reserve a queued cue until the browser actually starts it; a canceled queue must not count.
-    const cue = voiceCueAt(sample, Math.max(lastCue.current, speech.current?.atLeg ?? -1));
+    const cue = voiceCueAt(sample, Math.max(lastCue.current, speech.current?.atLeg ?? -1),
+      mode === 'preview' ? 'preview-progress' : 'progress');
     if (cue) {
       speak(tr(t, cue.message), voice, cue.atLeg);
     }

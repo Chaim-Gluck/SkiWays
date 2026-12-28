@@ -6,6 +6,7 @@ import { graphWithRouteStart } from '../src/routing/routeStart';
 import { matchSavedPlacePin, resolveSavedPlace, savedPlaceAnchorForPoint } from '../src/routing/savedPlace';
 import { emptyMeasured } from '../src/state/measuredSpeeds';
 import { backupAllowsOffPiste, decodeSavedBackup, encodeSavedBackup, savedChanges } from '../src/state/savedBackup';
+import { readClosureRecord, resortDate, resortMidnight } from '../src/state/closures';
 import { applyBrowserSavedChanges, browserRecords, migrateSavedRecords, SAVED_KEYS } from '../src/state/savedStorage';
 import type { GraphEdge, ResortGraph } from '../src/types/domain';
 
@@ -104,6 +105,33 @@ test('clearing learned speeds disables overrides without removing other preferen
   assert.equal(prefs.useMeasuredSpeeds, false);
   assert.equal(prefs.skillLevel, 'expert');
   assert.equal(storage.getItem(SAVED_KEYS.places), JSON.stringify([place]));
+});
+
+test('daily manual marks follow the resort date across DST and migrate undated marks to that date', () => {
+  const id = 'madonna-di-campiglio';
+  const at = Date.parse('2026-10-24T22:10:00Z');
+  assert.equal(resortDate(id, at), '2026-10-25');
+  const midnight = resortMidnight(id, at);
+  assert.equal(new Date(midnight).toISOString(), '2026-10-25T23:00:00.000Z');
+  assert.equal(resortDate(id, midnight - 1), '2026-10-25');
+  assert.equal(resortDate(id, midnight), '2026-10-26');
+  assert.deepEqual(readClosureRecord(['lift:Example', 'lift:Example'], resortDate(id, at)), {
+    day: '2026-10-25', keys: ['lift:Example'],
+  });
+});
+
+test('backup never restores expired marks and resets avoided terrain separately', () => {
+  const closure = `skiwaze.closures.${resortId}`, avoided = `skiwaze.avoided.${resortId}`;
+  const backup = decodeSavedBackup(JSON.stringify({
+    format: 'skiways-saved-data', version: 1, createdAt: '2026-01-01T00:00:00Z',
+    data: { [closure]: ['lift:Yesterday'], [avoided]: ['piste:18~Meadow'] },
+  }));
+  assert.deepEqual(backup.groups, ['closures', 'avoided']);
+  assert.deepEqual(JSON.parse(backup.records[closure]), { day: resortDate(resortId), keys: [] });
+  assert.deepEqual(savedChanges(backup.records, ['avoided']), { [avoided]: null });
+  assert.deepEqual(savedChanges({}, ['avoided'], decodeSavedBackup(encodeSavedBackup(backup.records))), {
+    [avoided]: JSON.stringify(['piste:18~Meadow']),
+  });
 });
 
 test('a failed browser restore rolls back changed and removed data', () => {

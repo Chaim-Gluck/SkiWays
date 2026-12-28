@@ -82,8 +82,10 @@ import { shouldShowStatusNotice } from './state/statusNotice';
 import { loadCustomEdges, saveCustomEdges } from './state/customEdges';
 import { loadCustomNodes, saveCustomNodes, type CustomNode } from './state/customNodes';
 import { buildEffectiveGraph } from './routing/customGraph';
-import { loadClosures, saveClosures } from './state/closures';
-import { closableItems, closedGeometries, geometryForClosure, resolveClosedEdgeIds, type ClosableItem } from './routing/closures';
+import { loadAvoidedTerrain, loadClosures, migrateDailyClosures, resortDate, resortMidnight, saveAvoidedTerrain, saveClosures } from './state/closures';
+import { TerrainInspector } from './components/TerrainInspector';
+import { avoidedTerrainLabels, terrainCandidates, terrainName, type TerrainSelection, type TerrainTap } from './utils/terrainInspection';
+import { closableItems, closedGeometries, closureLabel, geometryForClosure, resolveClosedEdgeIds, type ClosableItem } from './routing/closures';
 import { mapCenteredSx } from './utils/mapCentered';
 import { nearestNode, nearestResort } from './utils/nearest';
 import { PreviewPrompt, type PreviewReason } from './components/PreviewPrompt';
@@ -261,6 +263,8 @@ export default function App() {
   const recovery = useRef<{ trip: SavedNavigation; route: Route; offset: number; stored: boolean } | null>(null);
   const [index, setIndex] = useState<ResortIndexEntry[] | null>(null);
   const [resortId, setResortId] = useState<string>(deepLink.resortId ?? resumeOffer?.resortId ?? DEFAULT_RESORT_ID);
+  const currentTerrainResort = useRef(resortId);
+  currentTerrainResort.current = resortId;
   const [deepLinkActive, setDeepLinkActive] = useState(deepLink.lat != null && deepLink.lon != null);
   /** Map is showing the whole-of-Europe flags view; only picking a resort leaves it. */
   const [globalView, setGlobalView] = useState(false);
@@ -279,6 +283,11 @@ export default function App() {
   const [linkPinMode, setLinkPinMode] = useState<'from' | 'to' | null>(null);
   const [closedKeys, setClosedKeys] = useState<string[]>([]);
   const closedRef = useRef<string[]>([]);
+  const closureDay = useRef('');
+  const [avoidedKeys, setAvoidedKeys] = useState<string[]>([]);
+  const avoidedRef = useRef<string[]>([]);
+  const [terrainTap, setTerrainTap] = useState<{ point: LonLat; candidates: TerrainSelection[]; key?: string } | null>(null);
+  const dismissTerrain = useCallback(() => setTerrainTap(null), []);
 
   const [fromNodeId, setFromNodeId] = useState<string | null>(null);
   const [toNodeId, setToNodeId] = useState<string | null>(null);
@@ -532,9 +541,15 @@ export default function App() {
     setPlaceToSave(null);
     setPlacePin(null);
     setPickingPlacePin(false);
+    migrateDailyClosures();
     const cl = loadClosures(resortId);
     setClosedKeys(cl);
     closedRef.current = cl;
+    closureDay.current = resortDate(resortId);
+    const avoided = loadAvoidedTerrain(resortId);
+    avoidedRef.current = avoided;
+    setAvoidedKeys(avoided);
+    dismissTerrain();
     setMapStatus({ kind: 'loadingResort' });
     Promise.all([loadResortGraph(resortId), loadResortGeo(resortId)])
       .then(([g, ge]) => {
@@ -547,7 +562,7 @@ export default function App() {
         if (current) setMapStatus({ kind: 'errorResort', detail: String(e) });
       });
     return () => { current = false; };
-  }, [resortId, mapRetry]);
+  }, [resortId, mapRetry, dismissTerrain]);
 
   const [routingGraph, routingGeo] = useMemo(() => (
     MADONNA_STATUS_AVAILABLE && graph && geo
@@ -637,8 +652,8 @@ export default function App() {
     const operatingStatus = trialProvenance(current, at);
     return {
       at, operatingStatus, openEvidence: trialOpenEvidence(assessment, current.applied),
-      signature: current.signature, hasOperatorClosures: current.keys.length > 0,
-      closedKeys: mergeCurrentClosures(closedRef.current, {
+      signature: current.signature, hasOperatorClosures: current.keys.length > 0, hasAvoided: avoidedRef.current.length > 0,
+      closedKeys: mergeCurrentClosures([...(closureDay.current === resortDate(resortId, at) ? closedRef.current : []), ...avoidedRef.current], {
         enabled: current.enabled, eligible: current.applied,
         validUntil: assessment.validUntil, keys: current.keys,
       }, mode, at),
@@ -1783,7 +1798,9 @@ export default function App() {
       }, via, now, constraints);
     result.routes = result.routes.map(route => stampRoute(route, context));
     planStatusSignature.current = context.signature;
-    if (context.hasOperatorClosures && result.error?.key === 'plan.error.noneClosures') {
+    if (context.hasAvoided && (result.error?.key === 'plan.error.noneClosures' || result.error?.key === 'app.waypoints.noSegment')) {
+      result.error = { key: 'terrain.noRouteWithAvoids' };
+    } else if (context.hasOperatorClosures && result.error?.key === 'plan.error.noneClosures') {
       result.error = { key: 'statusTrial.noRoute' };
     }
     setPlan(result);
@@ -2048,7 +2065,7 @@ export default function App() {
   };
 
   const longestKey = JSON.stringify([
-    prefs.allowPoling, prefs.maxDifficulty, prefs.allowOffPiste, prefs.avoidSyntheticBridges, closedKeys, statusTrial.signature,
+    prefs.allowPoling, prefs.maxDifficulty, prefs.allowOffPiste, prefs.avoidSyntheticBridges, closedKeys, avoidedKeys, statusTrial.signature,
   ]);
   const longestRuns = effectiveGraph?.resortId === resortId && longestResult?.graph === effectiveGraph
     && longestResult.key === longestKey ? longestResult.runs : null;
@@ -2393,12 +2410,8 @@ export default function App() {
     }
   };
 
-  // --- Closures (assumed-open reality: user marks lifts/runs closed) ---
-  const applyClosures = (next: string[]) => {
-    closedRef.current = next;
-    setClosedKeys(next);
-    saveClosures(resortId, next);
-    // Re-plan so routes immediately avoid (or re-include) the closure.
+  // --- Personal routing exclusions ---
+  const replanPersonalChange = () => {
     if (selected?.fixedDescentStart !== undefined || navRoute?.fixedDescentStart !== undefined
       || selected?.signedCircuit || navRoute?.signedCircuit) {
       if (!navRoute) {
@@ -2409,14 +2422,102 @@ export default function App() {
     } else if (fromNodeId && toNodeId) doPlan(fromNodeId, toNodeId, viaStops, false);
   };
 
+  const refreshDailyClosures = useEffectEvent(() => {
+    const today = resortDate(resortId);
+    const keys = loadClosures(resortId);
+    const changed = keys.length !== closedRef.current.length || keys.some(key => !closedRef.current.includes(key));
+    closureDay.current = today;
+    if (!changed) return;
+    closedRef.current = keys;
+    setClosedKeys(keys);
+    if (!navRoute && plan) {
+      setPlan(null);
+      setSelectedRange(null);
+      notify(t('statusTrial.resultsChanged'), 'warning');
+    }
+  });
+  useEffect(() => {
+    let timer: number;
+    const refresh = () => {
+      window.clearTimeout(timer);
+      refreshDailyClosures();
+      timer = window.setTimeout(refresh, Math.max(1, resortMidnight(resortId) - Date.now()));
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === `skiwaze.closures.${resortId}`) refresh();
+      if (event.key === null || event.key === `skiwaze.avoided.${resortId}`) {
+        const next = loadAvoidedTerrain(resortId);
+        avoidedRef.current = next;
+        setAvoidedKeys(next);
+        // A plan from another exclusion set must not remain available to start.
+        setPlan(null);
+        setSelectedRange(null);
+      }
+    };
+    refresh();
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [resortId]);
+
+  const dailyKeys = () => closureDay.current === resortDate(resortId) ? closedRef.current : [];
+  const applyClosures = (next: string[]) => {
+    const at = Date.now();
+    try {
+      const persistence = saveClosures(resortId, next, at);
+      void persistence?.catch(() => {
+        if (currentTerrainResort.current !== resortId) return;
+        const restored = loadClosures(resortId);
+        closureDay.current = resortDate(resortId);
+        closedRef.current = restored;
+        setClosedKeys(restored);
+        setPlan(null);
+      });
+    } catch (error) {
+      console.warn('Could not save manual closures.', error);
+      notify(t('savedData.writeError'), 'warning');
+      return false;
+    }
+    closureDay.current = resortDate(resortId, at);
+    closedRef.current = next;
+    setClosedKeys(next);
+    replanPersonalChange();
+    return true;
+  };
   const markClosed = (key: string, label: string) => {
-    if (closedRef.current.includes(key)) return;
-    applyClosures([...closedRef.current, key]);
-    notify(t('app.notice.closedMarked', { label }), 'success');
+    const keys = dailyKeys();
+    if (keys.includes(key)) return;
+    if (applyClosures([...keys, key])) notify(t('app.notice.closedMarked', { label }), 'success');
   };
 
-  const reopenClosure = (key: string) => applyClosures(closedRef.current.filter((k) => k !== key));
+  const reopenClosure = (key: string) => applyClosures(dailyKeys().filter((k) => k !== key));
   const reopenAllClosures = () => applyClosures([]);
+  const toggleAvoided = (key: string) => {
+    if (navRoute) return;
+    const current = avoidedRef.current;
+    const next = current.includes(key) ? current.filter(item => item !== key) : [...current, key];
+    try {
+      const persistence = saveAvoidedTerrain(resortId, next);
+      void persistence?.catch(() => {
+        if (currentTerrainResort.current !== resortId) return;
+        const restored = loadAvoidedTerrain(resortId);
+        avoidedRef.current = restored;
+        setAvoidedKeys(restored);
+        setPlan(null);
+      });
+    } catch (error) {
+      console.warn('Could not save avoided terrain.', error);
+      notify(t('savedData.writeError'), 'warning');
+      return;
+    }
+    avoidedRef.current = next;
+    setAvoidedKeys(next);
+    replanPersonalChange();
+  };
 
   // Everything the user could close, whether or not a route has ever used it. Built from the
   // EFFECTIVE graph so a custom link's terrain is covered too.
@@ -2433,6 +2534,25 @@ export default function App() {
       shareableClosedEdgeIds: new Set(reviewed.filter(item => item.canShareClosureOverlay).flatMap(item => item.edgeIds)),
     });
   }, [effectiveGraph, currentClosedKeys, closedKeys, liveStatusApplied, madonnaTrial.assessment.reviewedItems]);
+  const avoidedLabels = useMemo(() => avoidedTerrainLabels(effectiveGraph?.edges ?? [], avoidedKeys, currentClosedEdgeIds),
+    [effectiveGraph, avoidedKeys, currentClosedEdgeIds]);
+  const canInspectTerrain = prefs.inspectTerrain !== false && !!effectiveGraph && effectiveGraph.resortId === resortId
+    && !globalView && !navRoute && !previewMode && !simPos && !pinMode && !linkPinMode && !pickingPlacePin && !selectingApproachPin && !resumeOffer;
+  useEffect(() => { if (!canInspectTerrain) dismissTerrain(); }, [canInspectTerrain, dismissTerrain]);
+  const visibleTerrain = canInspectTerrain && (!isMobile || !panelOpen) ? terrainTap : null;
+  const inspectedTerrain = visibleTerrain?.candidates.find(candidate => candidate.key === visibleTerrain.key);
+  const inspectTerrain = (tap: TerrainTap) => {
+    if (!canInspectTerrain || !effectiveGraph) return;
+    const candidates = terrainCandidates(effectiveGraph.edges, tap);
+    if (!candidates.length) { dismissTerrain(); return; }
+    setTerrainTap({ point: tap.point, candidates, key: candidates.length === 1 ? candidates[0].key : undefined });
+    if (isMobile) setPanelOpen(false);
+  };
+  const inspectedReport = inspectedTerrain && liveStatusApplied ? madonnaTrial.assessment.reviewedItems
+    .find(item => !item.mappedSectionsOnly && inspectedTerrain.edges.every(edge => item.edgeIds.includes(edge.id)))?.state : undefined;
+  const inspectedRetrieval = inspectedTerrain && inspectedReport ? madonnaTrial.snapshot?.pageFetchedAt[
+    inspectedTerrain.edge.kind === 'lift' ? 'lifts' : 'pistes'
+  ] : undefined;
 
   const locateClosure = (key: string) => {    if (!effectiveGraph) return;
     const coords = geometryForClosure(effectiveGraph, key);
@@ -2555,6 +2675,20 @@ export default function App() {
     setOpenSection('plan');
     setPanelOpen(false);
   };
+  const showSelectedStepOnMap = () => {
+    const coords = selectedRange ? routeFC.features.flatMap(({ properties, geometry }) =>
+      properties.stepIndex >= selectedRange[0] && properties.stepIndex <= selectedRange[1] ? geometry.coordinates : []) : [];
+    if (coords.length < 2) {
+      notify(t('route.stepMapUnavailable'), 'info');
+      return;
+    }
+    setFollowing(false);
+    setFitRequest({ coords, seq: ++fitSeq.current });
+    if (isMobile) {
+      setPreviewDismissed(false);
+      setPanelOpen(false);
+    }
+  };
   const toggleRouteDetails = (index: number) => {
     setSelectedRange(null);
     if (detailedPlan === plan && index === selectedRoute) {
@@ -2587,6 +2721,9 @@ export default function App() {
     && !previewDismissed && (!isMobile || !panelOpen) ? plan : null;
   const planExplainsOutage = !navRoute && selected?.stats.operatingStatus?.applied === false
     && (previewPlan !== null || (planTab === 'routes' && (!isMobile || panelOpen)));
+  const longestPreviewVisible = !!mapLongest && !selectingApproachPin && (!isMobile || !panelOpen);
+  const longestExplainsOutage = longestSectionActive && currentLongest?.operatingStatus?.applied === false
+    && (longestPreviewVisible || !isMobile || panelOpen);
   const shownSharedDestination = sharePrompt && sharePrompt.resortId === resortId && sharePrompt.nodeId === toNodeId
     && openSection === 'plan' && !plan && !globalView && !navRoute && !pinMode && !linkPinMode
     && !pickingPlacePin && !selectingApproachPin && (!isMobile || !panelOpen) ? sharePrompt : null;
@@ -2759,6 +2896,8 @@ export default function App() {
             onOpen={(anchor) => setOverflowMenu({ anchor, source: 'appBar' })}
             onClose={() => setOverflowMenu(null)}
             voiceGuidance={voiceGuidance}
+            terrainTaps={{ enabled: prefs.inspectTerrain !== false,
+              onToggle: () => setPrefs(p => ({ ...p, inspectTerrain: p.inspectTerrain === false })) }}
             onVoiceChange={onVoiceChange}
             onRetryVoice={(voicePath || nativePreview) && voiceStatus === 'retry' ? retryNavigationVoice : undefined}
             onOpenDialog={openMoreDialog}
@@ -2969,7 +3108,12 @@ export default function App() {
                         onSelect={(i) => { setSelectedRoute(i); setSelectedRange(null); }}
                         selectedRange={selectedRange}
                         onStepClick={handleStepClick}
+                        onShowStepOnMap={!navRoute ? showSelectedStepOnMap : undefined}
                         onMarkClosed={markClosed}
+                        personalTerrain={{
+                          avoided: avoidedKeys, closed: closedKeys, canAvoid: !navRoute, onAvoid: toggleAvoided,
+                          onToggleClosure: (key, label) => closedKeys.includes(key) ? reopenClosure(key) : markClosed(key, label),
+                        }}
                         onNavigate={!navRoute ? startNav : undefined}
                       />
                     )}
@@ -3142,6 +3286,11 @@ export default function App() {
             onChange={setPrefs}
             titleInShell={isMobile}
             onLiveStatusSettings={openLiveStatusSettings}
+            avoidedTerrain={{
+              items: avoidedKeys.map(key => ({ key, label: closable.find(item => item.key === key)?.label
+                ?? tr(t, closureLabel(key)) })),
+              onRemove: toggleAvoided, canRemove: !navRoute,
+            }}
             renderSpeeds={openByDefault => <MeasuredSpeedsPanel measured={measured} estimatedByColor={estimatedByColor}
               minSamples={MIN_SAMPLES} onApply={applyMeasured} onReset={resetMeasured} openByDefault={openByDefault}
               standalone appliedColors={prefs.useMeasuredSpeeds
@@ -3174,6 +3323,13 @@ export default function App() {
             linkTo={linkEndPos(linkTo)}
             focusGeometry={iconicMapPreview ? null : mapFocusGeometry}
             closedGeometry={closedGeometry}
+            avoidedLabels={avoidedLabels}
+            terrainSelection={visibleTerrain && inspectedTerrain ? {
+              point: visibleTerrain.point, kind: inspectedTerrain.edge.kind,
+              lines: inspectedTerrain.edges.map(edge => edge.geometry.map(point => [point.lon, point.lat])),
+            } : undefined}
+            onInspectTerrain={canInspectTerrain ? inspectTerrain : undefined}
+            onInspectionZoomOut={visibleTerrain ? dismissTerrain : undefined}
             fitRequest={fitRequest}
             inspectionPoint={sharedInspectionPoint ?? shownStatsPoint}
             onMapClick={handleMapClick}
@@ -3193,6 +3349,19 @@ export default function App() {
             resortFrameSeq={resortFrameSeq}
             allowOffPiste={prefs.allowOffPiste}
           />
+          {visibleTerrain && (
+            <TerrainInspector candidates={visibleTerrain.candidates} selected={inspectedTerrain}
+              onSelect={key => setTerrainTap(current => current ? { ...current, key } : null)} onDismiss={dismissTerrain}
+              avoided={!!inspectedTerrain && avoidedKeys.includes(inspectedTerrain.key)}
+              manualClosed={!!inspectedTerrain && closedKeys.includes(inspectedTerrain.key)} reported={inspectedReport}
+              retrievedAt={inspectedRetrieval} timeZone={getResort(resortId)?.timezone}
+              onAvoid={() => { if (inspectedTerrain) toggleAvoided(inspectedTerrain.key); }}
+              onCloseToday={() => {
+                if (!inspectedTerrain) return;
+                if (closedKeys.includes(inspectedTerrain.key)) reopenClosure(inspectedTerrain.key);
+                else markClosed(inspectedTerrain.key, terrainName(inspectedTerrain.edge) ?? tr(t, closureLabel(inspectedTerrain.key)));
+              }} mobile={isMobile} dir={dir} />
+          )}
           {shownSharedDestination && (
             <SharedDestinationCard
               name={shownSharedDestination.name ?? t('app.sharePrompt.unnamed')} dir={dir} isMobile={isMobile}
@@ -3281,7 +3450,7 @@ export default function App() {
           {statusNotice && (
             <LiveStatusNotice key={`${resortId}:${statusNotice.key}`} notice={statusNotice}
               severity={liveStatusOutage || !statusTrial.usableReport ? 'warning' : 'info'}
-              visible={!planExplainsOutage && !globalView && !pinMode && !linkPinMode && !pickingPlacePin && !selectingApproachPin && !resumeOffer}
+              visible={!planExplainsOutage && !longestExplainsOutage && !globalView && !pinMode && !linkPinMode && !pickingPlacePin && !selectingApproachPin && !resumeOffer}
               navigating={!!navRoute} preview={previewMode} dir={dir} busy={statusTrial.busy} onRefresh={statusTrial.refresh} />
           )}
           {pinMode && <Paper variant="outlined" dir={dir} sx={{
@@ -3464,7 +3633,7 @@ export default function App() {
               />
             </div>
           )}
-          {longestRuns && mapLongest && !selectingApproachPin && (!isMobile || !panelOpen) && (
+          {longestRuns && longestPreviewVisible && (
             <div dir={dir}>
               <LongestPreview
                 runs={longestRuns}

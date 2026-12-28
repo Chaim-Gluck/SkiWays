@@ -51,6 +51,26 @@ by MUI — style those with tokenized CSS.
   Disabled shared action rows are muted, with no hover highlight or default chevron.
   Slope colours (green/blue/red/black) are **semantic** — keep them, and
   keep black legible (a colour dot + normal text, or a ring, not black-on-dark).
+- **Terrain inspection:** Tap visible pistes and lifts while browsing at resort zoom.
+  If the tap is ambiguous, let the skier choose. Keep **Tap pistes and lifts for details**
+  in **More** only, and keep pin placement and guidance separate. Show operating status
+  separately from personal closures and avoids; never infer that unknown terrain is open.
+  Show a lift's recorded ride time as minutes and seconds (e.g. **8 min 54 sec**),
+  without queue time. Keep route and guidance times at their existing precision.
+  Mark selected terrain with a strong tap dot and a soft slate halo that preserves the
+  original line color and dashes. Route steps have a thin trailing chevron; select one
+  to highlight it on the map. On eligible steps, selection reveals the personal actions
+  directly below the row. Use short labels and keep the buttons in one row; let
+  their labels wrap on narrow screens without shrinking their targets. **View on map** frames the highlighted segment and
+  closes the mobile sheet without clearing the selected step. The terrain card
+  uses the same neutral outlined buttons for personal actions, inside a compact disclosure.
+- **Personal exclusions:** Manual marks expire at resort-local midnight. Avoids persist,
+  keep normal terrain colors, and use a neutral text label on the optional map layer.
+  A closure takes priority over an avoid marker. Backup, restore, and reset treat these
+  as separate categories.
+- **Route direction:** Use thin white chevrons that span the orange preview highlight.
+  Repeat them along the route with closer spacing as the user zooms in, without
+  breaking the difficulty colors. Omit arrows on shared return segments.
 - **Big, glanceable numbers** for what a skier reads at a glance (next distance, ETA, speed).
 - **Icons**: MUI icons, consistent, paired with a text label where space allows.
 - **Map ink:** Solid, zoom-scaled pistes and longer purple lift dashes are shared across
@@ -129,8 +149,11 @@ by MUI — style those with tokenized CSS.
   Label alternatives by visible differences, not by their position.
   Keep collapsed options to time, distance, lift count, and ETA or departure. In the expanded
   option, put planning notices in one collapsed warning row with **See more** and a chevron.
-  Name lifts whose hours are unknown when possible and mention unverified connections only
-  once. Keep only brief, route-specific safety cues on the preview before navigation. During
+  Name lifts whose hours are unknown when possible. In the steps list, use dots for pistes
+  (hollow when unrated), traverse arrows for connectors, and gondolas for lifts. Flag an
+  unverified connection with a small amber triangle beside the step name and explain it in the
+  expandable warning row. Label custom connections in the affected step's metadata.
+  Keep only brief, route-specific safety cues on the preview before navigation. During
   planning, don't repeat the resort outage on the map when the selected route already carries
   an unapplied-report notice in Details. Keep operator coverage in **Closed** and estimate notes
   under **More route stats**. Use **Plan** to edit the itinerary rather than repeating an Edit plan button.
@@ -143,12 +166,16 @@ by MUI — style those with tokenized CSS.
   automatically. Switching to Longest from a peer tab on phones keeps the sheet open.
   Keep the poling switch in Details and recalculate there without closing the
   sheet. Use **Show on map** to return to the selector; only the selector offers **Ski this run**.
-  Put labeled, icon-only chevrons beside the result count when there is more than one descent.
+  Longest Details and the map card share a pager with **Option X of Y** centered between
+  the chevrons. In Details, omit the chevrons when only one descent is available.
   On mobile, return from Longest, Iconic, and Resort Stats with a leading chevron; close
   the sheet with the trailing ×. Use the same map action row for Longest, Iconic, and
   regular route previews, and share the option header where there is pagination.
-  Keep the Longest preview summary short and leave general operator
-  coverage in Details. The approach dialog groups the GPS and map-pin choices above
+  Keep the Longest preview summary short and preserve descent-specific safety cues.
+  If the report wasn't applied, show one collapsed **Live closures not applied** row
+  in Longest Details and don't repeat it on the map while those results are in view.
+  Keep the report and refresh action in **Closed → Resort report**.
+  The approach dialog groups the GPS and map-pin choices above
   the full-width descent-only action.
   Iconic start dialogs use those same compact approach rows. Circuits show the signed
   direction and offer the nearest entry, a marked entry, or a map pin. Keep the
@@ -171,6 +198,7 @@ by MUI — style those with tokenized CSS.
   counts under Learning details.
   More and its Language and Voice popovers use the shared compact
   typography: 14px title, 13px row labels, and muted 11px secondary values.
+  Direct toggles in More show **On** or **Off** as text, without a switch or chevron.
   The theme action switches modes immediately. Screens opened from More use the
   shared chevron to navigate back; the X dismisses the flow.
 - **Feedback**: `Snackbar`/`Alert` for transient messages, `Dialog` for important explainers.

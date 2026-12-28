@@ -269,6 +269,9 @@ export function ClosedPanel({
           <Button size="small" variant="outlined" startIcon={<DownhillSkiingIcon />} disabled={!runs.length} aria-haspopup="dialog"
             onClick={() => setPicker('piste')}>{t('closed.addRun')}</Button>
         </Box>
+        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
+          {t('terrain.dailyHelp')}
+        </Typography>
       </Box>
       {manualActive && picker && <ClosurePickerDialog key={picker} kind={picker} items={picker === 'lift' ? lifts : runs}
         closed={closed} onPick={onClose} onUnpick={onReopen} onDone={() => setPicker(null)} />}

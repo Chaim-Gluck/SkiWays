@@ -4,25 +4,19 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import Button from '@mui/material/Button';
 import Alert from '@mui/material/Alert';
-import IconButton from '@mui/material/IconButton';
 import Switch from '@mui/material/Switch';
 import FormControlLabel from '@mui/material/FormControlLabel';
-import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
-import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import { PISTE_COLOR_ORDER, type GraphEdge, type PisteColor, type RouteStats } from '../types/domain';
 import { tr } from '../utils/text';
 import { PisteColorMix } from './PisteColorMix';
 import { PlanFeature, PlanMetrics } from './PlanSurfaces';
+import { OptionPager } from './MapOptionCard';
+import { RouteWarningDisclosure } from './RoutePlanningNotices';
 import { optionBPanelPalette } from '../themeStyles';
 
 const primarySx = {
   minHeight: 38, px: 1.25, py: 0.875, borderRadius: '9px', fontSize: '0.75rem', fontWeight: 730,
 } as const;
-
-const chevronSx = {
-  width: 44, height: 44, color: 'text.secondary',
-  '&.Mui-focusVisible': { outline: '2px solid currentColor', outlineOffset: -2 },
-};
 
 export interface LongestRunView {
   distanceM: number;
@@ -58,7 +52,6 @@ export function LongestRunPanel({
   onShowOnMap,
 }: Props) {
   const { t, i18n } = useTranslation();
-  const rtl = i18n.dir() === 'rtl';
   const run = runs && runs.length ? runs[index] : null;
   const total = runs?.length ?? 0;
   const whole = new Intl.NumberFormat(i18n.resolvedLanguage, { maximumFractionDigits: 0 });
@@ -103,21 +96,15 @@ export function LongestRunPanel({
     </Box>
   );
 
+  const status = run.operatingStatus;
+
   return (
     <Box sx={{ display: 'grid', gap: 1 }}>
-      <Box aria-live="polite" aria-atomic="true">
-        <PlanFeature compact label={t('longest.position', { index: index + 1, total })}
-          title={t('longest.endpoints', { start: bidiName(run.startName), finish: bidiName(run.endName) })}
-          hint={t('longest.resultIntro')}
-          labelActions={total > 1 && <Box sx={{ display: 'flex', flexShrink: 0, my: -0.625, marginInlineEnd: -0.625 }}>
-            <IconButton aria-label={t('longest.prev')} title={t('longest.prev')} onClick={onPrev} sx={chevronSx}>
-              {rtl ? <ChevronRightIcon sx={{ fontSize: 18 }} /> : <ChevronLeftIcon sx={{ fontSize: 18 }} />}
-            </IconButton>
-            <IconButton aria-label={t('longest.next')} title={t('longest.next')} onClick={onNext} sx={chevronSx}>
-              {rtl ? <ChevronLeftIcon sx={{ fontSize: 18 }} /> : <ChevronRightIcon sx={{ fontSize: 18 }} />}
-            </IconButton>
-          </Box>} />
-      </Box>
+      <PlanFeature compact
+        header={<OptionPager index={index} total={total} previousLabel={t('longest.prev')} nextLabel={t('longest.next')}
+          onPrev={onPrev} onNext={onNext} />}
+        title={t('longest.endpoints', { start: bidiName(run.startName), finish: bidiName(run.endName) })}
+        hint={t('longest.resultIntro')} />
       {poling}
       <PlanMetrics compact readings={[
         [t('iconicDetails.distance'), <bdi key="distance">{fmtDistance(run.distanceM)}</bdi>],
@@ -126,11 +113,11 @@ export function LongestRunPanel({
       ]} />
       <PisteColorMix colors={colors} distance={fmtDistance} />
       {run.usesInferred && <Alert severity="warning" sx={{ py: 0 }}>{t('longest.inferredWarning')}</Alert>}
-      {run.operatingStatus && (
-        <Alert severity={run.operatingStatus.applied ? 'info' : 'warning'} sx={{ py: 0 }}>
-          {tr(t, run.operatingStatus.notice)}
-        </Alert>
-      )}
+      {status?.applied === false
+        ? <RouteWarningDisclosure summary={t('app.notes.liveClosuresNotApplied')} messages={[tr(t, status.notice)]} />
+        : !!status?.liveOpeningEdgeIds?.length && (
+          <Alert severity="warning" sx={{ py: 0 }}>{tr(t, status.notice)}</Alert>
+        )}
       <Button fullWidth variant="contained" onClick={onShowOnMap} sx={primarySx}>{t('common.showOnMap')}</Button>
     </Box>
   );

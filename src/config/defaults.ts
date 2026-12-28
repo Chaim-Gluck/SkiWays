@@ -84,6 +84,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   // skier has to ask for it rather than be routed onto it.
   allowOffPiste: false,
   useLiveStatus: false,
+  inspectTerrain: true,
   // Poling stays ON by default: the whole point of "Longest run" is length, and scoring a shallow
   // named piste as padding rejects genuine signposted terrain (Paradiski's 18.7 km Vallée de
   // l'Arc / Villaroger descent). A skier who only counts the pitch can turn it off.

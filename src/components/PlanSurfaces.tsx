@@ -5,6 +5,7 @@ import ButtonBase from '@mui/material/ButtonBase';
 import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import IconButton from '@mui/material/IconButton';
+import SvgIcon from '@mui/material/SvgIcon';
 import Typography from '@mui/material/Typography';
 import CloseIcon from '@mui/icons-material/Close';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
@@ -27,21 +28,18 @@ export function PanelBackButton({ label, onClick, disabled }: PanelBackAction & 
   );
 }
 
-export function PlanFeature({ label, title, hint, compact, labelActions }: {
-  label: string; title: ReactNode; hint?: ReactNode; compact?: boolean; labelActions?: ReactNode;
+export function PlanFeature({ label, title, hint, compact, header }: {
+  label?: string; title: ReactNode; hint?: ReactNode; compact?: boolean; header?: ReactNode;
 }) {
-  const eyebrow = (
-    <Typography component="p" variant="overline" color={compact ? undefined : 'primary.main'} sx={theme => ({
-      fontWeight: 800, letterSpacing: '.09em', lineHeight: 1.45,
-      ...(compact && { fontSize: '0.5625rem', letterSpacing: '.08em', color: optionBPanelPalette[theme.palette.mode].accent }),
-    })}>{label}</Typography>
-  );
   return (
     <Box sx={{ p: 1.25, borderRadius: '12px', bgcolor: theme => compact
       ? optionBPanelPalette[theme.palette.mode].tint : alpha(theme.palette.primary.main, 0.12) }}>
-      {labelActions ? <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 0.75 }}>
-        {eyebrow}{labelActions}
-      </Box> : eyebrow}
+      {header ?? (label && (
+        <Typography component="p" variant="overline" color={compact ? undefined : 'primary.main'} sx={theme => ({
+          fontWeight: 800, letterSpacing: '.09em', lineHeight: 1.45,
+          ...(compact && { fontSize: '0.5625rem', letterSpacing: '.08em', color: optionBPanelPalette[theme.palette.mode].accent }),
+        })}>{label}</Typography>
+      ))}
       <Typography component="h3" variant="subtitle1" sx={{
         fontWeight: compact ? 700 : 800, lineHeight: compact ? 1.45 : 1.35, overflowWrap: 'anywhere',
         ...(compact && { '&&': { m: 0, fontSize: '1.0625rem', letterSpacing: '-.025em' } }),
@@ -67,6 +65,21 @@ export function PlanRowValue({ children, chevron }: { children: ReactNode; chevr
     }}>
       {children}{chevron && <span aria-hidden>{' \u203a'}</span>}
     </Box>
+  );
+}
+
+export function PlanChevron({ direction = 'down', className }: {
+  direction?: 'down' | 'up' | 'forward'; className?: string;
+}) {
+  return (
+    <SvgIcon aria-hidden className={className} viewBox="0 0 16 16" sx={{
+      fontSize: 16, flexShrink: 0, color: 'text.secondary',
+      transform: theme => direction === 'up' ? 'rotate(180deg)'
+        : direction === 'forward' ? `rotate(${theme.direction === 'rtl' ? 90 : -90}deg)` : undefined,
+    }}>
+      <path d="m4.5 6.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.25"
+        strokeLinecap="round" strokeLinejoin="round" />
+    </SvgIcon>
   );
 }
 

@@ -1,0 +1,99 @@
+import { useId } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Box, Chip, IconButton, Paper, Stack, Typography } from '@mui/material';
+import CloseIcon from '@mui/icons-material/Close';
+import { terrainMetrics, terrainName, type TerrainSelection } from '../utils/terrainInspection';
+import { fmtDistance, fmtDurationWithSeconds } from '../utils/format';
+import { GondolaIcon } from './GondolaIcon';
+import { PersonalTerrainActionsDisclosure } from './PersonalTerrainActions';
+import { PisteDot } from './PisteColorMix';
+import { PlanMetrics, PlanRow, PlanRows } from './PlanSurfaces';
+
+interface Props {
+  candidates: TerrainSelection[];
+  selected?: TerrainSelection;
+  onSelect: (key: string) => void;
+  onDismiss: () => void;
+  avoided: boolean;
+  manualClosed: boolean;
+  reported?: 'closed' | 'open' | 'partial' | 'unknown';
+  retrievedAt?: string;
+  timeZone?: string;
+  onAvoid: () => void;
+  onCloseToday: () => void;
+  mobile: boolean;
+  dir: 'ltr' | 'rtl';
+}
+
+export function TerrainInspector({ candidates, selected, onSelect, onDismiss, avoided, manualClosed, reported, retrievedAt, timeZone,
+  onAvoid, onCloseToday, mobile, dir }: Props) {
+  const { t, i18n } = useTranslation();
+  const titleId = useId();
+  const elevation = (n: number) => t('units.m', { value: new Intl.NumberFormat(i18n.resolvedLanguage, { maximumFractionDigits: 0 }).format(n) });
+  const name = (item: TerrainSelection) => terrainName(item.edge) ?? t(item.edge.kind === 'lift' ? 'terrain.unnamedLift' : 'terrain.unnamedPiste');
+  const type = (item: TerrainSelection) => item.edge.kind === 'lift'
+    ? t(`liftType.${item.edge.liftType ?? 'unknown'}`) : item.edge.offPiste ? t('app.resort.offPiste') : t(`color.${item.edge.color ?? 'unknown'}`);
+  const glyph = (item: TerrainSelection) => item.edge.kind === 'lift' ? <GondolaIcon fontSize="small" />
+    : <PisteDot color={item.edge.color === 'unknown' ? undefined : item.edge.color} />;
+  const metrics = selected && terrainMetrics(selected);
+  const lift = selected?.edge.kind === 'lift';
+  const vertical = metrics && metrics.start != null && metrics.finish != null
+    ? lift ? metrics.finish - metrics.start : metrics.start - metrics.finish : null;
+  const hours = lift && selected && new Set(selected.edges.map(edge => edge.openingHours)).size === 1
+    ? selected.edge.openingHours : undefined;
+  const reportedTime = retrievedAt && new Intl.DateTimeFormat(i18n.resolvedLanguage, { timeZone, timeStyle: 'short' }).format(new Date(retrievedAt));
+  return (
+    <Paper component="section" dir={dir} aria-labelledby={titleId} variant="outlined" sx={{
+      position: 'absolute', insetInline: 0, mx: 'auto', zIndex: 8, width: 'min(380px, calc(100% - 20px))',
+      bottom: mobile ? 'calc(66px + env(safe-area-inset-bottom, 0px))' : 16,
+      maxHeight: '55%', overflow: 'auto', p: 1.25, borderRadius: '15px', boxShadow: 4,
+    }}>
+      <Stack spacing={0.75}>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: 1 }}>
+          <Box sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+            <Typography id={titleId} component="h2" variant="subtitle1" sx={{ fontWeight: 750 }}>
+              {selected ? <bdi>{name(selected)}</bdi> : t('terrain.choose')}
+            </Typography>
+            {selected && <Typography variant="caption" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, color: 'text.secondary' }}>
+              {glyph(selected)}{type(selected)}{metrics && !metrics.full ? ` \u00b7 ${t('terrain.mappedSegment')}` : ''}
+            </Typography>}
+          </Box>
+          <IconButton aria-label={t('common.close')} size="small" onClick={onDismiss}><CloseIcon fontSize="small" /></IconButton>
+        </Box>
+        {!selected ? (
+          <PlanRows>{candidates.map(item => (
+            <PlanRow compact key={item.key} label={<bdi>{name(item)}</bdi>} detail={type(item)} leading={glyph(item)}
+              onClick={() => onSelect(item.key)} />
+          ))}</PlanRows>
+        ) : metrics && <>
+          <PlanMetrics compact readings={[
+            [lift && metrics.rideSeconds != null ? t('terrain.rideTime') : t('app.routes.distance'),
+              <bdi key="distance">{lift && metrics.rideSeconds != null ? fmtDurationWithSeconds(metrics.rideSeconds) : fmtDistance(metrics.lengthM)}</bdi>],
+            ...(vertical !== null && vertical >= 0 ? [[t(lift ? 'terrain.rise' : 'iconicDetails.descent'), <bdi key="vertical">{elevation(vertical)}</bdi>] as const] : []),
+          ]} />
+          {metrics.start != null && metrics.finish != null && (
+            <Typography variant="caption" color="text.secondary">
+              {t(lift ? 'terrain.stations' : 'terrain.endpoints', { start: elevation(metrics.start), end: elevation(metrics.finish) })}
+            </Typography>
+          )}
+          {(manualClosed || avoided || reported === 'closed') && (
+            <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
+              {manualClosed && <Chip size="small" label={t('terrain.closedByYou')} color="error" variant="outlined" />}
+              {avoided && !manualClosed && reported !== 'closed' && <Chip size="small" label={t('terrain.avoidedByYou')} />}
+              {reported === 'closed' && <Chip size="small" label={t('terrain.reported.closed')} color="error" variant="outlined" />}
+            </Box>
+          )}
+          {reported !== 'closed' && (
+            <Typography variant="caption" color="text.secondary">{t(`terrain.reported.${reported ?? 'unknown'}`)}</Typography>
+          )}
+          {reported && reported !== 'unknown' && reportedTime && (
+            <Typography variant="caption" color="text.secondary">{t('terrain.retrievedAt', { time: reportedTime })}</Typography>
+          )}
+          {hours && <Typography variant="caption" color="text.secondary">{t('terrain.publishedHours', { hours })}</Typography>}
+          <PersonalTerrainActionsDisclosure key={selected.key} avoided={avoided} closed={manualClosed}
+            onAvoid={onAvoid} onToggleClosure={onCloseToday} />
+        </>}
+      </Stack>
+    </Paper>
+  );
+}

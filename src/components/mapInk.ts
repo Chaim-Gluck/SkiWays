@@ -16,9 +16,15 @@ export const MAP_INK = {
   custom: { color: '#00e5ff', dash: [1.2, 1] },
   closed: { color: PISTE_INK.red, dash: [1.5, 1.2] },
   route: '#ff6d00',
+  terrainSelection: { color: '#38536f', gap: 6, width: 2.5, opacity: 0.72, blur: 0.55 },
 };
 
 export const CLOSURE_BADGE = { size: 28, radius: 11, ringWidth: 2.5, crossWidth: 3, fill: '#ffffff' };
+
+export const ROUTE_CASING_WIDTH = 13;
+export const ROUTE_CHEVRON_SPACING: ExpressionSpecification = [
+  'interpolate', ['linear'], ['zoom'], 11, 90, 13, 62, 15, 46, 17, 34,
+];
 
 export const MARKED_PISTE_FILTER: FilterSpecification = [
   'all', ['==', ['get', 'kind'], 'piste'], ['!=', ['get', 'offPiste'], true],

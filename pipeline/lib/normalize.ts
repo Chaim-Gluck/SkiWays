@@ -61,6 +61,7 @@ export interface NormLift {
   wayId: number;
   liftType: LiftType;
   name?: string;
+  ref?: string;
   openingHours?: string;
   /** Ride duration in seconds when the OSM `aerialway:duration` tag is present. */
   durationSec?: number;
@@ -283,6 +284,7 @@ export function normalizeLift(w: RawWay): NormLift {
     wayId: w.id,
     liftType,
     name: w.tags['name'],
+    ref: w.tags['aerialway:ref']?.trim() || w.tags['ref']?.trim() || undefined,
     openingHours: w.tags['opening_hours'],
     durationSec: parseDurationSec(w.tags['aerialway:duration']),
     bidirectional: bidirectionalFor(w.tags, liftType),

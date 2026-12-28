@@ -83,9 +83,9 @@ export function wristManeuver(trip: LockedTrip, snap: Snap, speed: number | null
   const boardingAfterConnector = !onLift && next?.kind === 'lift' && !nextUnclear
     && unclearLeg >= snap.leg && unclearLeg === current.toLeg && trip.legKinds?.[unclearLeg] === 'connector';
   const alertMeters = boardingAfterConnector ? Math.ceil(distToNextM) : meters;
-  const action = nextUnclear ? onLift ? { key: 'nav.voice.checkMap' } : stepAction(current, false)
-    : next ? stepAction(next, false) : { key: 'nav.voice.destinationAhead' };
-  const message: TextRef = warn ? { key: 'nav.voice.checkMap' }
+  const action = nextUnclear ? onLift ? { key: 'nav.watch.checkMap' } : stepAction(current)
+    : next ? stepAction(next) : { key: 'nav.voice.destinationAhead' };
+  const message: TextRef = warn ? { key: 'nav.watch.checkMap' }
     : riding ? { key: 'nav.voice.stayOnLift' }
       : onLift ? { key: 'nav.voice.afterLift', params: { action } } : action;
   const instruction = lockedText(trip.text, message, true);

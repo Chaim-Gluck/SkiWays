@@ -4,6 +4,7 @@ import IconButton from '@mui/material/IconButton';
 import BookmarkBorderIcon from '@mui/icons-material/BookmarkBorder';
 import DarkModeIcon from '@mui/icons-material/DarkMode';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
+import TouchAppOutlinedIcon from '@mui/icons-material/TouchAppOutlined';
 import LanguageIcon from '@mui/icons-material/Language';
 import LightModeIcon from '@mui/icons-material/LightMode';
 import LinkIcon from '@mui/icons-material/Link';
@@ -30,12 +31,13 @@ interface Props {
   voiceGuidance: boolean;
   onVoiceChange: (enabled: boolean) => void;
   onRetryVoice?: () => void;
+  terrainTaps?: { enabled: boolean; onToggle: () => void };
   onOpenDialog: (dialog: MoreDialog, anchor: HTMLElement) => void;
 }
 
 export function AppBarOverflow({
   compact, linkCount, menuId, anchor, appBarMenuOpen, onOpen, onClose,
-  voiceGuidance, onVoiceChange, onRetryVoice, liveStatus, onOpenDialog,
+  voiceGuidance, onVoiceChange, onRetryVoice, liveStatus, terrainTaps, onOpenDialog,
 }: Props) {
   const { t } = useTranslation();
   const { mode, toggle } = useThemeMode();
@@ -68,6 +70,11 @@ export function AppBarOverflow({
         icon: mode === 'light' ? <DarkModeIcon fontSize="small" /> : <LightModeIcon fontSize="small" />,
         onClick: run(toggle) },
     ] : []),
+    ...(terrainTaps ? [{
+      id: 'terrain', label: t('terrain.tapForDetails'), icon: <TouchAppOutlinedIcon fontSize="small" />,
+      choice: 'checkbox' as const, checked: terrainTaps.enabled, value: modeLabel(terrainTaps.enabled),
+      onClick: terrainTaps.onToggle,
+    }] : []),
     ...(liveStatus ? [{
       id: 'live', label: t('liveStatus.title'), icon: <SensorsIcon fontSize="small" />, value: modeLabel(liveStatus.enabled),
       opens: 'dialog' as const, onClick: dialogAction('liveStatus'),

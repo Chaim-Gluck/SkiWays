@@ -167,6 +167,8 @@ coordinates or a trip history.
 
 The watch's check-map warning counts down to the actual uncertain segment, not
 the end of the grouped run. It appears as you approach the segment or are on it.
+Live voice guidance says "Unverified connection ahead" instead of giving a turn
+onto that terrain. Simulated Preview speaks the planned maneuver normally.
 If the final connector leads into a known lift, the boarding alert can still
 vibrate while the watch shows the connector warning.
 

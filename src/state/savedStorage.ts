@@ -1,6 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
-export const SAVED_GROUPS = ['speeds', 'preferences', 'closures', 'customMap', 'places'] as const;
+export const SAVED_GROUPS = ['speeds', 'preferences', 'closures', 'avoided', 'customMap', 'places'] as const;
 export type SavedGroup = typeof SAVED_GROUPS[number];
 export const SAVED_KEYS = {
   speeds: 'skiwaze.measuredSpeeds.v1',
@@ -19,8 +19,9 @@ export function savedGroup(key: string): SavedGroup | undefined {
   if (key === SAVED_KEYS.speeds) return 'speeds';
   if (key === SAVED_KEYS.places) return 'places';
   if (Object.values(SAVED_KEYS).some(candidate => candidate === key)) return 'preferences';
-  const match = /^skiwaze\.(closures|customNodes|customEdges)\.[a-z0-9]+(?:-[a-z0-9]+)*$/.exec(key);
-  return match ? (match[1] === 'closures' ? 'closures' : 'customMap') : undefined;
+  const match = /^skiwaze\.(closures|avoided|customNodes|customEdges)\.[a-z0-9]+(?:-[a-z0-9]+)*$/.exec(key);
+  if (!match) return undefined;
+  return match[1] === 'closures' ? 'closures' : match[1] === 'avoided' ? 'avoided' : 'customMap';
 }
 
 const android = Capacitor.getPlatform() === 'android' && Capacitor.isPluginAvailable('SkiWaysSavedData');

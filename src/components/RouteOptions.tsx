@@ -12,8 +12,12 @@ import BlockIcon from '@mui/icons-material/Block';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
+import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
+import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import { GondolaIcon } from './GondolaIcon';
-import { PlanFeature, PlanMetrics, PlanRow, PlanRows } from './PlanSurfaces';
+import { PersonalTerrainActions, TerrainActionRow } from './PersonalTerrainActions';
+import { PisteDot } from './PisteColorMix';
+import { PlanChevron, PlanFeature, PlanMetrics, PlanRow, PlanRows } from './PlanSurfaces';
 import { RouteObjectivePills } from './RouteObjectivePills';
 import { RouteEstimateNotes, RoutePlanningNotices } from './RoutePlanningNotices';
 
@@ -28,7 +32,15 @@ interface Props {
   onSelect: (i: number) => void;
   selectedRange: [number, number] | null;
   onStepClick: (routeIndex: number, fromLeg: number, toLeg: number) => void;
+  onShowStepOnMap?: () => void;
   onMarkClosed: (key: string, label: string) => void;
+  personalTerrain?: {
+    avoided: readonly string[];
+    closed: readonly string[];
+    canAvoid: boolean;
+    onAvoid: (key: string) => void;
+    onToggleClosure: (key: string, label: string) => void;
+  };
   onShowOnMap?: () => void;
   detailOnly?: boolean;
   inlineDetail?: boolean;
@@ -100,7 +112,7 @@ export function RouteComparison({ routes, selectedIndex, expandedIndex, onToggle
   );
 }
 
-export function RouteOptions({ routes, selectedIndex, onSelect, selectedRange, onStepClick, onMarkClosed,
+export function RouteOptions({ routes, selectedIndex, onSelect, selectedRange, onStepClick, onShowStepOnMap, onMarkClosed, personalTerrain,
   onShowOnMap, detailOnly, inlineDetail, endpoints = [], onNavigate }: Props) {
   const optionLabels = routeOptionLabels(routes);
   return (
@@ -117,7 +129,9 @@ export function RouteOptions({ routes, selectedIndex, onSelect, selectedRange, o
           selectedRange={i === selectedIndex ? selectedRange : null}
           onSelect={() => onSelect(i)}
           onStepClick={onStepClick}
+          onShowStepOnMap={i === selectedIndex ? onShowStepOnMap : undefined}
           onMarkClosed={onMarkClosed}
+          personalTerrain={personalTerrain}
           onShowOnMap={i === selectedIndex ? onShowOnMap : undefined}
           endpoints={endpoints}
           onNavigate={onNavigate}
@@ -130,8 +144,8 @@ export function RouteOptions({ routes, selectedIndex, onSelect, selectedRange, o
 }
 
 function RouteCard({
-  route, labels, index, total, color, selected, selectedRange, onSelect, onStepClick, onMarkClosed,
-  onShowOnMap, detailOnly, inlineDetail, endpoints, onNavigate,
+  route, labels, index, total, color, selected, selectedRange, onSelect, onStepClick, onShowStepOnMap, onMarkClosed,
+  onShowOnMap, detailOnly, inlineDetail, endpoints, onNavigate, personalTerrain,
 }: {
   route: Route;
   labels: readonly RouteLabel[];
@@ -142,7 +156,9 @@ function RouteCard({
   selectedRange: [number, number] | null;
   onSelect: () => void;
   onStepClick: (routeIndex: number, fromLeg: number, toLeg: number) => void;
+  onShowStepOnMap?: () => void;
   onMarkClosed: (key: string, label: string) => void;
+  personalTerrain?: Props['personalTerrain'];
   onShowOnMap?: () => void;
   detailOnly?: boolean;
   inlineDetail?: boolean;
@@ -199,26 +215,58 @@ function RouteCard({
         <PlanRows>
           {route.steps.map((step, i) => {
             const active = !!selectedRange && selectedRange[0] === step.fromLeg && selectedRange[1] === step.toLeg;
-            const icon = step.color && step.kind === 'piste' && !step.custom && !step.synthetic ? <Box aria-hidden sx={{ width: 9, height: 9,
-              borderRadius: '50%', bgcolor: SLOPE_HEX[step.color], flexShrink: 0, border: '1px solid', borderColor: 'divider' }} />
-              : <Box component="span" aria-hidden sx={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center' }}>
-                {step.kind === 'lift' ? <><GondolaIcon fontSize="small" />{step.isDownload && <ArrowDownwardIcon sx={{ fontSize: 14 }} />}</>
-                  : step.custom ? '★' : step.synthetic ? '⚠' : '↔'}
-              </Box>;
+            const closure = step.closureKey && step.closureLabel ? { key: step.closureKey, name: tr(t, step.closureLabel) } : null;
+            const actionsId = `${stepsId}-actions-${i}`;
+            const disclosure = (closure && personalTerrain) || onShowStepOnMap ? { expanded: active, controls: actionsId } : undefined;
+            const unverifiedConnection = step.synthetic && route.legs.slice(step.fromLeg, step.toLeg + 1)
+              .some(leg => leg.synthetic && !leg.custom);
+            const icon = (
+              <Box component="span" aria-hidden sx={{ minWidth: 20, flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                {step.kind === 'piste' ? <PisteDot color={step.color === 'unknown' ? undefined : step.color} />
+                  : step.kind === 'lift' ? <><GondolaIcon fontSize="small" />{step.isDownload && <ArrowDownwardIcon sx={{ fontSize: 14 }} />}</>
+                  : <SwapHorizIcon fontSize="small" />}
+              </Box>
+            );
             return (
-              <PlanRow key={i} leading={icon} label={tr(t, step.label)} pressed={active} trailing={false}
-                onClick={() => onStepClick(index, step.fromLeg, step.toLeg)}
-                detail={`${fmtDistance(step.distanceM)} · ${fmtDuration(step.durationS)}`}
-                tools={
-                  step.closureKey ? (
-                    <IconButton size="small" aria-label={t('route.markClosed', { name: tr(t, step.closureLabel!) })}
-                      title={t('route.markClosed', { name: tr(t, step.closureLabel!) })} sx={{ mx: 0.5, flexShrink: 0 }}
-                      onClick={() => onMarkClosed(step.closureKey!, tr(t, step.closureLabel!))}>
-                      <BlockIcon fontSize="small" />
-                    </IconButton>
-                  ) : undefined
-                }
-              />
+              <Box key={i}>
+                <PlanRow leading={icon} label={<>
+                    {tr(t, step.label)}
+                    {unverifiedConnection && <WarningAmberIcon titleAccess={t('app.notes.unverifiedConnection')}
+                      sx={{ fontSize: 14, color: 'warning.main', verticalAlign: 'text-bottom', marginInlineStart: 0.5 }} />}
+                  </>} pressed={active} disclosure={disclosure}
+                  trailing={<PlanChevron direction={disclosure ? active ? 'up' : 'down' : 'forward'} />}
+                  onClick={() => onStepClick(index, step.fromLeg, step.toLeg)}
+                  detail={[
+                    fmtDistance(step.distanceM), fmtDuration(step.durationS),
+                    ...(step.custom ? [t('app.notes.customConnection')] : []),
+                  ].join(' \u00b7 ')}
+                  tools={
+                    closure && !personalTerrain ? (
+                      <IconButton size="small" aria-label={t('route.markClosed', { name: closure.name })}
+                        title={t('route.markClosed', { name: closure.name })} sx={{ mx: 0.5, flexShrink: 0 }}
+                        onClick={() => onMarkClosed(closure.key, closure.name)}>
+                        <BlockIcon fontSize="small" />
+                      </IconButton>
+                    ) : undefined
+                  }
+                />
+                {disclosure && (
+                  <Box id={actionsId} hidden={!active} sx={{ mx: 1.25, py: 0.75 }}>
+                    {active && <TerrainActionRow compact>
+                      {closure && personalTerrain && <PersonalTerrainActions compact
+                        avoided={personalTerrain.avoided.includes(closure.key)}
+                        closed={personalTerrain.closed.includes(closure.key)}
+                        canAvoid={personalTerrain.canAvoid}
+                        onAvoid={() => personalTerrain.onAvoid(closure.key)}
+                        onToggleClosure={() => personalTerrain.onToggleClosure(closure.key, closure.name)}
+                      />}
+                      {onShowStepOnMap && <Button type="button" size="small" variant="outlined" color="inherit" onClick={onShowStepOnMap}>
+                        {t('route.showStepOnMap')}
+                      </Button>}
+                    </TerrainActionRow>}
+                  </Box>
+                )}
+              </Box>
             );
           })}
         </PlanRows>

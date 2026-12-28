@@ -101,3 +101,21 @@ test('More offers a direct theme action and still opens a language list', async 
     assert.match(items.find(item => item.includes('Language / שפה')) ?? '', /aria-haspopup="menu"/);
   }
 });
+
+test('terrain taps use the same On/Off text as Voice guidance without opening a submenu', async () => {
+  const anchor = { nodeType: 1 } as HTMLElement;
+  for (const enabled of [false, true]) {
+    const html = (await render(<AppBarOverflow compact linkCount={0} menuId="more" anchor={anchor} appBarMenuOpen
+      onOpen={unexpected} onClose={unexpected} voiceGuidance={enabled} onVoiceChange={unexpected}
+      terrainTaps={{ enabled, onToggle: unexpected }} onOpenDialog={unexpected} />))
+      .replace(/<style\b[^>]*>[\s\S]*?<\/style>/g, '');
+    const items = html.match(/<li\b[^>]*>[\s\S]*?<\/li>/g) ?? [];
+    for (const label of ['Voice guidance', 'Tap pistes and lifts for details']) {
+      const item = items.find(row => row.includes(`>${label}<`));
+      assert.ok(item, label);
+      assert.match(item, new RegExp(`role="menuitemcheckbox"[^>]*aria-checked="${enabled}"`));
+      assert.match(item, new RegExp(`>${enabled ? 'On' : 'Off'}<`));
+      assert.doesNotMatch(item, /aria-haspopup|role="switch"|ChevronRightIcon/);
+    }
+  }
+});

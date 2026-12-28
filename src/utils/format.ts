@@ -17,11 +17,12 @@ interface UnitLabels {
   hour: string;
   minuteShort: string;
   minute: string;
+  second: string;
   km: string;
   metre: string;
 }
 
-const units: UnitLabels = { hour: 'h', minuteShort: 'm', minute: 'min', km: 'km', metre: 'm' };
+const units: UnitLabels = { hour: 'h', minuteShort: 'm', minute: 'min', second: 'sec', km: 'km', metre: 'm' };
 
 /** Called by the language provider whenever the active language changes. */
 export function setUnitLabels(next: Partial<UnitLabels>): void {
@@ -57,6 +58,13 @@ export function fmtDuration(seconds: number): string {
   const m = Math.round((s % 3600) / 60);
   if (h > 0) return isolate(`${h}${units.hour} ${m}${units.minuteShort}`);
   return isolate(`${m} ${units.minute}`);
+}
+
+export function fmtDurationWithSeconds(seconds: number): string {
+  const total = Math.round(seconds);
+  const minutes = Math.floor(total / 60);
+  const remaining = `${total % 60}\u00a0${units.second}`;
+  return isolate(minutes > 0 ? `${minutes}\u00a0${units.minute} ${remaining}` : remaining);
 }
 
 export function fmtDistance(meters: number): string {

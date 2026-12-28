@@ -68,13 +68,14 @@ test('Longest uses the compact mock palette and shows icon-only paging for multi
   const result = render('light', [run, { ...run, endName: 'Pinzolo' }]);
   assert.match(result, /background-color:#e3efff/);
   assert.match(result, /background-color:#f1f5fa/);
-  assert.match(result, /aria-label="Previous run"[\s\S]*?data-testid="ChevronLeftIcon"/);
-  assert.match(result, /aria-label="Next run"[\s\S]*?data-testid="ChevronRightIcon"/);
-  assert.doesNotMatch(result, />Previous run<|>Next run</);
+  assert.match(result, /aria-label="Previous run"[\s\S]*?data-testid="ChevronLeftIcon"[\s\S]*?>Option 1 of 2<[\s\S]*?aria-label="Next run"[\s\S]*?data-testid="ChevronRightIcon"/);
+  assert.doesNotMatch(result, />Previous run<|>Next run<|#1 of 2 longest/i);
   assert.match(result, /role="switch"/);
   assert.match(result, />Show on map</);
   assert.doesNotMatch(result, />Find the longest runs<|>Clear<|>Ski this run</);
-  assert.doesNotMatch(render('light', [run]), /aria-label="(?:Previous|Next) run"/);
+  const single = render('light', [run]);
+  assert.match(single, />Option 1 of 1</);
+  assert.doesNotMatch(single, /aria-label="(?:Previous|Next) run"/);
 });
 
 test('Longest map preview puts the count between the chevrons and keeps coverage details off the card', async () => {
@@ -91,6 +92,46 @@ test('Longest map preview puts the count between the chevrons and keeps coverage
   assert.match(html, /Unverified connection/);
   assert.match(html, />Details<[\s\S]*>Ski this run</);
   assert.doesNotMatch(html, /Operator coverage fixture|#2 of 3 longest/);
+});
+
+test('Longest puts unapplied closures in a collapsed warning row without hiding descent warnings', async () => {
+  const i18n = createInstance();
+  await i18n.init({ lng: 'en', resources: { en: { translation: locale } } });
+  const run: LongestRunView = {
+    distanceM: 7200, descentM: 856, startName: 'Groste', endName: 'Pozza vecia', usesInferred: true,
+  };
+  const status = {
+    sourceId: 'fixture', assessedAt: '2026-12-28T06:00:00Z', applied: false,
+    notice: { key: 'madonnaPilot.reason.before-window' },
+  };
+  const details = (result: LongestRunView) => renderToStaticMarkup(
+    <I18nextProvider i18n={i18n}>
+      <LongestRunPanel runs={[result]} index={0} allowPoling onAllowPolingChange={unexpected}
+        onPrev={unexpected} onNext={unexpected} onShowOnMap={unexpected} />
+    </I18nextProvider>,
+  );
+  const preview = (result: LongestRunView) => renderToStaticMarkup(
+    <I18nextProvider i18n={i18n}>
+      <LongestPreview runs={[result]} index={0} bottom={16} onPrev={unexpected} onNext={unexpected}
+        onDetails={unexpected} onDismiss={unexpected} onSki={unexpected} />
+    </I18nextProvider>,
+  );
+  const noLive = { ...run, operatingStatus: status };
+  const html = details(noLive);
+  const row = html.match(/<details\b(?![^>]*\bopen(?:=|\s|>))[^>]*>[\s\S]*?<\/details>/)?.[0];
+  assert.ok(row, 'the warning row is collapsed by default');
+  assert.match(row, /<summary[^>]*>[\s\S]*WarningAmberIcon[\s\S]*Live closures not applied[\s\S]*See more[\s\S]*See less[\s\S]*<\/summary>[\s\S]*08:30/);
+  assert.ok(html.includes(renderToStaticMarkup(<>{locale.longest.inferredWarning}</>)));
+  assert.match(preview(noLive), /Unverified connection[\s\S]*Ski this run/);
+  assert.doesNotMatch(preview(noLive), /Live closures not applied|08:30/);
+
+  const applied = { ...status, applied: true };
+  assert.doesNotMatch(details({ ...run, operatingStatus: applied }), /Live closures not applied|08:30/);
+  const opening = { ...run, operatingStatus: { ...applied, liveOpeningEdgeIds: ['piste-1'],
+    notice: { key: 'madonnaPilot.reportedRunOutRoute' } } };
+  for (const surface of [details(opening), preview(opening)]) {
+    assert.ok(surface.includes(locale.madonnaPilot.reportedRunOutRoute));
+  }
 });
 
 test('guidance centers the instruction, with one inline gondola and a turn arrow only on lift approach', async () => {
@@ -285,6 +326,93 @@ test('the selected route detail retains its highlighted step and manual closure 
   assert.match(html, /Selected route/);
   assert.match(html, /Lift use/);
   assert.doesNotMatch(html, /Other run/);
+});
+
+test('selected route steps show matching outlined actions without a second disclosure', async () => {
+  const i18n = createInstance();
+  await i18n.init({ lng: 'en', resources: { en: { translation: locale } } });
+  const fixture = route('one', 'Blue run');
+  const key = fixture.steps[0].closureKey!;
+  const render = (selected: boolean, marked: boolean) => renderToStaticMarkup(
+    <I18nextProvider i18n={i18n}>
+      <RouteOptions routes={[fixture]} selectedIndex={0} detailOnly selectedRange={selected ? [0, 0] : null}
+        onSelect={unexpected} onStepClick={unexpected} onShowStepOnMap={unexpected} onMarkClosed={unexpected} personalTerrain={{
+          closed: marked ? [key] : [], avoided: marked ? [key] : [], canAvoid: !marked,
+          onAvoid: unexpected, onToggleClosure: unexpected,
+        }} />
+    </I18nextProvider>,
+  );
+  const collapsed = render(false, false);
+  const controls = collapsed.match(/<button[^>]*aria-expanded="false" aria-controls="([^"]+)"/)?.[1];
+  assert.ok(controls);
+  assert.ok(collapsed.includes(`id="${controls}" hidden=""`));
+  assert.match(collapsed, /aria-expanded="false"[^>]*>[\s\S]*?stroke-width="1.25"[\s\S]*?<\/button>/);
+  assert.doesNotMatch(collapsed, /Close today|Avoid in routes|View on map/);
+  const expanded = render(true, false);
+  const target = expanded.match(/<button[^>]*aria-expanded="true" aria-controls="([^"]+)"/)?.[1];
+  assert.ok(target);
+  const start = expanded.indexOf(`id="${target}"`);
+  assert.ok(start >= 0);
+  const actions = expanded.slice(start).split('<details')[0];
+  assert.doesNotMatch(expanded, /Personal routing actions/);
+  assert.match(actions, />Close today<[\s\S]*>Avoid in routes<[\s\S]*>View on map</);
+  const buttons = actions.match(/<button\b[^>]*>/g) ?? [];
+  assert.equal(buttons.length, 3);
+  for (const button of buttons) {
+    assert.match(button, /\bMuiButton-outlined\b/);
+    assert.match(button, /\bMuiButton-colorInherit\b/);
+  }
+  const marked = render(true, true);
+  assert.ok(marked.includes(`>${locale.terrain.clearClosureShort}<`));
+  assert.ok(marked.includes(locale.terrain.removeAvoid));
+  assert.ok(marked.match(/<button[^>]*disabled=""[^>]*>[^<]*/g)?.some(button => button.includes(locale.terrain.removeAvoid)));
+});
+
+test('route steps keep terrain icons when a grouped step includes inferred or custom links', async () => {
+  const i18n = createInstance();
+  await i18n.init({ lng: 'en', resources: { en: { translation: { ...locale, terrainFixture: {
+    blue: 'Blue piste fixture', traverse: 'Traverse fixture', lift: 'Lift fixture',
+    unrated: 'Unrated piste fixture', custom: 'Custom traverse fixture',
+  } } } } });
+  const fixture = route('terrain', 'Blue run');
+  const steps: DisplayStep[] = [
+    { ...fixture.steps[0], label: { key: 'terrainFixture.blue' }, color: 'blue', synthetic: true, toLeg: 1 },
+    { ...fixture.steps[0], label: { key: 'terrainFixture.traverse' }, kind: 'connector', synthetic: true, fromLeg: 2, toLeg: 2 },
+    { ...fixture.steps[0], label: { key: 'terrainFixture.lift' }, kind: 'lift', fromLeg: 3, toLeg: 3 },
+    { ...fixture.steps[0], label: { key: 'terrainFixture.unrated' }, color: 'unknown', fromLeg: 4, toLeg: 4 },
+    { ...fixture.steps[0], label: { key: 'terrainFixture.custom' }, kind: 'connector', synthetic: true, custom: true, fromLeg: 5, toLeg: 5 },
+  ];
+  const kinds = ['piste', 'connector', 'connector', 'lift', 'piste', 'connector'] as const;
+  fixture.steps = steps;
+  fixture.legs = kinds.map((kind, index) => ({
+    edgeId: `edge-${index}`, kind, fromNodeId: `node-${index}`, toNodeId: `node-${index + 1}`,
+    distanceM: 50, durationS: 30, description: { key: 'step.traverse' }, warnings: [],
+    synthetic: index === 1 || index === 2 || index === 5, custom: index === 5,
+  }));
+  const html = renderToStaticMarkup(
+    <I18nextProvider i18n={i18n}>
+      <RouteOptions routes={[fixture]} selectedIndex={0} detailOnly selectedRange={null}
+        onSelect={unexpected} onStepClick={unexpected} onMarkClosed={unexpected} />
+    </I18nextProvider>,
+  );
+  const buttons = html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? [];
+  const row = (name: string) => buttons.find(button => button.includes(`>${name}<`)) ?? '';
+  assert.match(row('Blue piste fixture'), /background-color:#1565c0/);
+  assert.match(row('Traverse fixture'), /SwapHorizIcon/);
+  for (const name of ['Blue piste fixture', 'Traverse fixture']) {
+    const affected = row(name).replace(/<style\b[^>]*>[\s\S]*?<\/style>/g, '');
+    assert.ok(affected.includes(`${name}<svg`), `${name} has the indicator beside its name`);
+    assert.match(affected, /<svg\b[^>]*data-testid="WarningAmberIcon"[^>]*>(?:(?!<\/svg>)[\s\S])*<title>Unverified connection<\/title><\/svg>/);
+    assert.doesNotMatch(affected.replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/g, ''), /Unverified connection/);
+  }
+  assert.match(row('Lift fixture'), /GondolaIcon/);
+  assert.match(row('Unrated piste fixture'), /border-radius:50%;background-color:transparent/);
+  assert.match(row('Custom traverse fixture'), /SwapHorizIcon[\s\S]*Custom connection/);
+  for (const name of ['Lift fixture', 'Unrated piste fixture', 'Custom traverse fixture']) {
+    assert.doesNotMatch(row(name), /Unverified connection|WarningAmberIcon/);
+  }
+  for (const button of buttons) assert.doesNotMatch(button, /⚠|★/);
+  assert.match(html, /<summary[^>]*>[\s\S]*WarningAmberIcon[\s\S]*<\/summary>[\s\S]*dotted magenta/);
 });
 
 test('the floating route preview keeps the option count, objective, departure clock, and actions', async () => {

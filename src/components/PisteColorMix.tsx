@@ -6,10 +6,10 @@ import { COLOR_HEX } from './navChip';
 
 export interface ColorDistance { color: PisteColor; distanceM: number }
 
-export function PisteDot({ color }: { color: PisteColor }) {
+export function PisteDot({ color }: { color?: PisteColor }) {
   return <Box component="span" aria-hidden sx={{
     display: 'inline-block', width: 10, height: 10, flexShrink: 0, borderRadius: '50%',
-    bgcolor: COLOR_HEX[color], border: '1px solid', borderColor: 'text.secondary',
+    bgcolor: color ? COLOR_HEX[color] : 'transparent', border: '1px solid', borderColor: 'text.secondary',
   }} />;
 }
 

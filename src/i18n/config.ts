@@ -82,6 +82,7 @@ function syncUnitLabels(): void {
     hour: i18n.t('units.short.hour'),
     minuteShort: i18n.t('units.short.minuteShort'),
     minute: i18n.t('units.short.minute'),
+    second: i18n.t('units.short.second'),
     km: i18n.t('units.short.km'),
     metre: i18n.t('units.short.metre'),
   });

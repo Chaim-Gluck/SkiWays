@@ -4,6 +4,7 @@ import { PISTE_COLOR_ORDER } from '../types/domain';
 import { polylineLength3dM } from '../utils/geo';
 import { MAX_BACKUP_BYTES, savedGroup, SAVED_GROUPS, SAVED_KEYS, type SavedGroup, type SavedRecords } from './savedStorage';
 import { validateSavedPlaces } from './savedPlaces';
+import { isTerrainKey, readClosureRecord, resortDate } from './closures';
 
 const format = 'skiways-saved-data';
 const colors = new Set<string>(PISTE_COLOR_ORDER);
@@ -51,7 +52,7 @@ function coordinate(value: unknown) {
   return { lon: value.lon, lat: value.lat, ele: value.ele };
 }
 
-function cleanValue(key: string, value: unknown): unknown {
+function cleanValue(key: string, value: unknown, legacyTimestamp: number): unknown {
   switch (key) {
     case SAVED_KEYS.places: return validateSavedPlaces(value);
     case SAVED_KEYS.language: return value === 'en' || value === 'he' ? value : invalid();
@@ -69,10 +70,17 @@ function cleanValue(key: string, value: unknown): unknown {
       })) };
     }
   }
-  const match = /^skiwaze\.(closures|customNodes|customEdges)\.(.+)$/.exec(key);
-  if (!match || !resortIds.has(match[2]) || !Array.isArray(value) || value.length > 10_000) invalid();
+  const match = /^skiwaze\.(closures|avoided|customNodes|customEdges)\.(.+)$/.exec(key);
+  if (!match || !resortIds.has(match[2])) invalid();
   if (match[1] === 'closures') {
-    if (!value.every(item => typeof item === 'string' && item.length <= 512 && /^(edge|lift|piste):.+$/.test(item))) invalid();
+    const today = resortDate(match[2]);
+    const legacyDay = Number.isFinite(legacyTimestamp) ? resortDate(match[2], legacyTimestamp) : '0000-00-00';
+    const record = readClosureRecord(value, legacyDay);
+    return record.day === today ? record : { day: today, keys: [] };
+  }
+  if (!Array.isArray(value) || value.length > 10_000) invalid();
+  if (match[1] === 'avoided') {
+    if (!value.every(isTerrainKey)) invalid();
     return [...new Set(value)];
   }
   const ids = new Set<string>();
@@ -110,10 +118,11 @@ export interface SavedBackup {
 }
 
 export function encodeSavedBackup(records: SavedRecords): string {
+  const now = Date.now();
   const data = Object.fromEntries(Object.entries(records).map(([key, raw]) => [
-    key, cleanValue(key, plainPreference(key) ? raw : JSON.parse(raw)),
+    key, cleanValue(key, plainPreference(key) ? raw : JSON.parse(raw), now),
   ]));
-  return JSON.stringify({ format, version: 1, createdAt: new Date().toISOString(), data }, null, 2);
+  return JSON.stringify({ format, version: 1, createdAt: new Date(now).toISOString(), data }, null, 2);
 }
 
 export function decodeSavedBackup(json: string): SavedBackup {
@@ -125,7 +134,7 @@ export function decodeSavedBackup(json: string): SavedBackup {
   for (const [key, payload] of Object.entries(parsed.data)) {
     const group = savedGroup(key);
     if (!group) invalid();
-    const value = cleanValue(key, payload);
+    const value = cleanValue(key, payload, typeof parsed.createdAt === 'string' ? Date.parse(parsed.createdAt) : NaN);
     records[key] = typeof value === 'string' ? value : JSON.stringify(value);
     found.add(group);
   }

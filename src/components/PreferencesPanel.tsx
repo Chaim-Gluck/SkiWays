@@ -14,7 +14,7 @@ const ROUTE_TYPES: RouteType[] = ['balanced', 'fastest', 'fewest_lifts', 'prefer
 const COLORS = ['green', 'blue', 'red', 'black'] as const;
 type Color = (typeof COLORS)[number];
 const SKILL_LEVELS: SkillLevel[] = ['cautious', 'average', 'advanced', 'expert'];
-type Screen = 'overview' | 'route' | 'lifts' | 'speeds';
+type Screen = 'overview' | 'route' | 'lifts' | 'speeds' | 'avoided';
 type Picker = 'difficulty' | 'pace' | 'objective' | 'preferred';
 const groupHeadingSx = {
   '&&': { m: 0, mb: 0.875, fontSize: '0.6875rem' },
@@ -26,10 +26,11 @@ interface Props {
   onChange: (p: Preferences) => void;
   titleInShell?: boolean;
   onLiveStatusSettings?: () => void;
+  avoidedTerrain?: { items: { key: string; label: string }[]; onRemove: (key: string) => void; canRemove: boolean };
   renderSpeeds?: (openByDefault: boolean) => ReactNode;
 }
 
-export function PreferencesPanel({ prefs, onChange, titleInShell = false, renderSpeeds, onLiveStatusSettings }: Props) {
+export function PreferencesPanel({ prefs, onChange, titleInShell = false, renderSpeeds, onLiveStatusSettings, avoidedTerrain }: Props) {
   const { t, i18n } = useTranslation();
   const [screen, setScreen] = useState<Screen>('overview');
   const [speedHelp, setSpeedHelp] = useState(false);
@@ -91,9 +92,10 @@ export function PreferencesPanel({ prefs, onChange, titleInShell = false, render
   }[picker]);
   const titles: Record<Screen, string> = {
     overview: t('prefs.chooseFilters'), route: t('prefs.filters.route'),
-    lifts: t('prefs.filters.lifts'), speeds: t('speeds.title'),
+    lifts: t('prefs.filters.lifts'), speeds: t('speeds.title'), avoided: t('terrain.avoidedTitle'),
   };
-  const backLabel = t('prefs.filters.backTo', { screen: titles.overview });
+  const previousScreen = screen === 'avoided' ? 'route' : 'overview';
+  const backLabel = t('prefs.filters.backTo', { screen: titles[previousScreen] });
   const shellOverview = titleInShell && screen === 'overview';
   const focusScreen = (node: HTMLElement | null) => {
     if (node && moveFocus.current) { moveFocus.current = false; node.focus(); }
@@ -108,7 +110,7 @@ export function PreferencesPanel({ prefs, onChange, titleInShell = false, render
   return (
     <Stack spacing={1} ref={shellOverview ? focusScreen : undefined} tabIndex={shellOverview ? -1 : undefined}>
       {!shellOverview && <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, borderBottom: 1, borderColor: 'divider', minHeight: 41 }}>
-        {screen !== 'overview' && <PanelBackButton label={backLabel} onClick={() => goTo('overview')} />}
+        {screen !== 'overview' && <PanelBackButton label={backLabel} onClick={() => goTo(previousScreen)} />}
         <Typography key={screen} component="h3" variant="subtitle1" tabIndex={-1} ref={focusScreen}
           sx={{ fontWeight: 700, fontSize: '1.0625rem', lineHeight: 1.2, letterSpacing: '-.025em' }}>{titles[screen]}</Typography>
       </Box>}
@@ -147,6 +149,7 @@ export function PreferencesPanel({ prefs, onChange, titleInShell = false, render
               opensDialog onClick={() => setPicker('preferred')} />
             <FilterToggleRow toggle label={t('prefs.preferSkiing')} checked={prefs.preferSkiing} onChange={v => change('preferSkiing', v)} />
             <FilterToggleRow toggle label={t('prefs.avoidBridges')} checked={prefs.avoidSyntheticBridges} onChange={v => change('avoidSyntheticBridges', v)} />
+            {avoidedTerrain && <PlanRow label={t('terrain.avoidedTitle')} onClick={() => goTo('avoided')} />}
             {onLiveStatusSettings && <PlanRow label={t(prefs.useLiveStatus ? 'liveStatus.shortcutOn' : 'liveStatus.shortcutOff')}
               opensDialog onClick={onLiveStatusSettings} />}
           </PlanRows>
@@ -176,6 +179,15 @@ export function PreferencesPanel({ prefs, onChange, titleInShell = false, render
         </>
       )}
       {screen === 'speeds' && renderSpeeds?.(true)}
+      {screen === 'avoided' && avoidedTerrain && <>
+        <Typography variant="caption" color="text.secondary">{t('terrain.avoidedHelp')}</Typography>
+        {avoidedTerrain.items.length ? <PlanRows>{avoidedTerrain.items.map(item => (
+          <PlanRow compact key={item.key} label={<bdi>{item.label}</bdi>} tools={
+            <Button size="small" disabled={!avoidedTerrain.canRemove} sx={{ minHeight: 44 }} aria-label={t('terrain.removeNamed', { name: item.label })}
+              onClick={() => avoidedTerrain.onRemove(item.key)}>{t('terrain.remove')}</Button>
+          } />
+        ))}</PlanRows> : <Typography variant="body2">{t('terrain.empty')}</Typography>}
+      </>}
       <PlanDialog open={picker !== null} onClose={() => setPicker(null)} id={pickerTitleId} title={pickerLabel ?? ''}>
         <DialogContent dividers sx={{ px: 1.75, py: 1.5 }}>
           {picker === 'preferred' && (

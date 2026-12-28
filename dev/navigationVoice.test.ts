@@ -131,12 +131,30 @@ test('lift transfers do not turn lift geometry into skiing directions', () => {
   assert.equal(voiceCueAt(fix)?.message.key, 'nav.voice.afterLift');
 });
 
-test('do not give a directional instruction onto an unconfirmed connection', () => {
+test('unverified transitions get a non-directional cue in live guidance and normal directions in Preview', () => {
   const fix = sample();
   fix.uncertainNext = true;
+  const caution = { atLeg: 1, message: { key: 'nav.voice.unverifiedAhead' } };
+  assert.deepEqual(voiceCueAt(fix), caution);
+  assert.equal(voiceCueAt(fix, caution.atLeg), null);
+  fix.uncertainApproach = true;
+  for (const trigger of ['preview-progress', 'preview-jump'] as const) {
+    assert.deepEqual(voiceCueAt(fix, -1, trigger), voiceCueAt(sample()));
+  }
+  fix.step.current = step(0, { kind: 'lift' });
+  assert.deepEqual(voiceCueAt(fix), caution);
+  assert.equal(voiceCueAt(fix, -1, 'preview-progress')?.message.key, 'nav.voice.afterLift');
+
+  fix.step.current = step(0);
+  fix.uncertainNext = false;
+  fix.uncertainApproach = true;
   assert.deepEqual(voiceCueAt(fix)?.message, {
-    key: 'nav.voice.ahead', params: { meters: 80, action: { key: 'nav.voice.checkMap' } },
+    key: 'nav.voice.ahead', params: { meters: 80, action: { key: 'nav.voice.piste', params: { piste: '89, Nambino' } } },
   });
+  fix.step.distToNextM = 100;
+  fix.position.speed = 0;
+  fix.snap.s = 0;
+  assert.equal(voiceCueAt(fix), null, 'skip the initial cue when the route starts on unverified terrain');
 });
 
 test('arrival requires a good fix close to the destination and is announced only once', () => {

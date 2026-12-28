@@ -174,6 +174,7 @@ export interface GraphEdge {
   // Lift-only
   liftType?: LiftType;
   liftName?: string;
+  liftRef?: string;
   /** True if this lift edge carries skiers downhill (download). */
   isDownload?: boolean;
   /** OSM way that provides this lift service, including its boarding and download edges. */
@@ -340,6 +341,7 @@ export interface Preferences {
   allowOffPiste: boolean;
   /** Apply reviewed operator closures for current routes where live status is supported. */
   useLiveStatus: boolean;
+  inspectTerrain?: boolean;
   /**
    * When true, a named piste counts fully as skiing however shallow it runs — "allow a bit of
    * poling".

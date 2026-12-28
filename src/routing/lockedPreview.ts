@@ -68,7 +68,7 @@ export function createLockedPreview(trip: LockedTrip, options: LockedPreviewOpti
         remainingM: path.totalM - s, uncertainApproach: !!trip.unclearLegs[snap.leg]
           || !!trip.unclearLegs[step.current?.toLeg ?? snap.leg], uncertainNext: !!trip.unclearLegs[step.next?.fromLeg ?? -1],
       };
-      const cue = voiceCueAt(sample, lastCue ?? Infinity, jump ? 'preview-jump' : 'progress');
+      const cue = voiceCueAt(sample, lastCue ?? Infinity, jump ? 'preview-jump' : 'preview-progress');
       if (cue) {
         lastCue = Number.isFinite(cue.atLeg) ? cue.atLeg : null;
         utterance = lockedSpeechText(trip.text, cue.message);

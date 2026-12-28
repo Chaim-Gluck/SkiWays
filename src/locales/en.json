@@ -55,6 +55,7 @@
       "speeds": "Learned ski speeds",
       "preferences": "App preferences",
       "closures": "Manual closures",
+      "avoided": "Avoided terrain",
       "customMap": "Custom map points and links",
       "places": "Saved places"
     }
@@ -416,6 +417,7 @@
       "hour": "h",
       "minuteShort": "m",
       "minute": "min",
+      "second": "sec",
       "km": "km",
       "metre": "m"
     }
@@ -469,7 +471,8 @@
       "takeLiftDown": "Take lift down",
       "stayOnLift": "Stay on the lift",
       "exitLift": "Exit lift, then follow",
-      "transferLift": "Exit lift, then take"
+      "transferLift": "Exit lift, then take",
+      "checkMap": "Check the map when stopped."
     },
     "voice": {
       "label": "Voice guidance",
@@ -496,7 +499,7 @@
       "unnamedLift": "Take the next lift.",
       "unnamedLiftDown": "Take the next lift down.",
       "connector": "Follow the connecting trail.",
-      "checkMap": "Check the map when stopped.",
+      "unverifiedAhead": "Unverified connection ahead.",
       "destinationAhead": "The destination is just ahead.",
       "arrived": "You have reached your destination."
     }
@@ -643,6 +646,8 @@
     "leaveBy": "Leave by",
     "arriveAt": "arrive",
     "hideSteps": "Hide steps",
+    "showStepOnMap": "View on map",
+    "stepMapUnavailable": "This step could not be located on the map.",
     "showSteps_one": "Show {{count}} step",
     "showSteps_other": "Show {{count}} steps",
     "markClosed": "Mark \"{{name}}\" closed"
@@ -713,7 +718,6 @@
     "find": "Find the longest runs",
     "prev": "Previous run",
     "next": "Next run",
-    "position": "#{{index}} of {{total}} longest",
     "descent": "{{distance}} descent",
     "inferredWarning": "Uses an app-added bridge (dotted magenta) - verify it's actually skiable",
     "skiThisRun": "Ski this run",
@@ -734,10 +738,10 @@
     "searchRuns": "Search pistes",
     "pickerHelp": "Tick or untick several items here. Changes apply immediately to your routing.",
     "manualEmpty": "No manual closures. This does not confirm that terrain is open.",
-    "manualTip": "Mark a lift or run closed here, or use ⊘ on a route step. SkiWays will avoid it when planning.",
+    "manualTip": "Mark a lift or run closed here, or select its step in a route and choose Close today.",
     "reopenAction": "Reopen",
     "reopenItem": "Reopen {{name}}",
-    "intro": "Statuses are assumed open. Pick a lift or run below, or use ⊘ on a route step, and routes will avoid it.",
+    "intro": "Pick a lift or run below to exclude it from your routes for today.",
     "empty": "Nothing marked closed.",
     "count_one": "{{count}} closed",
     "count_other": "{{count}} closed",
@@ -1166,8 +1170,10 @@
       "liftClosing": "Lift closing soon",
       "offPiste": "Includes off-piste terrain",
       "unverifiedConnection": "Unverified connection",
+      "customConnection": "Custom connection",
       "verifyConnection": "Unverified connection (dotted magenta) — check before crossing.",
       "reportedOpening": "Uses a reported opening",
+      "liveClosuresNotApplied": "Live closures not applied",
       "checkLiftHours": "Lift hours unknown — check with the resort.",
       "checkNamedHours": "Check lift hours: {{names}}.",
       "checkNamedAndOtherHours": "Check lift hours: {{names}} and other lifts on this route.",
@@ -1213,6 +1219,38 @@
     "traverseFlat": "Traverse flat section - {{dist}} m",
     "traverseFlatTo": "Traverse flat section - {{dist}} m to {{to}}",
     "connector": "Ski connector - {{dist}} m"
+  },
+  "terrain": {
+    "tapForDetails": "Tap pistes and lifts for details",
+    "choose": "Which piste or lift?",
+    "unnamedLift": "Unnamed lift",
+    "unnamedPiste": "Unnamed piste",
+    "mappedSegment": "Mapped segment",
+    "rideTime": "Ride time",
+    "rise": "Vertical rise",
+    "stations": "Base: {{start}} · Top: {{end}}",
+    "endpoints": "Start: {{start}} · Finish: {{end}}",
+    "publishedHours": "Published hours: {{hours}}",
+    "retrievedAt": "Report retrieved at {{time}} resort time",
+    "actions": "Personal routing actions",
+    "closeToday": "Mark closed for today",
+    "closeTodayShort": "Close today",
+    "clearClosure": "Clear my closure",
+    "clearClosureShort": "Clear closure",
+    "closedByYou": "Marked closed by you · Today",
+    "avoid": "Avoid in my routes",
+    "avoidShort": "Avoid in routes",
+    "removeAvoid": "Stop avoiding",
+    "avoidedByYou": "Avoided by you",
+    "avoidedBadge": "Avoided",
+    "avoidedTitle": "Avoided terrain",
+    "avoidedHelp": "Private to this app. These pistes and lifts are excluded until you remove them.",
+    "empty": "You haven’t avoided any terrain at this resort.",
+    "remove": "Remove",
+    "removeNamed": "Stop avoiding {{name}}",
+    "noRouteWithAvoids": "No route found with your avoided terrain and current settings. Review Avoided terrain in Filters.",
+    "dailyHelp": "Your manual closure marks expire at midnight in the resort’s time zone. Expiry does not confirm that terrain reopened.",
+    "reported": { "unknown": "Current operating status unknown", "open": "Reported open", "closed": "Reported closed", "partial": "Reported partially open" }
   },
   "closure": {
     "lift": "Lift: {{name}}",
