@@ -26,11 +26,26 @@ test('Plaza (120) is reviewed as open: it leaves Brenta and ends at the Plaza go
   const graph: ResortGraph = JSON.parse(readFileSync(new URL('graph.json', dir), 'utf8'));
   const geo: GeoFeatureCollection = JSON.parse(readFileSync(new URL('geo.json', dir), 'utf8'));
   const plaza = graph.edges.filter(e => e.pisteRef === '120');
-  assert.deepEqual(plaza.map(e => [e.srcWayId, e.kind, e.color]), [[1561504846, 'piste', 'black']]);
-  // The operator publishes a 573 m drop.
-  assert(Math.abs(plaza[0].dropM + 573) < 15, String(plaza[0].dropM));
-  assert(graph.edges.some(e => e.pisteRef === '112' && e.to === plaza[0].from));
-  const station = graph.edges.find(e => e.kind === 'lift' && e.liftWayId === 223679396 && !e.isDownload)!.from;
-  assert(graph.edges.some(e => e.from === plaza[0].to && e.to === station));
+  assert.equal(plaza.length, 2);
+  assert(plaza.every(e => e.srcWayId === 1561504846 && e.kind === 'piste' && e.color === 'black'));
+  const [upper, lower] = plaza[0].to === plaza[1].from ? plaza : [plaza[1], plaza[0]];
+  assert.equal(upper.to, lower.from);
+  // The operator publishes a 573 m drop over 1682 m.
+  const drop = upper.dropM + lower.dropM;
+  assert(Math.abs(drop + 573) < 15, String(drop));
+  const flat = Math.sqrt((upper.lengthM + lower.lengthM) ** 2 - drop ** 2);
+  assert(Math.abs(flat - 1682) < 60, String(flat));
+  assert(graph.edges.some(e => e.pisteRef === '112' && e.to === upper.from));
+  const lift = (way: number) => graph.edges.find(e => e.kind === 'lift' && e.liftWayId === way && !e.isDownload)!;
+  assert(graph.edges.some(e => e.from === lower.to && e.to === lift(223679396).from));
+  // Skiers leaving the gondola at Puza dai Fo can start here too, without a climb.
+  const entrance = graph.edges.find(e => e.from === lift(242496883).to && e.to === lower.from);
+  assert(entrance && entrance.lengthM < 50);
+  const height = (id: string) => graph.nodes.find(n => n.id === id)!.point.ele!;
+  assert(Math.abs(height(entrance.from) - height(entrance.to)) < 2);
+  // Two bends: east of the gondola line for most of the way, then across it to the west.
+  const [top, base] = [lift(242496883).geometry.at(-1)!, lift(242496883).geometry[0]];
+  const side = lower.geometry.map(p => ((p.lon - top.lon) * (base.lat - top.lat) - (p.lat - top.lat) * (base.lon - top.lon)) * 77_000 * 111_000 / 1133);
+  assert(Math.max(...side) > 250 && Math.min(...side) < -25, [Math.max(...side), Math.min(...side)].join());
   assert(geo.features.some(({ properties: p }) => p.ref === '120' && p.name === 'Plaza'));
 });

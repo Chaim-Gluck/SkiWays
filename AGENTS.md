@@ -766,6 +766,10 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
   The one exception is an `openedPistes` entry in the resort's override, for a piste the operator
   reports open before OSM drops the tag. Plaza has one since 2026-12-29. The build fails if the way
   disappears; remove the entry once OSM is updated.
+- **A piste drawn in the wrong place can be retraced** with `reviewedPisteLines` in the override. Use
+  Sentinel-2 (free, 10 m pixels, AWS `sentinel-cogs`): a new piste shows as bare ground in autumn
+  and white in winter. OSM's Plaza was up to 150 m off. An operator's panorama is good evidence of
+  the *shape* (it was right about the second bend) but is not to scale and is not ours to copy.
 - **One ride has one queue.** `staysAboard()` in `cost.ts` decides it: pieces of one mapped lift, or
   lifts listed together under `throughRides` in the override (Pinzolo-Campiglio Express: down to
   Plaza, then up, without getting off). `edgeCost` takes the previous edge, the searches keep an
@@ -2946,7 +2950,7 @@ composition and navigation holds. Madonna's route provenance records **retrieval
 a fabricated source-update time; the source ID must never remain hard-coded to Cervinia.
 Source-specific eligibility and reviewed membership remain separate. The trial is partial:
 unclear source identity, whole-run extent, grading and activity cases remain held.
-The expanded Madonna registry covers **56 lifts / 95 pistes, 152 source rows / 518 graph
+The expanded Madonna registry covers **56 lifts / 95 pistes, 152 source rows / 519 graph
 edges** against the 169-row reference snapshot. Two lift entries and twelve piste entries
 are explicitly mapped-layout/section-only, not complete. Of the other 17 entries, 16 are
 activities or composite itineraries; Carlo Magno lacks a routable match. Colarin's

@@ -1066,6 +1066,7 @@
       "heading": "About SkiWays",
       "attribution": "Map data and attribution",
       "osmData": "Pistes, lifts, and map data",
+      "satellite": "Piste lines checked by satellite",
       "baseMaps": "Base maps",
       "baseMapCredits": "Provider credits are shown on the selected base map.",
       "appVersion": "App version",

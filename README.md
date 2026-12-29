@@ -631,6 +631,8 @@ docs/                   speed-model and style references
 - **Ski/route data:** derived from **© OpenStreetMap contributors**, licensed under the
   [Open Database License (ODbL)](https://www.openstreetmap.org/copyright). The compiled
   datasets in `public/resorts/*` are produced from OpenStreetMap via the Overpass API.
+- **Reviewed piste lines:** Madonna's Plaza (120) is traced from Sentinel-2 imagery; contains
+  modified Copernicus Sentinel data 2026.
 - **Base maps:** OpenFreeMap Liberty (OpenStreetMap/OpenMapTiles and Natural Earth),
   OpenTopoMap (CC-BY-SA), and Esri World Imagery - each credited in the in-app map
   attribution control and subject to its provider's terms.

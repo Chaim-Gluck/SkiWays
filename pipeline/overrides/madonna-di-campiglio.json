@@ -22,6 +22,13 @@
   "openedPistes": [
     { "wayId": 1561504846, "why": "Plaza (120), Brenta to the Plaza gondola station. The operator's live piste list reports it open with a season from 25 December 2026 (black, 1682 m, 573 m drop; checked 2026-12-29). The mapped line drops 581 m and ends 12 m from the station. Not checked on the snow. OSM version 4 (2026-12-17) still carries construction:piste:type=downhill." }
   ],
+  "reviewedPisteLines": [
+    {
+      "wayId": 1561504846,
+      "line": [[10.8170197,46.1853768],[10.8170647,46.1854513],[10.817088,46.1856309],[10.8170266,46.1862394],[10.8170531,46.1871165],[10.8170864,46.187296],[10.8171769,46.1874521],[10.8174924,46.187762],[10.8178359,46.188184],[10.8180671,46.1883563],[10.818361,46.1885234],[10.8186237,46.1886295],[10.8189506,46.188719],[10.8199603,46.1888823],[10.820581,46.1890391],[10.820942,46.1891893],[10.8212767,46.1894122],[10.8214067,46.1895448],[10.8214826,46.1896786],[10.8216602,46.1902607],[10.821755,46.1907318],[10.822174,46.1916476],[10.8221658,46.1918052],[10.8218219,46.1928907],[10.8216409,46.1940118],[10.8215878,46.1941493],[10.8214127,46.1943117],[10.8207057,46.1947413],[10.8203936,46.1949837],[10.8202239,46.1951888],[10.8200112,46.1956197],[10.8198859,46.1958017],[10.8191003,46.1964879],[10.8189016,46.1967161],[10.8189073,46.1968253],[10.8191892,46.1971411],[10.8193662,46.1975314],[10.8194923,46.1976557],[10.8196063,46.1977003]],
+      "why": "Plaza (120). OSM's 11-point line is up to about 150 m off, through forest. Traced from Copernicus Sentinel-2 pictures of 2026-09-04 (cleared ground) and 2026-12-16 (snow); 10 m pixels, so expect about 10 m accuracy. Length 1658 m against the operator's 1682 m, with the second bend under the gondola that the operator's map also shows."
+    }
+  ],
   "throughRides": [
     { "wayIds": [242496883, 223679396, 223679392], "why": "Pinzolo-Campiglio Express: skiers stay in the same cabin through Plaza and Colarin, so only the first boarding has a wait. Reported by the user, who knows the lift." }
   ],
@@ -89,9 +96,25 @@
       "pisteRef": "109",
       "node": "x109apex",
       "radius": 20
+    },
+    {
+      "at": [
+        10.8174924,
+        46.187762
+      ],
+      "pisteRef": "120",
+      "node": "x120station",
+      "radius": 5
     }
   ],
   "addConnectors": [
+    {
+      "from": "n2499552153",
+      "to": "x120station",
+      "kind": "flat_traverse",
+      "bidirectional": true,
+      "_why": "Puza dai Fo station to Plaza: the same Sentinel-2 pictures show one continuous cleared, snow-covered area from the station and the foot of Brenta onto Plaza. Joined where Plaza is level with the station (1671 m), 35 m away."
+    },
     {
       "from": "n4575134569",
       "to": "x109apex",

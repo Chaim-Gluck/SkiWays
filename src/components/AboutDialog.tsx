@@ -61,6 +61,7 @@ export function AboutDialog({ open, onClose, back, dir, version, centerOnMap }: 
             sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
             <bdi>© OpenStreetMap</bdi><OpenInNewIcon aria-hidden sx={{ fontSize: 14 }} />
           </Link>} detail={t('app.about.osmData')} />
+          <PlanRow label={t('app.about.satellite')} detail={<bdi>Contains modified Copernicus Sentinel data 2026</bdi>} />
           <PlanRow label={t('app.about.baseMaps')} detail={t('app.about.baseMapCredits')} />
         </PlanRows>
       ) : (

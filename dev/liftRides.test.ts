@@ -40,14 +40,21 @@ test('the Pinzolo-Campiglio Express is one ride with one wait, in both direction
 
 test('coming back from Pinzolo, a skier can take Plaza instead of the first gondola section', () => {
   const graph = load('madonna-di-campiglio');
-  const plazaTop = graph.edges.find(edge => edge.pisteRef === '120')!.from;
-  const start = graph.edges.find(edge => edge.pisteRef === '112' && edge.to === plazaTop)!.from;
+  const first = graph.edges.filter(edge => edge.liftWayId === 242496883);
+  const station = first.find(edge => !edge.isDownload)!.to;
+  const plazaTop = graph.edges.find(edge => edge.pisteRef === '120' && !graph.edges.some(other => other.pisteRef === '120' && other.to === edge.from))!.from;
+  const brentaTop = graph.edges.find(edge => edge.pisteRef === '112' && edge.to === plazaTop)!.from;
   const end = graph.edges.find(edge => edge.liftWayId === 223679392 && !edge.isDownload)!.to;
-  const refs = (maxDifficulty: 'red' | 'black') => planRoutes(graph, { resortId: graph.resortId, fromNodeId: start, toNodeId: end, timing: { mode: 'now' },
-    prefs: { ...DEFAULT_PREFERENCES, maxDifficulty }, closedKeys: [] }, START).routes
-    .map(({ steps, stats }) => [steps.some(step => step.ref === '120'), stats.liftCount]);
-  assert.deepEqual(refs('black').map(([plaza, lifts]) => [plaza, lifts]).sort(), [[false, 1], [true, 1]]);
-  assert(refs('red').length > 0 && refs('red').every(([plaza]) => !plaza));
+  const firstSection = new Set(first.map(edge => edge.id));
+  for (const from of [station, brentaTop]) {
+    const options = (maxDifficulty: 'red' | 'black') => planRoutes(graph, { resortId: graph.resortId, fromNodeId: from, toNodeId: end, timing: { mode: 'now' },
+      prefs: { ...DEFAULT_PREFERENCES, maxDifficulty }, closedKeys: [] }, START).routes
+      .map(({ legs, steps, stats }) => ({ gondola: legs.some(leg => firstSection.has(leg.edgeId)), plaza: steps.some(step => step.ref === '120'), lifts: stats.liftCount }));
+    const black = options('black');
+    assert(black.some(({ gondola, plaza, lifts }) => !gondola && plaza && lifts === 1), from);
+    assert(black.some(({ gondola, lifts }) => gondola && lifts === 1), from);
+    assert(options('red').length > 0 && options('red').every(({ gondola, plaza }) => gondola && !plaza), from);
+  }
 });
 
 const node = (id: string, i: number): GraphNode => ({ id, kind: 'lift_station', point: { lon: 10 + i / 100, lat: 46, ele: 1000 + i * 100 } });

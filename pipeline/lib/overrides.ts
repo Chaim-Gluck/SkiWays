@@ -57,6 +57,11 @@ export interface Overrides {
    * keeps winning for every other piste. Remove an entry once the source drops the tag.
    */
   openedPistes?: { wayId: number; why: string }[];
+  /**
+   * A traced line for a piste the source draws in the wrong place. Its two end nodes stay, so its
+   * junctions do too. Trace only from evidence we may use, never from an operator's drawing.
+   */
+  reviewedPisteLines?: { wayId: number; line: [lon: number, lat: number][]; why: string }[];
   /** Differently named lifts that skiers ride through without getting off, in order of travel. */
   throughRides?: { wayIds: number[]; why: string }[];
   /** Preserve manual closures for a renamed lift or piste with an exact source way and current key. */

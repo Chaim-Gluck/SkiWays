@@ -48,6 +48,12 @@ async function buildResort(resort: Resort, opts: { refresh: boolean; ttlDays: nu
   const opened = new Set(ov?.openedPistes?.map(piste => piste.wayId));
   const osm = await fetchResortOsm(resort, { ...opts, opened });
   for (const id of opened) if (!osm.pistes.some(way => way.id === id)) throw new Error(`Reviewed open piste w${id} is not in the source`);
+  for (const { wayId, line } of ov?.reviewedPisteLines ?? []) {
+    const way = osm.pistes.find(piste => piste.id === wayId);
+    if (!way) throw new Error(`Reviewed piste line: w${wayId} is not in the source`);
+    way.geometry = [way.geometry[0], ...line.slice(1, -1).map(([lon, lat]) => ({ lon, lat })), way.geometry.at(-1)!];
+    way.nodes = [way.nodes[0], ...line.slice(1, -1).map((_, i) => -(wayId * 1000 + i + 1)), way.nodes.at(-1)!];
+  }
   console.log(`  pistes=${osm.pistes.length} lifts=${osm.lifts.length}`);
   if (osm.pistes.length === 0 && osm.lifts.length === 0) {
     console.warn('  no data returned; skipping.');

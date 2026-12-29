@@ -98,8 +98,8 @@ test('explicit review accounts for all 169 rows without overlapping closure edge
   assert.equal(result.reviewedItems.filter(item => item.mappedSectionsOnly).length, 14);
   assert.equal(result.reviewedItems.flatMap(item => item.rowIds).length, 152);
   assert.equal(result.unreviewedCount, 17);
-  assert.equal(result.closedEdgeIds.length, 518);
-  assert.equal(result.reviewedItems.reduce((sum, item) => sum + item.edgeIds.length, 0), 518);
+  assert.equal(result.closedEdgeIds.length, 519);
+  assert.equal(result.reviewedItems.reduce((sum, item) => sum + item.edgeIds.length, 0), 519);
   assert.deepEqual(result.closedKeys, result.closedEdgeIds.map(id => `edge:${id}`));
   assert.deepEqual(Object.fromEntries(['activity', 'identity', 'extent', 'unmapped', 'grade'].map(reason =>
     [reason, result.heldItems.filter(item => item.reason === reason).length])), {

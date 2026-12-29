@@ -18,16 +18,16 @@
     "timezone": "Europe/Rome",
     "infoUrl": "https://www.campigliodolomiti.it/en/"
   },
-  "generatedAt": "2026-12-29T09:21:08.626Z",
+  "generatedAt": "2026-12-29T10:44:09.180Z",
   "stats": {
     "resortId": "madonna-di-campiglio",
-    "nodeCount": 419,
-    "edgeCount": 992,
-    "pisteEdges": 433,
+    "nodeCount": 420,
+    "edgeCount": 995,
+    "pisteEdges": 434,
     "liftEdges": 82,
-    "connectorEdges": 477,
+    "connectorEdges": 479,
     "meaningfulPoints": 238,
-    "reachableFromLifts": 419,
+    "reachableFromLifts": 420,
     "unreachableNodes": 0,
     "warningsByCode": {
       "missing_opening_hours": 62,
