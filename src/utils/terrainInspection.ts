@@ -129,6 +129,33 @@ export function terrainCandidates(edges: readonly GraphEdge[], tap: TerrainTap):
     });
 }
 
+/**
+ * The stretch around the tapped piece, up to where another piste, a lift or a fork of this one meets it.
+ * Undefined when that is the whole piste, so there is nothing to choose.
+ */
+export function terrainPart(edges: readonly GraphEdge[], selection: TerrainSelection): { ids: string[]; lengthM: number } | undefined {
+  const { edge: tapped, edges: group, key } = selection;
+  if (tapped.kind !== 'piste' || group.length < 2) return undefined;
+  const meets = new Set(edges.flatMap(edge => (edge.kind === 'lift' ? !edge.synthetic && !edge.custom
+    : inspectable(edge) && terrainKey(edge) !== key) ? [edge.from, edge.to] : []));
+  const part = [tapped];
+  for (const [near, far] of [['from', 'to'], ['to', 'from']] as const) {
+    let node = tapped[near];
+    while (!meets.has(node)) {
+      const next = group.filter(edge => edge[far] === node && !part.includes(edge));
+      const forks = group.filter(edge => edge[near] === node);
+      if (next.length !== 1 || forks.length > 1) break;
+      part.push(next[0]);
+      node = next[0][near];
+    }
+  }
+  if (part.length === group.length) return undefined;
+  // A flat piece can be skied both ways, as a second edge over the same ground.
+  const twins = edges.filter(edge => edge.kind === 'connector' && edge.srcWayId != null && pisteClosureKey(edge) === key
+    && part.some(piece => piece.from === edge.to && piece.to === edge.from));
+  return { ids: [...part, ...twins].map(edge => edge.id), lengthM: part.reduce((sum, edge) => sum + edge.lengthM, 0) };
+}
+
 export function terrainName(edge: GraphEdge): string | undefined {
   const name = edge.kind === 'lift' ? edge.liftName : edge.pisteName;
   const ref = edge.kind === 'lift' ? edge.liftRef : edge.pisteRef;

@@ -2,10 +2,8 @@ import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import Collapse from '@mui/material/Collapse';
-import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import IconButton from '@mui/material/IconButton';
 import MenuItem from '@mui/material/MenuItem';
@@ -121,18 +119,15 @@ export function ResortStatusReport({ areas, rows, busy, warning, placeholder, in
       {detail && (
         <PlanDialog open compact id={`${id}-detail`} onClose={closeDetail} title={t('statusReport.terrainDetails')}>
           <DialogContent aria-label={t('statusReport.itemDetails', { name: bidiName(label(detail)) })}
-            sx={{ display: 'grid', gap: 1, px: 1.75, pt: 0.5, overflowWrap: 'anywhere' }}>
-            <PlanFeature compact label={t('liveStatus.operatorReport')} title={<bdi>{label(detail)}</bdi>}
+            sx={{ display: 'grid', gap: 1, px: 1.75, pt: 0.5, pb: 1.75, overflowWrap: 'anywhere' }}>
+            <PlanFeature compact title={<bdi>{label(detail)}</bdi>}
               hint={<bdi>{areas.find(entry => entry.id === detail.area)?.name}</bdi>} />
             <PlanRows>
               <PlanRow label={t('statusReport.reportedStatus')} trailing={<StatusChip row={detail} />} />
-              <PlanRow label={updated ?? t('statusReport.updateTimeUnknown')} />
+              {updated && <PlanRow label={updated} />}
             </PlanRows>
             <Box sx={{ display: 'grid', gap: 0.5, fontSize: '0.75rem', lineHeight: 1.45, color: 'text.secondary' }}>{detail.details}</Box>
           </DialogContent>
-          <DialogActions sx={{ justifyContent: 'flex-start', px: 1.75 }}>
-            <Button onClick={closeDetail}>{t('statusReport.back')}</Button>
-          </DialogActions>
         </PlanDialog>
       )}
     </Box>

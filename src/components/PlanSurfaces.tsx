@@ -58,12 +58,21 @@ export function PlanRows({ children }: { children: ReactNode }) {
   }}>{children}</Box>;
 }
 
+/** The one "opens something" arrow, so rows with and without a value line up. */
+function RowChevron() {
+  return <ChevronRightIcon aria-hidden sx={{
+    fontSize: 16, color: 'text.secondary', flexShrink: 0,
+    transform: theme => theme.direction === 'rtl' ? 'scaleX(-1)' : undefined,
+  }} />;
+}
+
 export function PlanRowValue({ children, chevron }: { children: ReactNode; chevron?: boolean }) {
   return (
     <Box component="span" sx={{
       maxWidth: '45%', textAlign: 'end', overflowWrap: 'anywhere', ...optionBTypography.rowSecondary,
+      ...(chevron && { display: 'inline-flex', alignItems: 'center', gap: 0.5 }),
     }}>
-      {children}{chevron && <span aria-hidden>{' \u203a'}</span>}
+      {chevron ? <><Box component="span" sx={{ minWidth: 0 }}>{children}</Box><RowChevron /></> : children}
     </Box>
   );
 }
@@ -129,10 +138,7 @@ export function PlanRow({ label, detail, leading, trailing, tools, edit, disable
     {edit?.reorder && <Box component="span" aria-hidden sx={{ width: reorderWidth, flexShrink: 0 }} />}
     {edit ? <Typography component="span" variant="caption" color="text.secondary"
       sx={{ width: editWidth, flexShrink: 0, textAlign: 'end' }}>{edit.label}</Typography>
-      : trailing ?? (onClick && !disabled && <ChevronRightIcon aria-hidden sx={{
-      fontSize: 16, color: 'text.secondary', flexShrink: 0,
-      transform: theme => theme.direction === 'rtl' ? 'scaleX(-1)' : undefined,
-    }} />)}
+      : trailing ?? (onClick && !disabled && <RowChevron />)}
   </>;
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', position: edit?.reorder ? 'relative' : undefined }}>

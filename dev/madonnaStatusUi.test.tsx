@@ -71,7 +71,7 @@ test('Closed today puts live refresh before the closure lists and hides it when 
   const active = renderClosed(false);
   assert(active.includes(label));
   assert(active.includes(escaped(en.liveStatus.outageHeading)));
-  assert(active.includes('Manual closures · 1'));
+  assert(active.includes('My changes · 1'));
   assert(!active.includes(escaped(en.closed.manualTip)));
   assert(active.includes('Applied operator closures (1)'));
   assert.match(active, /aria-expanded="false" aria-controls="[^"]+"/);
@@ -248,8 +248,8 @@ test('Madonna keeps every source entry and its published details', async () => {
   assert.equal(rows.length, fixture().items.length);
   assert.deepEqual(rows.filter(row => row.ref === '72').map(row => row.area), ['madonna', 'pinzolo']);
   const lift = reported(rows, "Groste' 1");
-  for (const text of ['Source category', '08:30:00 - 16:30', '21/11/26 - 22/11/26']) assert(lift.text.includes(text), text);
-  assert(reported(rows, "Forest Zip Line Pra' Rodont").text.includes('blank or 00:00'));
+  for (const text of ['08:30:00 - 16:30', '21/11/26 - 22/11/26']) assert(lift.text.includes(text), text);
+  assert(reported(rows, "Forest Zip Line Pra' Rodont").text.includes(en.madonnaPilot.hoursUnknown));
   assert(html.includes('4 lift/service entries and 3 piste/activity entries'));
   assert(html.includes('Source update time unavailable.'));
   assert(!html.includes(escaped(en.madonnaTrial.active)));
@@ -338,7 +338,7 @@ test('a closure that routes ignore says so on the row and explains why in its de
   assert(park.text.includes(escaped(en.madonnaTrial.hold.activity)));
   const applied = rows.find(row => row.id === JSON.stringify(['lift', '2236']))!;
   assert.equal(applied.notApplied, false);
-  assert(renderToStaticMarkup(<>{applied.details}</>).includes(escaped(en.statusTrial.reviewedItem)));
+  assert(renderToStaticMarkup(<>{applied.details}</>).includes(escaped(en.statusReport.matched)));
   assert((await render(fixture(), NOON)).rows.every(row => !row.notApplied));
 });
 

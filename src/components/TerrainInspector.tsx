@@ -5,7 +5,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import { terrainMetrics, terrainName, type TerrainSelection } from '../utils/terrainInspection';
 import { fmtDistance, fmtDurationWithSeconds } from '../utils/format';
 import { GondolaIcon } from './GondolaIcon';
-import { PersonalTerrainActionsDisclosure } from './PersonalTerrainActions';
+import { PersonalTerrainActionsDisclosure, type TerrainOpening } from './PersonalTerrainActions';
 import { PisteDot } from './PisteColorMix';
 import { PlanMetrics, PlanRow, PlanRows } from './PlanSurfaces';
 import { operatorStatusColor, operatorStatusTones } from '../themeStyles';
@@ -17,7 +17,9 @@ interface Props {
   onDismiss: () => void;
   avoided: boolean;
   manualClosed: boolean;
-  reported?: 'closed' | 'preparation' | 'open' | 'partial' | 'unknown';
+  reported?: 'closed' | 'preparation' | 'open' | 'partial' | 'unknown' | 'shared';
+  part?: { closed: boolean; lengthM: number; onToggle: () => void };
+  opening?: TerrainOpening;
   retrievedAt?: string;
   timeZone?: string;
   onAvoid: () => void;
@@ -26,7 +28,7 @@ interface Props {
   dir: 'ltr' | 'rtl';
 }
 
-export function TerrainInspector({ candidates, selected, onSelect, onDismiss, avoided, manualClosed, reported, retrievedAt, timeZone,
+export function TerrainInspector({ candidates, selected, onSelect, onDismiss, avoided, manualClosed, reported, part, opening, retrievedAt, timeZone,
   onAvoid, onCloseToday, mobile, dir }: Props) {
   const { t, i18n } = useTranslation();
   const titleId = useId();
@@ -44,15 +46,14 @@ export function TerrainInspector({ candidates, selected, onSelect, onDismiss, av
     ? selected.edge.openingHours : undefined;
   const reportedTime = retrievedAt && new Intl.DateTimeFormat(i18n.resolvedLanguage, { timeZone, timeStyle: 'short' }).format(new Date(retrievedAt));
   const operatorState = reported === 'unknown' ? undefined : reported;
-  const operatorTone = operatorState === 'preparation' ? 'partial' : operatorState;
+  const operatorTone = operatorState === 'preparation' || operatorState === 'shared' ? 'partial' : operatorState;
   return (
     <Paper component="section" dir={dir} aria-labelledby={titleId} variant="outlined" sx={{
       position: 'absolute', insetInline: 0, mx: 'auto', zIndex: 8, width: 'min(380px, calc(100% - 20px))',
       bottom: mobile ? 'calc(66px + env(safe-area-inset-bottom, 0px))' : 16,
-      maxHeight: '55%', overflow: 'auto', p: 1.25, borderRadius: '15px', boxShadow: 4,
+      maxHeight: '66%', display: 'flex', flexDirection: 'column', borderRadius: '15px', boxShadow: 4,
     }}>
-      <Stack spacing={0.75}>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: 1 }}>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: 1, px: 1.25, pt: 1.25, pb: 0.75, flexShrink: 0 }}>
           <Box sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
             <Typography id={titleId} component="h2" variant="subtitle1" sx={{ fontWeight: 750 }}>
               {selected ? <bdi>{name(selected)}</bdi> : t('terrain.choose')}
@@ -72,6 +73,9 @@ export function TerrainInspector({ candidates, selected, onSelect, onDismiss, av
           </Box>
           <IconButton aria-label={t('common.close')} size="small" onClick={onDismiss}><CloseIcon fontSize="small" /></IconButton>
         </Box>
+      {/* The scrolling part has no background of its own. With the solid card as the scroller, the
+          browser could skip painting a patch of the map beside it and left it black. */}
+      <Stack spacing={0.75} sx={{ px: 1.25, pb: 1.25, minHeight: 0, overflowY: 'auto', '& > *': { flexShrink: 0 } }}>
         {!selected ? (
           <PlanRows>{candidates.map(item => (
             <PlanRow compact key={item.key} label={<bdi>{name(item)}</bdi>} detail={type(item)} leading={glyph(item)}
@@ -88,9 +92,11 @@ export function TerrainInspector({ candidates, selected, onSelect, onDismiss, av
               {t(lift ? 'terrain.stations' : 'terrain.endpoints', { start: elevation(metrics.start), end: elevation(metrics.finish) })}
             </Typography>
           )}
-          {(manualClosed || avoided || operatorState) && (
+          {(manualClosed || part?.closed || opening?.tappedOpen || avoided || operatorState) && (
             <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
               {manualClosed && <Chip size="small" label={t('terrain.closedByYou')} color="error" variant="outlined" />}
+              {part?.closed && !manualClosed && <Chip size="small" label={t('terrain.partClosedByYou')} color="error" variant="outlined" />}
+              {opening?.tappedOpen && <Chip size="small" label={t('terrain.openedByYou')} color="success" variant="outlined" />}
               {avoided && !manualClosed && reported !== 'closed' && reported !== 'preparation' && <Chip size="small" label={t('terrain.avoidedByYou')} />}
               {operatorTone && <Chip size="small" label={t(`terrain.reported.${operatorState}`)}
                 color={operatorStatusColor[operatorTone]} variant="outlined" sx={theme => {
@@ -107,7 +113,8 @@ export function TerrainInspector({ candidates, selected, onSelect, onDismiss, av
           )}
           {hours && <Typography variant="caption" color="text.secondary">{t('terrain.publishedHours', { hours })}</Typography>}
           <PersonalTerrainActionsDisclosure key={selected.key} avoided={avoided} closed={manualClosed}
-            onAvoid={onAvoid} onToggleClosure={onCloseToday} />
+            onAvoid={onAvoid} onToggleClosure={onCloseToday} opening={opening}
+            part={part && { closed: part.closed, length: fmtDistance(part.lengthM), onToggle: part.onToggle }} />
         </>}
       </Stack>
     </Paper>

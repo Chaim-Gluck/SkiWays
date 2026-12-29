@@ -1,7 +1,7 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import type { Theme } from '@mui/material/styles';
 import { useTranslation } from 'react-i18next';
-import { closureLabel, type ClosableItem } from '../routing/closures';
+import { closureLabel, closureRows, type ClosableItem } from '../routing/closures';
 import { tr } from '../utils/text';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
@@ -13,9 +13,7 @@ import FormControlLabel from '@mui/material/FormControlLabel';
 import IconButton from '@mui/material/IconButton';
 import List from '@mui/material/List';
 import ListItem from '@mui/material/ListItem';
-import ListItemButton from '@mui/material/ListItemButton';
 import ListItemText from '@mui/material/ListItemText';
-import ListSubheader from '@mui/material/ListSubheader';
 import Checkbox from '@mui/material/Checkbox';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
@@ -30,7 +28,8 @@ import DownhillSkiingIcon from '@mui/icons-material/DownhillSkiing';
 import { bidiName } from '../utils/format';
 import type { ReactNode } from 'react';
 import { PisteDot } from './PisteColorMix';
-import { PlanDialog, PlanFeature } from './PlanSurfaces';
+import { ClosureSign } from './ClosureSign';
+import { PlanDialog, PlanFeature, PlanRow, PlanRows } from './PlanSurfaces';
 import { optionBPanelPalette } from '../themeStyles';
 import { panelTabsSx } from './panelStyles';
 
@@ -45,9 +44,17 @@ interface Props {
   /** Every named lift and run in the resort, so anything can be closed without routing over it. */
   closable: ClosableItem[];
   onClose: (item: ClosableItem) => void;
-  onReopen: (key: string) => void;
+  /** Closed pieces of a piste, by their closure key. */
+  parts?: ReadonlyMap<string, ClosableItem>;
+  /** Pieces of reported closures the skier marked open. */
+  openedKeys?: readonly string[];
+  openedParts?: ReadonlyMap<string, ClosableItem>;
+  /** Closure keys of pistes that still have something closed beside the opened part. */
+  partlyOpened?: ReadonlySet<string>;
+  onRemoveOpened?: (keys: readonly string[]) => void;
+  onReopen: (keys: readonly string[]) => void;
   onReopenAll: () => void;
-  onLocate: (key: string) => void;
+  onLocate: (keys: readonly string[]) => void;
   liveStatusRefresh?: { refresh: () => void; busy: boolean };
   operatorReport?: ReactNode;
   reportedClosures?: readonly { id: string; name: string; kind: 'lift' | 'piste'; state?: string }[];
@@ -55,6 +62,9 @@ interface Props {
   liveStatusApplied?: boolean;
   waitingForLiveStatus?: boolean;
 }
+
+const NO_PARTS: ReadonlyMap<string, ClosableItem> = new Map();
+const NO_KEYS: readonly string[] = [];
 
 function ClosureItemLabel({ item }: { item: ClosableItem }) {
   const { t } = useTranslation();
@@ -130,7 +140,7 @@ function groupOf(key: string): 'lift' | 'piste' | 'other' {
 
 /** Switches between the resort report and the user's manual closures when live status is enabled. */
 export function ClosedPanel({
-  closedKeys, resortName, closable, onClose, onReopen, onReopenAll, onLocate,
+  closedKeys, resortName, closable, parts = NO_PARTS, openedKeys = NO_KEYS, openedParts = NO_PARTS, partlyOpened, onRemoveOpened, onClose, onReopen, onReopenAll, onLocate,
   liveStatusRefresh, operatorReport,
   reportedClosures = [], localStatusTrial = false, liveStatusApplied = false, waitingForLiveStatus = false,
 }: Props) {
@@ -166,21 +176,24 @@ export function ClosedPanel({
       {reportedClosures.map(item => (
         <ListItem key={item.id} disableGutters sx={{ gap: 1 }}>
           <ListItemText primary={<bdi>{item.name}</bdi>} slotProps={{ primary: { variant: 'body2' } }} />
-          <Chip size="small" variant="outlined" color={item.state === 'partial' || item.state === 'preparation' ? 'warning' : 'error'}
-            label={t(item.state === 'partial' ? 'madonnaPilot.partialOpen'
+          <Chip size="small" variant="outlined" color={item.state === 'partial' || item.state === 'shared' || item.state === 'preparation' ? 'warning' : 'error'}
+            label={t(item.state === 'shared' ? 'statusReport.partlyClosed' : item.state === 'partial' ? 'madonnaPilot.partialOpen'
               : item.state === 'preparation' ? 'statusReport.preparation' : 'statusPilot.state.closed')} />
         </ListItem>
       ))}
     </List>
   );
 
-  // Keep the manual closures together, rather than separating lifts and pistes into their own tabs.
-  const groups = useMemo(() => ([
-    { id: 'lift' as const, title: t('closed.groupLifts'), keys: closedKeys.filter((k) => groupOf(k) === 'lift') },
-    { id: 'piste' as const, title: t('closed.groupRuns'), keys: closedKeys.filter((k) => groupOf(k) === 'piste') },
-    { id: 'other' as const, title: t('closed.groupOther'), keys: closedKeys.filter((k) => groupOf(k) === 'other') },
-  ].filter((g) => g.keys.length)), [closedKeys, t]);
-  const manualTotal = closedKeys.length.toLocaleString(i18n.resolvedLanguage);
+  const rows = useMemo(() => closureRows(closedKeys, parts), [closedKeys, parts]);
+  const openedRows = useMemo(() => closureRows(openedKeys, openedParts), [openedKeys, openedParts]);
+  // One list, each row with the map's own sign: marks to open first, then closed lifts and pistes.
+  const changes = useMemo(() => {
+    const order = ['lift', 'piste', 'other'];
+    const closures = rows.map(({ key, keys, part }) => ({ key, keys, item: part ?? itemsByKey.get(key), part: !!part, opened: false }));
+    closures.sort((a, b) => order.indexOf(a.item?.kind ?? groupOf(a.key)) - order.indexOf(b.item?.kind ?? groupOf(b.key)));
+    return [...openedRows.map(({ key, keys, part }) => ({ key, keys, item: part, part: !!part && !!partlyOpened?.has(part.key), opened: true })), ...closures];
+  }, [rows, openedRows, itemsByKey, partlyOpened]);
+  const manualTotal = changes.length.toLocaleString(i18n.resolvedLanguage);
   const appliedClosures = localStatusTrial && !waitingForLiveStatus && (!operatorReport || liveStatusApplied) && (
         <Box sx={{ mb: 0.75 }}>
           {collapsibleOperatorSummary ? (
@@ -223,11 +236,11 @@ export function ClosedPanel({
               sx={[panelTabsSx, { flex: 1, minWidth: 0, mb: 0 }]}>
               <Tab id={`${tabsId}-report`} aria-controls={reportPanelId} value="report" label={t('liveStatus.reportTab')} />
               <Tab id={`${tabsId}-manual`} aria-controls={manualPanelId} value="manual"
-                label={t(closedKeys.length ? 'closed.manualCount' : 'closed.manualTab', { total: manualTotal })} />
+                label={t(changes.length ? 'closed.manualCount' : 'closed.manualTab', { total: manualTotal })} />
             </Tabs>
             {liveStatusRefresh && (
-              <IconButton aria-label={t('statusPilot.refresh')} title={t('statusPilot.refresh')} disabled={liveStatusRefresh.busy || manualActive}
-                sx={{ width: 44, height: 44, flexShrink: 0, color: 'text.secondary', visibility: manualActive ? 'hidden' : 'visible' }}
+              <IconButton aria-label={t('statusPilot.refresh')} title={t('statusPilot.refresh')} disabled={liveStatusRefresh.busy}
+                sx={{ width: 44, height: 44, flexShrink: 0, color: 'text.secondary' }}
                 onClick={liveStatusRefresh.refresh}>
                 {liveStatusRefresh.busy ? <CircularProgress size={16} color="inherit" aria-hidden /> : <RefreshIcon fontSize="small" />}
               </IconButton>
@@ -270,58 +283,31 @@ export function ClosedPanel({
           <Button size="small" variant="outlined" startIcon={<DownhillSkiingIcon />} disabled={!runs.length} aria-haspopup="dialog"
             onClick={() => setPicker('piste')}>{t('closed.addRun')}</Button>
         </Box>
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
-          {t('terrain.dailyHelp')}
-        </Typography>
       </Box>
       {manualActive && picker && <ClosurePickerDialog key={picker} kind={picker} items={picker === 'lift' ? lifts : runs}
-        closed={closed} onPick={onClose} onUnpick={onReopen} onDone={() => setPicker(null)} />}
+        closed={closed} onPick={onClose} onUnpick={key => onReopen([key])} onDone={() => setPicker(null)} />}
 
-      {closedKeys.length === 0 ? (
-        <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('closed.manualEmpty', {
-          defaultValue: 'No manual closures. This does not confirm that terrain is open.',
-        })}</Typography>
+      {changes.length === 0 ? (
+        <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('closed.manualEmpty')}</Typography>
       ) : (
         <>
-          <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 0.5 }}>
-            <Button size="small" sx={textActionSx} onClick={onReopenAll}>{t(localStatusTrial ? 'statusTrial.clearManual' : 'closed.reopenAll')}</Button>
+          <PlanRows>{changes.map(({ key, keys, item, part, opened }) => {
+            const name = item?.label ?? tr(t, closureLabel(key));
+            const kind = !item ? undefined : item.kind === 'piste' ? t(`color.${item.color ?? 'unknown'}`)
+              : item.liftType ? t(`liftType.${item.liftType}`) : t('closed.groupLifts');
+            return (
+              <PlanRow compact key={key} leading={<ClosureSign opened={opened} />} label={<bdi>{name}</bdi>} trailing={false}
+                detail={[t(opened ? 'closed.stateOpened' : 'closed.stateClosed'), part && t('closed.partOnly'), kind].filter(Boolean).join(' \u00b7 ')}
+                onClick={() => onLocate(keys)}
+                tools={<Button size="small" sx={[textActionSx, { minHeight: 44, me: 0.5, flexShrink: 0 }]}
+                  onClick={() => opened ? onRemoveOpened?.(keys) : onReopen(keys)} aria-label={t('closed.undoItem', { name: bidiName(name) })}>
+                  {t('closed.undo')}</Button>} />
+            );
+          })}</PlanRows>
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mt: 0.5, minHeight: 38 }}>
+            <Typography variant="caption" color="text.secondary">{t('terrain.dailyHelp')}</Typography>
+            {changes.length > 1 && <Button size="small" sx={[textActionSx, { flexShrink: 0, me: 0.5 }]} onClick={onReopenAll}>{t('closed.undoAll')}</Button>}
           </Box>
-          <List dense disablePadding sx={{ bgcolor: 'var(--panel2, var(--mui-palette-action-hover))', borderRadius: '12px', overflow: 'hidden' }}>
-            {groups.map((g) => [
-              // A lone group would be a header stating what the only section is - pure noise.
-              groups.length > 1 ? (
-                <ListSubheader
-                  key={`h-${g.id}`}
-                  disableGutters
-                  disableSticky
-                  sx={{ bgcolor: 'transparent', px: 1.25, pt: 0.5, lineHeight: 1.8, fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '.04em' }}
-                >
-                  {g.title}
-                </ListSubheader>
-              ) : null,
-              ...g.keys.map((key) => {
-                const item = itemsByKey.get(key);
-                return (
-                  <ListItem key={key} disablePadding divider sx={{ gap: 0.25, pe: 0.5 }}>
-                    <ListItemButton component="button" type="button" sx={{
-                      borderRadius: 1, minWidth: 0, textAlign: 'start', py: 1, px: 1.25,
-                      '& .MuiTypography-body2': { fontSize: '0.8125rem', fontWeight: 710, lineHeight: 1.45 },
-                      '& .MuiTypography-caption': { fontSize: '0.6875rem', lineHeight: 1.45, color: 'text.secondary' },
-                    }}
-                      onClick={() => onLocate(key)} title={t('common.showOnMap')}>
-                      {item ? <ClosureItemLabel item={item} /> : (
-                        <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{tr(t, closureLabel(key))}</Typography>
-                      )}
-                    </ListItemButton>
-                    <Button size="small" sx={[textActionSx, { minHeight: 44 }]} onClick={() => onReopen(key)}
-                      title={t('closed.reopen')} aria-label={t('closed.reopenItem', {
-                        name: bidiName(item?.label ?? tr(t, closureLabel(key))), defaultValue: 'Reopen {{name}}',
-                      })}>{t('closed.reopenAction', { defaultValue: 'Reopen' })}</Button>
-                  </ListItem>
-                );
-              }),
-            ])}
-          </List>
         </>
       )}
       </Box>

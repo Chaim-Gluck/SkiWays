@@ -449,6 +449,7 @@ export interface RouteWarning {
     | 'above_preferred_color'
     | 'questionable_edge'
     | 'off_piste'
+    | 'marked_open'
     | 'custom_edge';
   message: TextRef;
 }

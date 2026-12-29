@@ -37,6 +37,7 @@ export function RoutePlanningNotices({ route }: { route: Route }) {
   const closed = warnings.filter(warning => warning.code === 'lift_closed');
   const closing = warnings.filter(warning => warning.code === 'lift_closing_soon');
   const offPiste = warnings.filter(warning => warning.code === 'off_piste');
+  const markedOpen = warnings.filter(warning => warning.code === 'marked_open');
   const unverifiedConnection = warnings.some(warning => warning.code === 'questionable_edge')
     || route.legs.some(leg => leg.synthetic && !leg.custom);
   const status = route.stats.operatingStatus;
@@ -51,7 +52,7 @@ export function RoutePlanningNotices({ route }: { route: Route }) {
     : t(unknownHours.some(({ message }) => typeof message.params?.name !== 'string')
       ? 'app.notes.checkNamedAndOtherHours' : 'app.notes.checkNamedHours', { names: namedLifts });
   const messages = [...new Set([
-    ...[...closed, ...closing, ...offPiste].map(warning => tr(t, warning.message)),
+    ...[...closed, ...closing, ...markedOpen, ...offPiste].map(warning => tr(t, warning.message)),
     unverifiedConnection && t('app.notes.verifyConnection'),
     status && (!status.applied || usesReportedOpening) && tr(t, status.notice),
     route.legs.some(leg => leg.kind === 'lift' && leg.isDownload) && t('route.liftDownhill'),
@@ -60,6 +61,7 @@ export function RoutePlanningNotices({ route }: { route: Route }) {
 
   if (!messages.length) return null;
   const summaryKeys = safetyCueKeys(route);
+  if (markedOpen.length) summaryKeys.push('app.notes.markedOpen');
   if (unverifiedConnection) summaryKeys.push('app.notes.unverifiedConnection');
   const summary = summaryKeys.length
     ? new Intl.ListFormat(i18n.resolvedLanguage ?? i18n.language).format(summaryKeys.map(key => t(key)))

@@ -17,14 +17,15 @@ export function ListedStatusReport({ resort, trial }: {
   const overdue = !!life && !previous && now >= life.freshUntil;
   const retained = overdue || (!!life && !previous && !!error);
   const reviewed = new Set(trial.assessment.reviewedItems.map(item => item.sourceId));
+  const shared = new Set(previous ? [] : trial.assessment.reviewedItems.flatMap(item => item.inferredPisteAccessEdgeIds?.length ? [item.sourceId] : []));
   const disagreeing = new Set(trial.assessment.heldItems.flatMap(item => item.reason === 'peers-disagree' ? [item.sourceId] : []));
   const format = new Intl.DateTimeFormat(i18n.language, { timeZone: 'Europe/Rome', dateStyle: 'short', timeStyle: 'short' });
   const clock = (iso: string) => format.format(new Date(iso));
 
   const rows = visible && visible.rows.map((row): StatusReportRow => ({
     id: row.id, area: row.area, kind: row.kind, ref: null, name: row.name,
-    tone: row.status === 'preparation' ? 'partial' : row.status,
-    status: t((previous || overdue) && row.status !== 'unknown' ? `statusReport.previous.${row.status}`
+    tone: row.status === 'preparation' || shared.has(row.id) ? 'partial' : row.status,
+    status: t(shared.has(row.id) ? 'statusReport.partlyClosed' : (previous || overdue) && row.status !== 'unknown' ? `statusReport.previous.${row.status}`
       : row.status === 'preparation' ? 'statusReport.preparation' : `statusPilot.state.${row.status}`),
     notApplied: (row.status === 'closed' || (row.status === 'preparation' && !overdue)) && !previous && !reviewed.has(row.id),
     details: <>
@@ -33,7 +34,7 @@ export function ListedStatusReport({ resort, trial }: {
       {row.hours && <span>{t('madonnaPilot.hours', { value: row.hours })}</span>}
       {row.status === 'preparation' && !previous && !overdue && <span>{t('listedStatus.preparation')}</span>}
       <span>{t(previous ? 'sellaStatus.previousNotice' : !trial.usableReport ? 'listedStatus.displayOnly'
-        : reviewed.has(row.id) ? 'statusReport.matched'
+        : shared.has(row.id) ? 'madonnaPilot.inferredPisteAccessDetail' : reviewed.has(row.id) ? 'statusReport.matched'
           : disagreeing.has(row.id) ? 'sellaStatus.disagreeingClosure' : 'sellaStatus.unmatchedClosure')}</span>
     </>,
   }));

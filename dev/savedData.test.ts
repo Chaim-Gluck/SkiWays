@@ -6,7 +6,7 @@ import { graphWithRouteStart } from '../src/routing/routeStart';
 import { matchSavedPlacePin, resolveSavedPlace, savedPlaceAnchorForPoint } from '../src/routing/savedPlace';
 import { emptyMeasured } from '../src/state/measuredSpeeds';
 import { backupAllowsOffPiste, decodeSavedBackup, encodeSavedBackup, savedChanges } from '../src/state/savedBackup';
-import { readClosureRecord, resortDate, resortMidnight } from '../src/state/closures';
+import { markRecord, NO_MARKS, nextDayOpening, openingClock, readMarks, resortDate } from '../src/state/closures';
 import { applyBrowserSavedChanges, browserRecords, migrateSavedRecords, SAVED_KEYS } from '../src/state/savedStorage';
 import type { GraphEdge, ResortGraph } from '../src/types/domain';
 
@@ -111,13 +111,35 @@ test('daily manual marks follow the resort date across DST and migrate undated m
   const id = 'madonna-di-campiglio';
   const at = Date.parse('2026-10-24T22:10:00Z');
   assert.equal(resortDate(id, at), '2026-10-25');
-  const midnight = resortMidnight(id, at);
-  assert.equal(new Date(midnight).toISOString(), '2026-10-25T23:00:00.000Z');
-  assert.equal(resortDate(id, midnight - 1), '2026-10-25');
-  assert.equal(resortDate(id, midnight), '2026-10-26');
-  assert.deepEqual(readClosureRecord(['lift:Example', 'lift:Example'], resortDate(id, at)), {
-    day: '2026-10-25', keys: ['lift:Example'],
-  });
+  // The clocks change that night; the mark still ends at opening time on the 26th.
+  const opening = nextDayOpening(id, at);
+  assert.equal(new Date(opening).toISOString(), '2026-10-26T07:30:00.000Z');
+  assert.deepEqual(readMarks(['lift:Example', 'lift:Example'], id, at), { closed: { 'lift:Example': opening }, opened: {} });
+});
+
+test('marks last past midnight until the next opening, each with its own end', () => {
+  const id = 'madonna-di-campiglio';
+  const evening = Date.parse('2026-12-29T20:00:00Z');
+  const clock = openingClock(id, Date.parse('2026-12-30T06:45:00Z'));
+  assert.deepEqual(clock, { hour: 7, minute: 45 });
+  const until = nextDayOpening(id, evening, clock);
+  assert.equal(new Date(until).toISOString(), '2026-12-30T06:45:00.000Z');
+  // Made before opening, a mark lasts through that whole day.
+  const early = nextDayOpening(id, Date.parse('2026-12-30T06:00:00Z'), clock);
+  assert.equal(new Date(early).toISOString(), '2026-12-31T06:45:00.000Z');
+  const saved = JSON.parse(JSON.stringify(markRecord({ closed: { 'piste:45~Genziana': until, 'edge:e62': early }, opened: { 'edge:e177': until } })));
+  const keys = (at: string) => { const marks = readMarks(saved, id, Date.parse(at)); return [Object.keys(marks.closed), Object.keys(marks.opened)]; };
+  assert.deepEqual(keys('2026-12-30T00:30:00Z'), [['piste:45~Genziana', 'edge:e62'], ['edge:e177']]);
+  assert.deepEqual(keys('2026-12-30T06:45:00Z'), [['edge:e62'], []]);
+  assert.deepEqual(keys('2026-12-31T06:45:00Z'), [[], []]);
+  // Closures saved by the previous version keep their day, now until the opening after it.
+  const old = { day: '2026-12-29', keys: ['lift:Example'] };
+  assert.deepEqual(Object.keys(readMarks(old, id, Date.parse('2026-12-30T07:29:00Z')).closed), ['lift:Example']);
+  assert.deepEqual(readMarks(old, id, Date.parse('2026-12-30T07:30:00Z')), NO_MARKS);
+  for (const bad of [{ version: 2, closed: { nonsense: until }, opened: {} }, { version: 2, closed: {}, opened: { 'lift:Example': until } },
+    { version: 2, closed: { 'lift:Example': 'soon' }, opened: {} }]) assert.throws(() => readMarks(bad, id, evening), /Invalid/);
+  // An edited file can't keep a mark alive for weeks.
+  assert(readMarks({ version: 2, closed: { 'lift:Example': evening * 2 }, opened: {} }, id, evening).closed['lift:Example'] < evening + 37 * 3_600_000);
 });
 
 test('backup never restores expired marks and resets avoided terrain separately', () => {
@@ -127,7 +149,7 @@ test('backup never restores expired marks and resets avoided terrain separately'
     data: { [closure]: ['lift:Yesterday'], [avoided]: ['piste:18~Meadow'] },
   }));
   assert.deepEqual(backup.groups, ['closures', 'avoided']);
-  assert.deepEqual(JSON.parse(backup.records[closure]), { day: resortDate(resortId), keys: [] });
+  assert.deepEqual(JSON.parse(backup.records[closure]), markRecord(NO_MARKS));
   assert.deepEqual(savedChanges(backup.records, ['avoided']), { [avoided]: null });
   assert.deepEqual(savedChanges({}, ['avoided'], decodeSavedBackup(encodeSavedBackup(backup.records))), {
     [avoided]: JSON.stringify(['piste:18~Meadow']),

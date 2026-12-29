@@ -7,7 +7,8 @@ import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import CloseIcon from '@mui/icons-material/Close';
 import LegendToggleIcon from '@mui/icons-material/LegendToggle';
-import { CLOSURE_BADGE, MAP_INK, PISTE_INK } from './mapInk';
+import { ClosureSign } from './ClosureSign';
+import { MAP_INK, PISTE_INK } from './mapInk';
 import { mapControlButtonSx } from './panelStyles';
 
 const DIFFICULTIES = ['green', 'blue', 'red', 'black'] as const;
@@ -19,25 +20,18 @@ const LINE_STYLES = [
   ['custom', MAP_INK.custom],
 ] as const;
 
-function LineSample({ color, dash, route, closed }: { color: string; dash?: number[]; route?: boolean; closed?: boolean }) {
+function LineSample({ color, dash, route, closed, opened }: { color: string; dash?: number[]; route?: boolean; closed?: boolean; opened?: boolean }) {
   const dashArray = dash?.map(value => value * 2.6).join(' ');
-  const { size, radius, ringWidth, crossWidth, fill } = CLOSURE_BADGE;
-  const center = size / 2;
-  const lo = center - radius / 2;
-  const hi = center + radius / 2;
   return (
     <Box aria-hidden="true" sx={{ width: 32, height: 16, flex: '0 0 32px', display: 'grid', placeItems: 'center' }}>
       <svg width="32" height="16" viewBox="0 0 32 16">
         {color === PISTE_INK.black && !dash && <path d="M2 8h28" stroke="#fff" strokeWidth="5" strokeLinecap="round" opacity=".8" />}
-        <path d="M2 8h28" stroke={color} strokeWidth={route ? 9 : 3}
+        <path d="M2 8h28" stroke={color} strokeWidth={route ? 9 : closed ? 4.5 : 3}
           strokeDasharray={dashArray} strokeLinecap={dash ? 'butt' : 'round'} opacity={route ? 0.72 : 1} />
         {route && <path d="M2 8h28" stroke={PISTE_INK.blue} strokeWidth="3" strokeLinecap="round" />}
-        {closed && (
-          <svg x="8" y="0" width="16" height="16" viewBox={`0 0 ${size} ${size}`} stroke={MAP_INK.closed.color}>
-            <circle cx={center} cy={center} r={radius} fill={fill} strokeWidth={ringWidth} />
-            <path d={`M${lo} ${lo}L${hi} ${hi} M${hi} ${lo}L${lo} ${hi}`}
-              fill="none" strokeWidth={crossWidth} strokeLinecap="round" />
-          </svg>
+        {closed && <path d="M2 8h28" stroke={MAP_INK.closed.fill} strokeWidth="2" strokeLinecap="round" />}
+        {(closed || opened) && (
+          <ClosureSign opened={opened} x="8" y="0" width="16" height="16" />
         )}
       </svg>
     </Box>
@@ -100,7 +94,8 @@ export function Legend() {
             <Box component="section" aria-label={t('legend.groups.routeStatus')} sx={{ ...sectionSx, mb: 0 }}>
               <Typography component="h3" variant="caption" sx={{ fontWeight: 800 }}>{t('legend.groups.routeStatus')}</Typography>
               <Box sx={rowSx}><LineSample color={MAP_INK.route} route /><Typography variant="caption">{t('legend.rows.route')}</Typography></Box>
-              <Box sx={rowSx}><LineSample {...MAP_INK.closed} closed /><Typography variant="caption">{t('legend.rows.closed')}</Typography></Box>
+              <Box sx={rowSx}><LineSample color={PISTE_INK.blue} closed /><Typography variant="caption">{t('legend.rows.closed')}</Typography></Box>
+              <Box sx={rowSx}><LineSample color={PISTE_INK.blue} opened /><Typography variant="caption">{t('legend.rows.opened')}</Typography></Box>
             </Box>
           </Box>
     </Paper>

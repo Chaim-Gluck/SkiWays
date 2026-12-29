@@ -18,17 +18,19 @@ export function SellaStatusReport({ preview, routingAvailable = false, reviewedI
   const previous = !!visible && (!life || now >= life.validUntil);
   const retained = !!life && !previous && (!!error || now >= life.freshUntil);
   const reviewed = new Set(reviewedItems.map(item => item.sourceId));
+  const shared = new Set(reviewedItems.flatMap(item => item.inferredPisteAccessEdgeIds?.length ? [item.sourceId] : []));
   const disagreeing = new Set(heldItems.flatMap(item => item.reason === 'peers-disagree' ? [item.sourceId] : []));
   const retrieved = visible && new Intl.DateTimeFormat(i18n.language, {
     timeZone: 'Europe/Rome', dateStyle: 'short', timeStyle: 'short',
   }).format(new Date(visible.retrievedAt));
 
   const rows = visible && visible.rows.map((row): StatusReportRow => ({
-    id: row.id, area: row.sector, kind: row.kind === 'lift' ? 'lift' : 'piste', ref: row.ref, name: row.name, tone: row.status,
-    status: t(previous && row.status !== 'unknown' ? `statusReport.previous.${row.status}` : `statusPilot.state.${row.status}`),
+    id: row.id, area: row.sector, kind: row.kind === 'lift' ? 'lift' : 'piste', ref: row.ref, name: row.name,
+    tone: shared.has(row.id) && !previous ? 'partial' : row.status,
+    status: t(shared.has(row.id) && !previous ? 'statusReport.partlyClosed' : previous && row.status !== 'unknown' ? `statusReport.previous.${row.status}` : `statusPilot.state.${row.status}`),
     notApplied: row.status === 'closed' && !previous && !reviewed.has(row.id),
     details: <span>{t(previous ? 'sellaStatus.previousNotice' : !routingAvailable ? 'sellaStatus.displayOnly'
-      : reviewed.has(row.id) ? 'statusReport.matched'
+      : shared.has(row.id) ? 'madonnaPilot.inferredPisteAccessDetail' : reviewed.has(row.id) ? 'statusReport.matched'
         : disagreeing.has(row.id) ? 'sellaStatus.disagreeingClosure' : 'sellaStatus.unmatchedClosure')}</span>,
   }));
 

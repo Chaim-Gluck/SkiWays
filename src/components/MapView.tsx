@@ -22,10 +22,12 @@ import SatelliteAltIcon from '@mui/icons-material/SatelliteAlt';
 import { Legend } from './Legend';
 import { mapControlButtonSx } from './panelStyles';
 import { TERRAIN_MIN_ZOOM, TERRAIN_TAP_ZOOM, terrainHits, TERRAIN_TAP_RADIUS, type TerrainTap, type TerrainHit } from '../utils/terrainInspection';
+import { joinLines } from '../utils/joinLines';
+import type { ClosedLine } from '../routing/closures';
 import { routeDirectionLines } from '../utils/routeDirection';
 import { openingView } from '../utils/openingView';
 import {
-  CLOSURE_BADGE, LIFT_WIDTH, MAP_INK, MARKED_PISTE_FILTER, PISTE_INK, PISTE_WIDTH,
+  CLOSED_EDGE_WIDTH, CLOSED_FILL_WIDTH, CLOSURE_BADGE, LIFT_WIDTH, MAP_INK, MARKED_PISTE_FILTER, PISTE_INK, PISTE_WIDTH,
   ROUTE_CASING_WIDTH, ROUTE_CHEVRON_SPACING, SATELLITE_PISTE_CASING_WIDTH,
 } from './mapInk';
 import { pinEl, pinOffset, LINK_PIN_SCALE } from './pinGlyphs';
@@ -315,7 +317,7 @@ function arrowImage(double: boolean): ImageData {
  * rather than placed once: a single badge mid-run disappears the moment you zoom past it, which is
  * the same defect that made `line-center` wrong for lift labels.
  */
-function closedImage(): ImageData {
+function closedImage(opened = false): ImageData {
   const { size, radius, ringWidth, crossWidth, fill } = CLOSURE_BADGE;
   const c = document.createElement('canvas');
   c.width = size;
@@ -327,16 +329,23 @@ function closedImage(): ImageData {
   ctx.fillStyle = fill;
   ctx.fill();
   ctx.lineWidth = ringWidth;
-  ctx.strokeStyle = MAP_INK.closed.color;
+  ctx.strokeStyle = opened ? MAP_INK.opened.color : MAP_INK.closed.color;
   ctx.stroke();
   ctx.lineCap = 'round';
   ctx.lineWidth = crossWidth;
   const d = radius * 0.5;
   ctx.beginPath();
-  ctx.moveTo(cx - d, cx - d);
-  ctx.lineTo(cx + d, cx + d);
-  ctx.moveTo(cx + d, cx - d);
-  ctx.lineTo(cx - d, cx + d);
+  if (opened) {
+    ctx.lineJoin = 'round';
+    ctx.moveTo(cx - d, cx + d * 0.05);
+    ctx.lineTo(cx - d * 0.25, cx + d * 0.75);
+    ctx.lineTo(cx + d, cx - d * 0.7);
+  } else {
+    ctx.moveTo(cx - d, cx - d);
+    ctx.lineTo(cx + d, cx + d);
+    ctx.moveTo(cx + d, cx - d);
+    ctx.lineTo(cx - d, cx + d);
+  }
   ctx.stroke();
   return ctx.getImageData(0, 0, size, size);
 }
@@ -363,6 +372,44 @@ function linesFC(lines: readonly [number, number][][] | undefined): GeoFeatureCo
       type: 'Feature',
       properties: {},
       geometry: { type: 'LineString', coordinates: coords },
+    })),
+  } as unknown as GeoFeatureCollection;
+}
+
+/** Closed stretches, joined so the signs are evenly spaced along the whole closure. */
+function closedFC(lines: readonly ClosedLine[] | undefined): GeoFeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: joinLines(lines ?? []).map(({ kind, color, label, coords }) => ({
+      type: 'Feature', properties: { kind, color, label }, geometry: { type: 'LineString', coordinates: coords },
+    })),
+  } as unknown as GeoFeatureCollection;
+}
+
+/** The drawn pistes joined by number, so a number can sit anywhere along the piste. */
+function pisteNamesFC(pistes: GeoFeatureCollection): GeoFeatureCollection {
+  const named = pistes.features.flatMap(feature => {
+    const { geometry } = feature;
+    const properties: typeof feature.properties & { offPiste?: boolean } = feature.properties;
+    const label = properties.ref || properties.name;
+    return properties.kind === 'piste' && label && geometry.type === 'LineString'
+      ? [{ key: `${label}|${!!properties.offPiste}`, label, offPiste: !!properties.offPiste, coords: geometry.coordinates as [number, number][] }] : [];
+  });
+  return {
+    type: 'FeatureCollection',
+    features: joinLines(named).map(({ label, offPiste, coords }) => ({
+      type: 'Feature', properties: { kind: 'piste', label, offPiste }, geometry: { type: 'LineString', coordinates: coords },
+    })),
+  } as unknown as GeoFeatureCollection;
+}
+
+function liftNamesFC(lifts: GeoFeatureCollection): GeoFeatureCollection {
+  const named = lifts.features.flatMap(({ properties: { name }, geometry }) => name && geometry.type === 'LineString'
+    ? [{ key: name, coords: geometry.coordinates as [number, number][] }] : []);
+  return {
+    type: 'FeatureCollection',
+    features: joinLines(named).map(({ key, coords }) => ({
+      type: 'Feature', properties: { kind: 'lift', name: key }, geometry: { type: 'LineString', coordinates: coords },
     })),
   } as unknown as GeoFeatureCollection;
 }
@@ -454,8 +501,11 @@ const RESORT_DETAIL_LAYERS = [
   'pistes-line',
   'pistes-offpiste-line',
   'lifts-line',
+  'closed-edge',
   'closed-line',
   'closed-badges',
+  'closed-lift-badges',
+  'opened-badges',
 ];
 
 /** Build the resort-marker GeoJSON; multi-country resorts are grouped by their first country. */
@@ -509,11 +559,13 @@ interface MapViewProps {
   linkTo: LonLat | null;
   focusGeometry: [number, number][] | null;
   /**
-   * Geometry of every currently-closed run/lift, one polyline each. Drawn as a red dashed overlay
+   * Every currently-closed run/lift piece. Drawn hollow, in its own colour,
    * with repeating ⊘ badges so the map agrees with the closures the user has marked — without it,
    * closing a run changed the routing silently and the map still showed it as skiable.
    */
-  closedGeometry?: [number, number][][];
+  closedGeometry?: ClosedLine[];
+  /** Reported closures the skier marked open: drawn as open, with a green tick to show whose word it is. */
+  openedGeometry?: ClosedLine[];
   /** `branches` share the name but aren't part of the line the card describes. */
   terrainSelection?: { point: LonLat; kind: string; lines: [number, number][][]; branches: [number, number][][] };
   onInspectTerrain?: (tap: TerrainTap) => void;
@@ -576,7 +628,7 @@ function openingViewFor(map: maplibregl.Map | null, lines: [number, number][][])
 
 export function MapView({
   center, zoom, geo, routeFC, selectedRange, from, to, waypoints, iconicWaypoints,
-  linkFrom, linkTo, focusGeometry, closedGeometry, fitRequest, inspectionPoint, onMapClick, previewSkipBoundary,
+  linkFrom, linkTo, focusGeometry, closedGeometry, openedGeometry, fitRequest, inspectionPoint, onMapClick, previewSkipBoundary,
   terrainSelection, onInspectTerrain, onInspectionZoomOut, avoidedLabels,
   userPosition, following, navigationActive, nav, navLabel, navHeadingUp, resorts, selectedResortId, onSelectResort, positionSimulated = false,
   globalView = false, onEnterGlobalView, resortFrameSeq = 0, opening, allowOffPiste = false,
@@ -628,6 +680,8 @@ export function MapView({
   geoRef.current = geo;
   const closedGeoRef = useRef(closedGeometry);
   closedGeoRef.current = closedGeometry;
+  const openedGeoRef = useRef(openedGeometry);
+  openedGeoRef.current = openedGeometry;
   const routeRef = useRef(routeFC);
   routeRef.current = routeFC;
   const stepRef = useRef(selectedRange);
@@ -1018,10 +1072,11 @@ export function MapView({
         },
       });
 
+      map.addSource('piste-names', { type: 'geojson', data: EMPTY_FC });
       map.addLayer({
         id: 'piste-labels',
         type: 'symbol',
-        source: 'pistes',
+        source: 'piste-names',
         filter: ['==', ['get', 'kind'], 'piste'],
         minzoom: 12,
         layout: {
@@ -1030,11 +1085,12 @@ export function MapView({
           // per screen width, so a run crossing the view often carried no name at all and the user
           // had to zoom OUT to identify it — the opposite of what zooming in is for. Collision still
           // culls the surplus, so a tighter spacing only buys more chances for one to survive.
-          'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 12, 400, 14, 300, 17, 200],
-          'text-field': ['coalesce', ['get', 'ref'], ['get', 'name'], ''],
+          'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 12, 90, 14, 130, 17, 180],
+          'text-padding': 0,
+          'text-field': ['get', 'label'],
           'text-font': ['Noto Sans Bold'],
           'text-size': ['interpolate', ['linear'], ['zoom'], 12, 11, 17, 13],
-          'text-max-angle': 40,
+          'text-max-angle': 75,
         },
         paint: {
           'text-color': '#0b1622',
@@ -1042,61 +1098,92 @@ export function MapView({
           'text-halo-width': 1.8,
         },
       });
+      map.addSource('lift-names', { type: 'geojson', data: EMPTY_FC });
       map.addLayer({
         id: 'lift-labels',
         type: 'symbol',
-        source: 'lifts',
+        source: 'lift-names',
         minzoom: 12,
         layout: {
           // NOT 'line-center'. That places exactly ONE label per lift, at its midpoint, so zooming
           // in until the midpoint left the viewport made the lift's name vanish entirely — you had
           // to zoom out to read it. Repeating along the line keeps a name on screen at any zoom.
           'symbol-placement': 'line',
-          'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 12, 400, 14, 300, 17, 200],
-          'text-field': ['coalesce', ['get', 'name'], ''],
+          'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 12, 120, 14, 180, 17, 250],
+          'text-padding': 0,
+          'text-field': ['get', 'name'],
           'text-font': ['Noto Sans Bold'],
           'text-size': ['interpolate', ['linear'], ['zoom'], 12, 11, 17, 13],
           'text-max-angle': 40,
         },
         paint: {
-          'text-color': '#4a148c',
+          'text-color': MAP_INK.lift.text,
           'text-halo-color': '#ffffff',
           'text-halo-width': 1.8,
         },
       });
 
       // --- Closed runs and lifts. Marking something closed changed routing but drew nothing, so
-      // the map contradicted the user's own input. Two layers: a red dashed overlay that shows the
-      // whole extent of what is shut, and repeating ⊘ badges that survive any zoom level. Added
+      // the map contradicted the user's own input. The line is redrawn hollow in its own colour, so a
+      // closed red piste can't pass for an open one and its difficulty still shows, with repeating
+      // ⊘ badges that survive any zoom level. Added
       // after the piste/lift layers so they sit on top of them, but before the route and navigation
       // layers, which must stay the most prominent thing on the map.
       if (!map.hasImage('closed-x')) map.addImage('closed-x', closedImage(), { pixelRatio: 2 });
       map.addSource('closed', { type: 'geojson', data: EMPTY_FC });
+      if (!map.hasImage('opened-check')) map.addImage('opened-check', closedImage(true), { pixelRatio: 2 });
+      map.addSource('opened', { type: 'geojson', data: EMPTY_FC });
+      map.addLayer({
+        id: 'closed-edge',
+        type: 'line',
+        source: 'closed',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': ['case', ['==', ['get', 'kind'], 'lift'], MAP_INK.lift.color,
+            ['has', 'color'], SLOPE_COLOR_EXPR, MAP_INK.closed.unnamed],
+          'line-width': CLOSED_EDGE_WIDTH,
+        },
+      }, 'piste-arrows');
       map.addLayer({
         id: 'closed-line',
         type: 'line',
         source: 'closed',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': MAP_INK.closed.color,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 12, 2.5, 17, 5],
+          'line-color': MAP_INK.closed.fill,
+          'line-width': CLOSED_FILL_WIDTH,
           'line-opacity': 0.9,
-          'line-dasharray': MAP_INK.closed.dash,
         },
-      });
-      map.addLayer({
-        id: 'closed-badges',
+      }, 'piste-arrows');
+      for (const [id, source, lift] of [
+        ['opened-badges', 'opened', false], ['closed-badges', 'closed', false], ['closed-lift-badges', 'closed', true],
+      ] as const) map.addLayer({
+        id,
         type: 'symbol',
-        source: 'closed',
+        source,
+        filter: [lift ? '==' : '!=', ['get', 'kind'], 'lift'],
         layout: {
           'symbol-placement': 'line',
-          'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 12, 160, 17, 110],
-          'icon-image': 'closed-x',
-          'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.55, 17, 0.9],
-          // A closure is a safety statement, so it must never be culled by label collision.
+          'symbol-spacing': lift ? ['interpolate', ['linear'], ['zoom'], 12, 160, 17, 230]
+            : ['interpolate', ['linear'], ['zoom'], 12, 95, 17, 130],
+          // The signs would push the number or name off the line, so it travels with them.
+          'icon-rotation-alignment': 'viewport',
+          'text-rotation-alignment': 'viewport',
+          'text-field': ['coalesce', ['get', 'label'], ''],
+          'text-font': ['Noto Sans Bold'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 12, 11, 17, 13],
+          'text-anchor': 'left',
+          'text-offset': [0.85, 0],
+          // Upright, so a bend in the piste is no reason to drop the sign.
+          'text-max-angle': 180,
+          'text-optional': true,
+          'icon-image': source === 'opened' ? 'opened-check' : 'closed-x',
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.85, 17, 1.05],
+          // A closure is a safety statement, so it must never be culled by label collision. Numbers
+          // elsewhere make room for the sign instead.
           'icon-allow-overlap': true,
-          'icon-ignore-placement': true,
         },
+        paint: { 'text-color': lift ? MAP_INK.lift.text : '#0b1622', 'text-halo-color': '#ffffff', 'text-halo-width': 1.8 },
       });
 
       // --- Resort overview markers: one dot + label per resort, shown only when zoomed out.
@@ -1157,14 +1244,19 @@ export function MapView({
       map.on('mouseleave', 'resort-flags', () => { map.getCanvas().style.cursor = ''; });
 
       // Apply whatever data is current now (fixes blank-on-first-load).
-      (map.getSource('pistes') as maplibregl.GeoJSONSource).setData(splitPistes(geoRef.current) as never);
+      const pistes = splitPistes(geoRef.current);
+      (map.getSource('pistes') as maplibregl.GeoJSONSource).setData(pistes as never);
+      (map.getSource('piste-names') as maplibregl.GeoJSONSource).setData(pisteNamesFC(pistes) as never);
       (map.getSource('areas') as maplibregl.GeoJSONSource).setData(splitAreas(geoRef.current) as never);
-      (map.getSource('lifts') as maplibregl.GeoJSONSource).setData(splitLifts(geoRef.current) as never);
+      const lifts = splitLifts(geoRef.current);
+      (map.getSource('lifts') as maplibregl.GeoJSONSource).setData(lifts as never);
+      (map.getSource('lift-names') as maplibregl.GeoJSONSource).setData(liftNamesFC(lifts) as never);
       (map.getSource('resorts') as maplibregl.GeoJSONSource).setData(
         resortsFC(resortsRef.current ?? [], selectedResortIdRef.current) as never,
       );
       (map.getSource('route') as maplibregl.GeoJSONSource).setData((routeRef.current ?? EMPTY_FC) as never);
-      (map.getSource('closed') as maplibregl.GeoJSONSource).setData(linesFC(closedGeoRef.current) as never);
+      (map.getSource('closed') as maplibregl.GeoJSONSource).setData(closedFC(closedGeoRef.current) as never);
+      (map.getSource('opened') as maplibregl.GeoJSONSource).setData(closedFC(openedGeoRef.current) as never);
       map.setFilter('route-step', rangeFilter(stepRef.current));
       setLoaded(true);
     });
@@ -1262,16 +1354,21 @@ export function MapView({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !loaded) return;
-    (map.getSource('pistes') as maplibregl.GeoJSONSource | undefined)?.setData(splitPistes(geo) as never);
+    const pistes = splitPistes(geo);
+    (map.getSource('pistes') as maplibregl.GeoJSONSource | undefined)?.setData(pistes as never);
+    (map.getSource('piste-names') as maplibregl.GeoJSONSource | undefined)?.setData(pisteNamesFC(pistes) as never);
     (map.getSource('areas') as maplibregl.GeoJSONSource | undefined)?.setData(splitAreas(geo) as never);
-    (map.getSource('lifts') as maplibregl.GeoJSONSource | undefined)?.setData(splitLifts(geo) as never);
+    const lifts = splitLifts(geo);
+    (map.getSource('lifts') as maplibregl.GeoJSONSource | undefined)?.setData(lifts as never);
+    (map.getSource('lift-names') as maplibregl.GeoJSONSource | undefined)?.setData(liftNamesFC(lifts) as never);
   }, [geo, loaded]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !loaded) return;
-    (map.getSource('closed') as maplibregl.GeoJSONSource | undefined)?.setData(linesFC(closedGeometry) as never);
-  }, [closedGeometry, loaded]);
+    (map.getSource('closed') as maplibregl.GeoJSONSource | undefined)?.setData(closedFC(closedGeometry) as never);
+    (map.getSource('opened') as maplibregl.GeoJSONSource | undefined)?.setData(closedFC(openedGeometry) as never);
+  }, [closedGeometry, openedGeometry, loaded]);
 
   useEffect(() => {
     const map = mapRef.current;

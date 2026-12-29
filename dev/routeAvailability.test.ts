@@ -59,6 +59,9 @@ test('manual decisions win, expired or arrive-by reports add no restrictions, an
   const source = { enabled: true, eligible: true, validUntil: START.getTime() + 1000, keys: ['edge:bc'] };
   assert.deepEqual(mergeCurrentClosures(manual, source, 'now', START.getTime()), ['piste:1~First', 'edge:bc']);
   assert.deepEqual(mergeCurrentClosures([], source, 'now', START.getTime()), ['edge:bc']);
+  // The skier's open mark beats the report, but never the skier's own closure.
+  assert.deepEqual(mergeCurrentClosures([], { ...source, opened: ['edge:bc'] }, 'now', START.getTime()), []);
+  assert.deepEqual(mergeCurrentClosures(['edge:bc'], { ...source, opened: ['edge:bc'] }, 'now', START.getTime()), ['edge:bc']);
   assert.deepEqual(mergeCurrentClosures(manual, { ...source, keys: [] }, 'now', START.getTime()), manual);
   assert.deepEqual(mergeCurrentClosures(manual, source, 'arrive_by', START.getTime()), manual);
   assert.deepEqual(mergeCurrentClosures(manual, source, 'now', source.validUntil - 1), ['piste:1~First', 'edge:bc']);

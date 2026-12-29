@@ -13,6 +13,8 @@ export type CerviniaEligibilityReason =
   | 'ready' | 'no-report' | 'no-graph' | 'invalid-time' | 'future-time' | 'forecast' | 'different-day';
 
 export interface ReviewedCerviniaItem {
+  /** Never inferred for this DEV-only source. */
+  inferredPisteAccessEdgeIds?: undefined;
   sourceId: string;
   name: string;
   kind: 'lift' | 'piste';

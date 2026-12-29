@@ -427,8 +427,9 @@ test('a reviewed partial-closure boundary preserves only the marked Nambino acce
   const nambino = row('2295', { rawStatus: 'Parzialmente aperto', rawCode: '1', note: 'tratto finale chiuso' });
   const patascoss = row('2308', { rawStatus: 'Aperto', rawCode: '1' });
   const open = assessMadonnaRouting(report([nambino, patascoss]), shipped, NOW);
-  assert.deepEqual([...trialOpenEvidence(open, true).pisteAccess], ['e347']);
-  assert.deepEqual(open.closedEdgeIds, ['e344', 'e345', 'e346', 'e348', 'e404', 'e405']);
+  // Only the final section is shut, so the way down to the open piece is open as well.
+  assert.deepEqual([...trialOpenEvidence(open, true).pisteAccess], ['e344', 'e345', 'e346', 'e347']);
+  assert.deepEqual(open.closedEdgeIds, ['e348', 'e404', 'e405']);
   const chain = ['e347', 'e445'].map(id => shipped.edges.find(edge => edge.id === id)!);
   const prefs: Preferences = { ...DEFAULT_PREFERENCES, maxDifficulty: 'red' };
   assert(routeForEdges(shipped, prefs, chain, 'patascoss-access', open.closedKeys, new Date(NOW)));
@@ -469,14 +470,13 @@ test('Genziana keeps only the corroborated lower run-out available and still hon
   assert.equal(routeForEdges(shipped, prefs, chain, 'manual-closure', keys, new Date(NOW)), null);
 });
 
-test('a sole ski-out, a changed note, or missing or closed corroboration never opens a Genziana section', () => {
+test('a changed note, or missing or closed corroboration never opens a Genziana section', () => {
   const partial = row('2263', { rawStatus: 'Aperto', rawCode: '1', note: 'aperto solo il tratto finale' });
   const feeder = row('2264', { rawStatus: 'Aperto', rawCode: '1' });
   for (const rows of [
     [partial],
     [partial, row('2264')],
     [partial, { ...feeder, missing: true, rawStatus: '', rawCode: null }],
-    [row('2263'), feeder],
     [{ ...partial, note: 'aperto solo il tratto iniziale' }, feeder],
   ]) {
     const assessment = assessMadonnaRouting(report(rows), shipped, NOW);
@@ -486,6 +486,8 @@ test('a sole ski-out, a changed note, or missing or closed corroboration never o
   }
   const drift = { ...shipped, edges: shipped.edges.filter(edge => edge.id !== 'e317') };
   assert(assessMadonnaRouting(report([partial, feeder]), drift, NOW).closedEdgeIds.includes('e178'));
+  // A plain closure of #45 can't include the only way out of open #46.
+  assert.deepEqual(assessMadonnaRouting(report([row('2263'), feeder]), shipped, NOW).closedEdgeIds, ['e175', 'e176', 'e177']);
   const expired = assessMadonnaRouting(report([partial, feeder]), shipped, Date.parse('2026-11-18T23:00:00Z'));
   assert.equal(trialOpenEvidence(expired, false).partial.size, 0);
 });
@@ -516,7 +518,7 @@ test('Genziana Express can reach open #48 via its reviewed ski-out without enabl
 
   for (const owner of [partial, closed]) {
     const assessment = assessMadonnaRouting(report([lift, piste, lower, owner]), shipped, NOW);
-    assert.deepEqual(assessment.closedEdgeIds, owner === partial ? ['e176', 'e177'] : ['e176', 'e177', 'e178']);
+    assert.deepEqual(assessment.closedEdgeIds, ['e176', 'e177']);
     const evidence = trialOpenEvidence(assessment, true);
     assert.deepEqual([...evidence.skiOuts], ['e175']);
     assert.deepEqual([...evidence.partial], owner === partial ? ['e178'] : []);
@@ -534,7 +536,6 @@ test('Genziana Express can reach open #48 via its reviewed ski-out without enabl
 
   for (const rows of [
     [lift, closed],
-    [piste, closed],
     [lift, row('2261'), closed],
     [row('2227'), piste, closed],
     [lift, piste, { ...closed, note: 'Chiuso anche il tratto iniziale' }],

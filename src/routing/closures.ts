@@ -82,10 +82,19 @@ interface SharedClosureDisplay {
   shareableClosedEdgeIds: ReadonlySet<string>;
 }
 
+/** A closed stretch as the map draws it. */
+export interface ClosedLine { key: string; kind: 'piste' | 'lift' | 'connector'; color?: GraphEdge['color']; label?: string; coords: [number, number][] }
+
 /** One polyline per affected edge. An eligible open twin affects only display, never routing. */
 export function closedGeometries(
   graph: ResortGraph, closedKeys: Iterable<string>, shared?: SharedClosureDisplay,
 ): [number, number][][] {
+  return closedLines(graph, closedKeys, shared).map(line => line.coords);
+}
+
+export function closedLines(
+  graph: ResortGraph, closedKeys: Iterable<string>, shared?: SharedClosureDisplay,
+): ClosedLine[] {
   const closed = resolveClosedEdgeIds(graph, closedKeys);
   if (closed.size === 0) return [];
   if (shared?.reportedOpenEdgeIds.size && shared.shareableClosedEdgeIds.size) {
@@ -100,7 +109,10 @@ export function closedGeometries(
     }
   }
   return graph.edges.filter(edge => closed.has(edge.id) && edge.geometry.length >= 2)
-    .map(edge => edge.geometry.map(p => [p.lon, p.lat]));
+    .map(edge => ({
+      key: [edge.kind === 'lift' ? liftClosureKey(edge) : pisteClosureKey(edge), edge.color].join('|'),
+      kind: edge.kind, color: edge.color, label: edge.kind === 'lift' ? edge.liftName : edge.pisteRef, coords: edge.geometry.map(p => [p.lon, p.lat]),
+    }));
 }
 
 /**
@@ -121,6 +133,23 @@ export interface ClosableItem {
   label: string;
   color?: GraphEdge['color'];
   liftType?: GraphEdge['liftType'];
+}
+
+/** A closed list row: one lift or piste, or the closed part of a piste, which can be several pieces. */
+export interface ClosureRow { key: string; keys: string[]; part?: ClosableItem }
+
+export function closureRows(keys: readonly string[], parts: ReadonlyMap<string, ClosableItem>): ClosureRow[] {
+  const rows: ClosureRow[] = [];
+  const byPiste = new Map<string, ClosureRow>();
+  for (const key of keys) {
+    const part = parts.get(key);
+    const known = part && byPiste.get(part.key);
+    if (known) { known.keys.push(key); continue; }
+    const row: ClosureRow = { key, keys: [key], ...(part && { part }) };
+    if (part) byPiste.set(part.key, row);
+    rows.push(row);
+  }
+  return rows;
 }
 
 /**

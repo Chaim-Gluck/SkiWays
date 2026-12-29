@@ -2277,8 +2277,8 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
   original caller (`locateClosure`, which just fits bounds) and silently wrong for anything drawn: as
   a LineString it jumps in straight lines between disconnected segments. Measured on Madonna, 2 lift
   closure keys are **4 edges**, so it would have drawn 2 zig-zags between lift bases and tops. Use
-  **`closedGeometries()`** (one polyline per edge) for any visual use. Closed terrain is now rendered
-  (red dashed + repeating ⊘ badges) — before this, closing a run changed routing *silently* while the
+  **`closedLines()`** (one polyline per edge) for any visual use. Closed terrain is now rendered
+  (hollow + repeating ⊘ badges) — before this, closing a run changed routing *silently* while the
   map still drew it as skiable.
 - **Preview mode is a trigger, not a preference, and is never offered to someone who can really be
   followed.** Navigation used to enter and sit on `waiting for location` forever with no exit but
@@ -2672,15 +2672,14 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
   copies, because `resolveClosedEdgeIds` matches the key rather than this list). Measured over all
   18 resorts: 9-181 lifts and 16-393 runs each, with **zero duplicate labels**, so the picker never
   shows two identical rows.
-- **The Closed card is ONE grouped list with multi-select pickers - not tabs, and never filtered on
+- **The Closed card's "My changes" is ONE list with multi-select pickers - not tabs, and never filtered on
   tick.** Three decisions, each the opposite of the obvious one:
-  - **Subheaders, not tabs.** Every other overgrown card here got a tab strip (Preferences, Plan,
+  - **One list, not tabs or subheaders.** Every other overgrown card here got a tab strip (Preferences, Plan,
     This resort), and this one must not: the card's whole job is answering *what is shut right now*,
     so a total you can read at a glance is the feature. Tabs would hide half the answer behind a
-    click and put a count where the items should be. `ListSubheader` per group (Lifts / Runs /
-    Other), and a **lone group draws no subheader at all** - a heading over the only section is
-    noise. Groups come from the key prefix (`groupOf()`), never from a lookup into `closable`, so a
-    key whose item has since vanished from the graph still lands somewhere.
+    click and put a count where the items should be. Each row starts with the map's own sign
+    (`ClosureSign`), and every row says "Undo". Marks to open come first, then closed lifts and pistes,
+    sorted by key prefix (`groupOf()`) so a key whose item has vanished from the graph still shows.
   - **The picker is `multiple` + `disableCloseOnSelect`.** Closing a sector means closing several
     neighbouring runs, and reopening the list for each one is the entire friction the pickers were
     added to remove.
@@ -3082,6 +3081,33 @@ after 12 seconds before the app says live closures are unavailable, then every f
 live navigation (not Preview) it checks every ten minutes while the app is visible. The skier is
 interrupted only when a check succeeds and something ahead on the route is shut; a failed check
 is silent and the last report stays in use.
+
+**A closed piste keeps the parts that open pistes need** (`src/dev/sharedParts.ts`, every live resort).
+Operators close a piste by name, and pistes that merge share one name below. If a piste reported open
+can only be reached or left over closed ground, that ground is likely open. All closed ways are weighed;
+one that would reopen a whole closed piste is dropped, and only what the remaining ways share is opened.
+Madonna 45 with 46-48 open shuts only its middle; 94 open with 89 and 90 closed opens one piece of 89.
+Unknown states, "in preparation", reserved terrain and notes about a section are never evidence. Manual
+closures are never narrowed. The hand-written Madonna rules still run first.
+
+**Madonna's training notes are dated, and can be for tomorrow** (`settleTraining`). "30/12 7.30-13.30
+PARTE BASSA CHIUSA PER ALLENAMENTO" closes the lower part in those hours only. No hours means all day.
+
+**A skier can close just the tapped part of a piste.** `terrainPart` ends it where another piste, a lift
+or a fork meets it. It is saved as `edge:<id>` keys, which is safe because marks are short-lived.
+
+**The skier's marks last until the resort opens the next day** (`ManualMarks`, `state/closures.ts`), each
+with its own end, like the operator's report. One made before opening lasts through that whole day.
+
+**A skier can mark a reported closure open**, pistes only: a lift marked open by mistake could strand
+someone. The mark lifts report closures (`opened` in `mergeCurrentClosures`), never the skier's own, and
+holds only pieces the report shuts now. Once the report stops closing a piece its mark ends, so a later
+closure counts again. "In preparation" can't be marked open. The map shows a green tick instead of the
+closed sign, and a route over it says so (`marked_open`).
+
+**Closed terrain is drawn hollow in its own color**, so red means only the sign. Its number or lift name
+sits beside each sign, because the signs would push it off the line. `joinLines` joins a piste's or lift's
+pieces before labels are placed: the graph cuts them at every junction, and short pieces got no number.
 
 **Operator lists (Verbier first)** share one path, so another resort needs only a page reader
 under `server/`, a fixed URL in `LISTED_SOURCES`, a reviewed registry and an entry in

@@ -4,7 +4,7 @@ import { PISTE_COLOR_ORDER } from '../types/domain';
 import { polylineLength3dM } from '../utils/geo';
 import { MAX_BACKUP_BYTES, savedGroup, SAVED_GROUPS, SAVED_KEYS, type SavedGroup, type SavedRecords } from './savedStorage';
 import { validateSavedPlaces } from './savedPlaces';
-import { isTerrainKey, readClosureRecord, resortDate } from './closures';
+import { isTerrainKey, markRecord, readMarks, resortDate } from './closures';
 
 const format = 'skiways-saved-data';
 const colors = new Set<string>(PISTE_COLOR_ORDER);
@@ -73,10 +73,8 @@ function cleanValue(key: string, value: unknown, legacyTimestamp: number): unkno
   const match = /^skiwaze\.(closures|avoided|customNodes|customEdges)\.(.+)$/.exec(key);
   if (!match || !resortIds.has(match[2])) invalid();
   if (match[1] === 'closures') {
-    const today = resortDate(match[2]);
-    const legacyDay = Number.isFinite(legacyTimestamp) ? resortDate(match[2], legacyTimestamp) : '0000-00-00';
-    const record = readClosureRecord(value, legacyDay);
-    return record.day === today ? record : { day: today, keys: [] };
+    const legacyDay = Number.isFinite(legacyTimestamp) ? resortDate(match[2], legacyTimestamp) : '0001-01-01';
+    return markRecord(readMarks(value, match[2], Date.now(), legacyDay));
   }
   if (!Array.isArray(value) || value.length > 10_000) invalid();
   if (match[1] === 'avoided') {

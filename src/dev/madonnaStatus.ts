@@ -166,24 +166,44 @@ export function madonnaReading(row: MadonnaRow): {
   return { state: 'unknown', issue: 'unrecognized' };
 }
 
-export function trainingClosureWindow(row: MadonnaRow, retrievedAt: string) {
+const TRAINING_NOTE = new RegExp(String.raw`^(\d{1,2})/(\d{1,2})(?:\s+(\d{1,2})[.:](\d{2})\s*[-\u2013]\s*(\d{1,2})[.:](\d{2}))?`
+  + String.raw`\s+(?:(?:parte|tratto)\s+(alta|iniziale|bassa|finale)\s+)?chius[oa]\s+per\s+(?:allenament[oi]|gar[ae])$`, 'i');
+
+/** "30/12 7.30-13.30 PARTE BASSA CHIUSA PER ALLENAMENTO": the day may be ahead, and no hours means all day. */
+function trainingNote(row: MadonnaRow, retrievedAt: string) {
   if (row.kind !== 'piste' || !row.note || row.missing) return null;
-  const match = /^(\d{1,2})\/(\d{1,2})\s+(\d{1,2})[.:](\d{2})\s*[-–]\s*(\d{1,2})[.:](\d{2})\s+chiusa per allenamento$/i.exec(row.note.trim());
+  const match = TRAINING_NOTE.exec(row.note.trim());
   const retrieved = fetchedTimestamp(retrievedAt);
   if (!match || retrieved === null) return null;
-  const [, day, month, startHour, startMinute, endHour, endMinute] = match.map(Number);
-  const local = wallAt(retrieved);
-  if (local.day !== day || local.month !== month) return null;
-  const start = resolveRomeTime({ ...local, hour: startHour, minute: startMinute, second: 0 });
-  const end = resolveRomeTime({ ...local, hour: endHour, minute: endMinute, second: 0 });
-  return start !== null && end !== null && start < end ? { start, end } : null;
+  const [day, month] = [Number(match[1]), Number(match[2])];
+  const allDay = match[3] === undefined;
+  const at = (year: number, hour: number, minute: number, second = 0) => resolveRomeTime({ year, month, day, hour, minute, second });
+  // The note has no year, and the season crosses New Year.
+  const { year } = wallAt(retrieved);
+  const nearest = [year - 1, year, year + 1].flatMap(option => {
+    const noon = at(option, 12, 0);
+    return noon === null ? [] : [{ option, distance: Math.abs(noon - retrieved) }];
+  }).sort((x, y) => x.distance - y.distance)[0]?.option;
+  if (nearest === undefined) return null;
+  const start = allDay ? at(nearest, 0, 0) : at(nearest, Number(match[3]), Number(match[4]));
+  const end = allDay ? at(nearest, 23, 59, 59) : at(nearest, Number(match[5]), Number(match[6]));
+  if (start === null || end === null || start >= end) return null;
+  const part = match[7]?.toLowerCase();
+  return { start, end, part: !part ? null : part === 'alta' || part === 'iniziale' ? 'upper' as const : 'lower' as const };
+}
+
+/** The row as it stands now. Outside its hours a training note says nothing; inside them it is a closure. */
+export function settleTraining(row: MadonnaRow, nowMs: number, retrievedAt: string): MadonnaRow {
+  const training = trainingNote(row, retrievedAt);
+  if (!training) return row;
+  const { note: _note, ...plain } = row;
+  if (nowMs < training.start || nowMs >= training.end || madonnaReading(plain).state === 'unknown') return plain;
+  return training.part ? { ...plain, note: training.part === 'lower' ? 'tratto finale chiuso' : 'tratto iniziale chiuso' }
+    : { ...plain, rawStatus: 'Chiuso', rawCode: '0' };
 }
 
 export function madonnaReadingAt(row: MadonnaRow, nowMs: number, retrievedAt: string) {
-  const reading = madonnaReading(row);
-  const window = trainingClosureWindow(row, retrievedAt);
-  return reading.state !== 'unknown' && window && nowMs >= window.start && nowMs < window.end
-    ? { state: 'closed' as const, issue: null } : reading;
+  return madonnaReading(settleTraining(row, nowMs, retrievedAt));
 }
 
 export function madonnaReportLife(snapshot: MadonnaPreview) {

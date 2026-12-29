@@ -1,7 +1,8 @@
 import type { GraphEdge, GraphNode, ResortGraph } from '../types/domain.ts';
 import { haversineM } from '../utils/geo.ts';
 import { coincidentPisteGroups } from '../routing/closures';
-import { assessMadonnaObservation, madonnaReadingAt, madonnaReportLife, trainingClosureWindow, type MadonnaPreview, type MadonnaRow } from './madonnaStatus.ts';
+import { sharedOpenParts } from './sharedParts';
+import { assessMadonnaObservation, madonnaReading, madonnaReportLife, settleTraining, type MadonnaPreview, type MadonnaRow } from './madonnaStatus.ts';
 import {
   MADONNA_REVIEWED_MAPPINGS, MADONNA_REVIEW_HOLDS,
   type MadonnaReviewedMapping, type MadonnaSourceIdentity,
@@ -152,8 +153,9 @@ function registryForUse(): Registry {
  * result again at use time and use it for an arrive-by plan only up to nextOpening.
  */
 export function assessMadonnaRouting(
-  snapshot: MadonnaPreview | null, graph: ResortGraph | null, nowMs: number,
+  report: MadonnaPreview | null, graph: ResortGraph | null, nowMs: number,
 ): MadonnaRoutingAssessment {
+  const snapshot = report && { ...report, items: report.items.map(row => settleTraining(row, nowMs, report.pageFetchedAt.pistes)) };
   const clock = assessMadonnaObservation(snapshot, nowMs);
   const liftsAt = snapshot ? fetchedTimestamp(snapshot.pageFetchedAt.lifts) : null;
   const pistesAt = snapshot ? fetchedTimestamp(snapshot.pageFetchedAt.pistes) : null;
@@ -216,8 +218,7 @@ export function assessMadonnaRouting(
     }
     // Retained missing metadata is never a vote. One remaining current duplicate can speak alone.
     const current = rows.filter(row => !row.missing);
-    const retrievedAt = snapshot.pageFetchedAt.pistes;
-    const states = current.map(row => madonnaReadingAt(row, nowMs, retrievedAt).state);
+    const states = current.map(row => madonnaReading(row).state);
     const state = states.length && states.every(value => value === states[0]) ? states[0] : 'unknown';
     if (current.length && state === 'unknown') for (const row of current) held.set(row, 'conflict');
     const first = mapping.rows[0];
@@ -227,8 +228,7 @@ export function assessMadonnaRouting(
         sourceId: mapping.sourceId, rowIds: rows.map(row => row.id).sort(), kind: first.kind,
         name: first.kind === 'piste' ? `${first.ref} ${first.name}` : first.name,
         edgeIds: edges.map(edge => edge.id).sort(), state,
-        ...(first.kind === 'piste' && state === 'open' && current.every(row =>
-          !row.note?.trim() || trainingClosureWindow(row, retrievedAt)) ? { canShowSharedOpen: true as const } : {}),
+        ...(first.kind === 'piste' && state === 'open' && current.every(row => !row.note?.trim()) ? { canShowSharedOpen: true as const } : {}),
         ...(first.kind === 'piste' && (state === 'closed' || state === 'partial') && current.every(row => {
           const note = row.note?.trim().toLowerCase();
           return !note || (state === 'partial' && note === 'tratto finale chiuso');
@@ -344,6 +344,48 @@ export function assessMadonnaRouting(
     }
   }
   const closed = new Set([...closedByItem.values()].flatMap(ids => [...ids]));
+  if (closed.size) {
+    const rowsOf = new Map([...groups].map(([mapping, rows]) => [mapping.sourceId, { mapping, rows: rows.filter(row => !row.missing) }]));
+    const parts = sharedOpenParts(graph, reviewedItems.map(item => {
+      const { mapping, rows } = rowsOf.get(item.sourceId)!;
+      const notes = rows.map(row => row.note?.trim().toLowerCase()).filter(Boolean);
+      return {
+        ...item, open: item.state === 'open' && !!item.canShowSharedOpen,
+        // A note that only names an open section doesn't say the rest is out of use.
+        blanket: (item.state === 'closed' || item.state === 'partial') && notes.every(note => note === mapping.reportedRunOut?.note),
+      };
+    }), closed);
+    for (const item of reviewedItems) {
+      const open = parts.get(item.sourceId);
+      if (!open) continue;
+      for (const id of open) { closed.delete(id); closedByItem.get(item.sourceId)?.delete(id); }
+      item.restrictedEdgeIds = [...closedByItem.get(item.sourceId) ?? []].sort();
+      item.inferredPisteAccessEdgeIds = [...new Set([...item.inferredPisteAccessEdgeIds ?? [], ...open])].sort();
+    }
+  }
+  // "Final section closed" and an open piece lower down: everything above that piece is open too. And the reverse.
+  const edgesById = new Map(graph.edges.map(edge => [edge.id, edge]));
+  for (const [mapping, rows] of groups) {
+    const item = reviewedItems.find(entry => entry.sourceId === mapping.sourceId);
+    const notes = new Set(rows.filter(row => !row.missing).map(row => row.note?.trim().toLowerCase()));
+    const upward = notes.has('tratto finale chiuso');
+    if (item?.state !== 'partial' || notes.size !== 1 || (!upward && !notes.has('tratto iniziale chiuso'))) continue;
+    const own = item.edgeIds.map(id => edgesById.get(id)!).filter(edge => edge.kind === 'piste');
+    const open = [...item.inferredPisteAccessEdgeIds ?? []];
+    for (const id of open) {
+      const edge = edgesById.get(id);
+      for (const next of own) {
+        if ((upward ? next.to === edge?.from : next.from === edge?.to) && closedByItem.get(item.sourceId)?.has(next.id)) {
+          closedByItem.get(item.sourceId)!.delete(next.id);
+          open.push(next.id);
+          if (![...closedByItem.values()].some(ids => ids.has(next.id))) closed.delete(next.id);
+        }
+      }
+    }
+    if (!open.length) continue;
+    item.restrictedEdgeIds = [...closedByItem.get(item.sourceId) ?? []].sort();
+    item.inferredPisteAccessEdgeIds = open.sort();
+  }
   if (closed.size) flagBlockedLiftExits(graph, nodes, reviewedItems, closed);
   const closedEdgeIds = [...closed].sort();
   return {

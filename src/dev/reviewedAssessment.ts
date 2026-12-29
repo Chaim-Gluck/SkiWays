@@ -2,6 +2,7 @@ import type { GraphEdge, GraphNode, ResortGraph } from '../types/domain.ts';
 import { resolveReviewedFeature, type ReviewedFeature } from './reviewedFeatures.ts';
 import { resolveReviewedLiftWays, type ReviewedLiftWays } from './reviewedLiftWays.ts';
 import { resolveReviewedOutline, type ReviewedOutline } from './reviewedOutlines.ts';
+import { sharedOpenParts } from './sharedParts.ts';
 import type { TrialAssessment } from './statusTrial.ts';
 
 /** One operator record pinned to the exact mapped terrain it describes. */
@@ -99,7 +100,7 @@ export interface ReviewedAssessment {
  * Apply a reviewed registry to one report. Null means the graph itself is unusable. The caller owns
  * source identity and observation time: `current` says whether this report may close anything now.
  */
-export function assessReviewedRows<R extends { id: string; name: string; status: string }, E extends ReviewedEntry>(
+export function assessReviewedRows<R extends { id: string; name: string; status: string; reserved?: unknown }, E extends ReviewedEntry>(
   sourceRows: readonly R[], graph: ResortGraph | null, resortId: string, registry: ReadonlyMap<string, E>,
   sameSource: (row: R, source: E['source']) => boolean, current: boolean,
 ): ReviewedAssessment | null {
@@ -137,13 +138,24 @@ export function assessReviewedRows<R extends { id: string; name: string; status:
       ...(shut(row.status) ? { canShareClosureOverlay: true as const } : {}),
     });
   }
-  const reviewedItems = reviewed.filter(item => {
+  const matchedItems = reviewed.filter(item => {
     if (item.edgeIds.every(id => owners.get(id)!.size === 1)) return true;
     held.set(item.sourceId, 'conflict');
     return false;
   });
-  const closedEdgeIds = current
-    ? [...new Set(reviewedItems.filter(item => shut(item.state)).flatMap(item => item.edgeIds))].sort() : [];
+  const closed = new Set(current ? matchedItems.filter(item => shut(item.state)).flatMap(item => item.edgeIds) : []);
+  const shared = closed.size ? sharedOpenParts(graph, matchedItems.map(item => ({
+    ...item, open: item.state === 'open',
+    // Terrain kept for training or a race is shut to the public whatever joins it.
+    blanket: item.state === 'closed' && !rows.get(item.sourceId)?.reserved,
+  })), closed) : new Map<string, string[]>();
+  const reviewedItems = matchedItems.map(item => {
+    const open = shared.get(item.sourceId);
+    if (!open) return item;
+    for (const id of open) closed.delete(id);
+    return { ...item, inferredPisteAccessEdgeIds: open };
+  });
+  const closedEdgeIds = [...closed].sort();
   return {
     reviewedItems, closedEdgeIds, closedKeys: closedEdgeIds.map(id => `edge:${id}`),
     heldItems: [...held].map(([sourceId, reason]) => ({ sourceId, reason })),

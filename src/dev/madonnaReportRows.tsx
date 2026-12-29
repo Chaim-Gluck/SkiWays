@@ -15,9 +15,9 @@ export function madonnaReportRows(
     const reading = madonnaReadingAt(row, now, snapshot.pageFetchedAt.pistes);
     const review = ready && trial?.enabled ? reviewedRows.get(row.id) : undefined;
     const inferredSkiOut = !!review?.inferredSkiOutEdgeIds?.length;
+    const partlyClosed = reading.state === 'closed' && !!review?.inferredPisteAccessEdgeIds?.length;
     const restricted = reading.state === 'closed' || reading.state === 'partial';
     const lines = [
-      t('madonnaPilot.sourceType', { value: bidiName(row.sourceType) }),
       reading.issue && t(`statusPilot.issue.${reading.issue}`, {
         code: bidiName(row.rawStatus || row.rawCode || t('statusPilot.state.unknown')),
       }),
@@ -32,14 +32,14 @@ export function madonnaReportRows(
       row.period && !row.missing && t('madonnaPilot.period', { value: bidiName(row.period) }),
       trial?.enabled && t(heldRows.has(row.id) ? `madonnaTrial.hold.${heldRows.get(row.id)}`
         : reviewedRows.get(row.id)?.mappedSectionsOnly ? 'madonnaPilot.mappedSections'
-          : reviewedRows.has(row.id) ? 'statusTrial.reviewedItem' : 'statusTrial.unreviewedItem'),
+          : reviewedRows.has(row.id) ? 'statusReport.matched' : 'statusTrial.unreviewedItem'),
     ].filter((line): line is string => typeof line === 'string' && line !== '');
     return {
       id: row.id, area: row.area, kind: row.kind, ref: row.ref || null, name: row.name, missing: row.missing,
-      tone: inferredSkiOut || review?.skiOutNeedsReview ? 'partial' : reading.state,
+      tone: inferredSkiOut || partlyClosed || review?.skiOutNeedsReview ? 'partial' : reading.state,
       status: t(inferredSkiOut ? 'madonnaPilot.inferredSkiOutLabel'
         : review?.skiOutNeedsReview ? 'madonnaPilot.skiOutUnverified'
-          : !ready && reading.state !== 'unknown' ? `statusReport.previous.${reading.state}`
+          : partlyClosed ? 'statusReport.partlyClosed' : !ready && reading.state !== 'unknown' ? `statusReport.previous.${reading.state}`
             : reading.state === 'partial' ? 'madonnaPilot.partialOpen' : `statusPilot.state.${reading.state}`),
       notApplied: restricted && ready && !!trial?.enabled && trial.usableReport && !review,
       details: lines.map(line => <span key={line}>{line}</span>),

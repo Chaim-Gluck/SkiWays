@@ -83,10 +83,13 @@ import { shouldShowStatusNotice } from './state/statusNotice';
 import { loadCustomEdges, saveCustomEdges } from './state/customEdges';
 import { loadCustomNodes, saveCustomNodes, type CustomNode } from './state/customNodes';
 import { buildEffectiveGraph } from './routing/customGraph';
-import { loadAvoidedTerrain, loadClosures, migrateDailyClosures, resortDate, resortMidnight, saveAvoidedTerrain, saveClosures } from './state/closures';
+import {
+  activeMarks, loadAvoidedTerrain, loadMarks, migrateDailyClosures, nextDayOpening, nextMarkExpiry, NO_MARKS, openingClock,
+  saveAvoidedTerrain, saveMarks, type ManualMarks,
+} from './state/closures';
 import { TerrainInspector } from './components/TerrainInspector';
-import { avoidedTerrainLabels, terrainCandidates, terrainName, type TerrainSelection, type TerrainTap } from './utils/terrainInspection';
-import { closableItems, closedGeometries, closureLabel, geometryForClosure, resolveClosedEdgeIds, type ClosableItem } from './routing/closures';
+import { avoidedTerrainLabels, terrainCandidates, terrainName, terrainPart, type TerrainSelection, type TerrainTap } from './utils/terrainInspection';
+import { closableItems, closedLines, closureLabel, closureRows, edgeClosureKeys, geometryForClosure, pisteClosureKey, resolveClosedEdgeIds, type ClosableItem } from './routing/closures';
 import { mapCenteredSx } from './utils/mapCentered';
 import { nearestNode, nearestResort } from './utils/nearest';
 import { PreviewPrompt, type PreviewReason } from './components/PreviewPrompt';
@@ -301,9 +304,10 @@ export default function App() {
   const [linkFrom, setLinkFrom] = useState<LinkEnd | null>(null);
   const [linkTo, setLinkTo] = useState<LinkEnd | null>(null);
   const [linkPinMode, setLinkPinMode] = useState<'from' | 'to' | null>(null);
-  const [closedKeys, setClosedKeys] = useState<string[]>([]);
-  const closedRef = useRef<string[]>([]);
-  const closureDay = useRef('');
+  const [marks, setMarks] = useState<ManualMarks>(NO_MARKS);
+  const marksRef = useRef<ManualMarks>(NO_MARKS);
+  const closedKeys = useMemo(() => Object.keys(marks.closed), [marks]);
+  const openedKeys = useMemo(() => Object.keys(marks.opened), [marks]);
   const [avoidedKeys, setAvoidedKeys] = useState<string[]>([]);
   const avoidedRef = useRef<string[]>([]);
   const [terrainTap, setTerrainTap] = useState<{ point: LonLat; candidates: TerrainSelection[]; key?: string } | null>(null);
@@ -578,10 +582,8 @@ export default function App() {
     setPlacePin(null);
     setPickingPlacePin(false);
     migrateDailyClosures();
-    const cl = loadClosures(resortId);
-    setClosedKeys(cl);
-    closedRef.current = cl;
-    closureDay.current = resortDate(resortId);
+    marksRef.current = loadMarks(resortId);
+    setMarks(marksRef.current);
     const avoided = loadAvoidedTerrain(resortId);
     avoidedRef.current = avoided;
     setAvoidedKeys(avoided);
@@ -653,9 +655,9 @@ export default function App() {
   const currentClosedKeys = useMemo(
     () => mergeCurrentClosures(closedKeys, {
       enabled: statusTrial.enabled, eligible: statusTrial.usableReport,
-      validUntil: statusTrial.assessment.validUntil, keys: statusTrial.keys,
+      validUntil: statusTrial.assessment.validUntil, keys: statusTrial.keys, opened: openedKeys,
     }, 'now', statusTrial.now),
-    [closedKeys, statusTrial.keys, statusTrial.enabled, statusTrial.usableReport, statusTrial.assessment.validUntil, statusTrial.now],
+    [closedKeys, openedKeys, statusTrial.keys, statusTrial.enabled, statusTrial.usableReport, statusTrial.assessment.validUntil, statusTrial.now],
   );
   const currentClosedEdgeIds = useMemo(
     () => plannerGraph ? resolveClosedEdgeIds(plannerGraph, currentClosedKeys) : new Set<string>(),
@@ -668,7 +670,7 @@ export default function App() {
           ? t('madonnaPilot.mappedClosureName', { name: item.name }) : item.name;
         return { id: item.sourceId, name: item.state === 'partial'
           ? t('madonnaPilot.partialClosureName', { name })
-          : name, kind: item.kind, state: item.state };
+          : name, kind: item.kind, state: item.state === 'closed' && item.inferredPisteAccessEdgeIds?.length ? 'shared' : item.state };
       })
     : [];
   // Navigation looks for a newer report by itself. A failed check stays silent and keeps the last report.
@@ -691,12 +693,15 @@ export default function App() {
     const current = statusTrial.current(mode, at, arriveAt);
     const assessment = current.assessment;
     const operatingStatus = trialProvenance(current, at);
+    const mine = activeMarks(marksRef.current, at);
     return {
+      markedOpen: new Set(current.applied ? current.keys.filter(key => key in mine.opened) : []),
       at, operatingStatus, openEvidence: trialOpenEvidence(assessment, current.applied),
       signature: current.signature, hasOperatorClosures: current.keys.length > 0, hasAvoided: avoidedRef.current.length > 0,
-      closedKeys: mergeCurrentClosures([...(closureDay.current === resortDate(resortId, at) ? closedRef.current : []), ...avoidedRef.current], {
+      closedKeys: mergeCurrentClosures([...Object.keys(mine.closed), ...avoidedRef.current], {
         enabled: current.enabled, eligible: current.applied,
         validUntil: assessment.validUntil, coversArrival: current.applied, keys: current.keys,
+        opened: Object.keys(mine.opened),
       }, mode, at),
     };
   };
@@ -714,9 +719,20 @@ export default function App() {
           ? 'madonnaPilot.inferredSkiOutRoute' : 'madonnaPilot.reportedRunOutRoute' },
     } : context.operatingStatus;
   };
+  const withMarkedOpen = (route: Route, context: ReturnType<typeof planningContext>, edges = edgeMap): Route => {
+    const names = new Set(route.legs.flatMap(leg => {
+      const edge = edges.get(leg.edgeId);
+      return edge && context.markedOpen.has(`edge:${edge.routeStartParentId ?? edge.id}`)
+        ? [terrainName(edge) ?? t('terrain.unnamedPiste')] : [];
+    }));
+    const others = route.warnings.filter(warning => warning.code !== 'marked_open');
+    return !names.size && others.length === route.warnings.length ? route : { ...route, warnings: [...others,
+      ...[...names].map(name => ({ code: 'marked_open' as const, message: { key: 'warn.markedOpen', params: { name } } }))] };
+  };
   const stampRoute = (route: Route, context: ReturnType<typeof planningContext>, edges = edgeMap): Route => {
     const operatingStatus = routeStatus(route.legs.map(leg => leg.edgeId), context, edges);
-    return operatingStatus ? { ...route, stats: { ...route.stats, operatingStatus } } : route;
+    const noted = withMarkedOpen(route, context, edges);
+    return operatingStatus ? { ...noted, stats: { ...noted.stats, operatingStatus } } : noted;
   };
 
   const effectiveGeo = useMemo<GeoFeatureCollection | null>(() => {
@@ -1892,7 +1908,7 @@ export default function App() {
     const effect = plannerGraph && reportEffect(
       plan.routes, resolveClosedEdgeIds(plannerGraph, context.closedKeys), context.openEvidence.open);
     if (plannerGraph && plan.routes.length && !effect) {
-      const next: PlanResult = { ...plan, routes: plan.routes.map(route => ({ ...route, stats: {
+      const next: PlanResult = { ...plan, routes: plan.routes.map(route => ({ ...withMarkedOpen(route, context), stats: {
         ...route.stats, operatingStatus: routeStatus(route.legs.map(leg => leg.edgeId), context),
       } })) };
       planStatusSignature.current = context.signature;
@@ -2169,7 +2185,7 @@ export default function App() {
   };
 
   const longestKey = JSON.stringify([
-    prefs.allowPoling, prefs.maxDifficulty, prefs.allowOffPiste, prefs.avoidSyntheticBridges, closedKeys, avoidedKeys, statusTrial.signature,
+    prefs.allowPoling, prefs.maxDifficulty, prefs.allowOffPiste, prefs.avoidSyntheticBridges, closedKeys, openedKeys, avoidedKeys, statusTrial.signature,
   ]);
   const longestRuns = effectiveGraph?.resortId === resortId && longestResult?.graph === effectiveGraph
     && longestResult.key === longestKey ? longestResult.runs : null;
@@ -2526,27 +2542,25 @@ export default function App() {
     } else if (fromNodeId && toNodeId) doPlan(fromNodeId, toNodeId, viaStops, false);
   };
 
-  const refreshDailyClosures = useEffectEvent(() => {
-    const today = resortDate(resortId);
-    const keys = loadClosures(resortId);
-    const changed = keys.length !== closedRef.current.length || keys.some(key => !closedRef.current.includes(key));
-    closureDay.current = today;
-    if (!changed) return;
-    closedRef.current = keys;
-    setClosedKeys(keys);
+  const showMarks = (next: ManualMarks) => { marksRef.current = next; setMarks(next); };
+  const refreshMarks = useEffectEvent(() => {
+    const next = loadMarks(resortId);
+    if (JSON.stringify(next) === JSON.stringify(marksRef.current)) return;
+    showMarks(next);
     if (!navRoute && plan) {
       setPlan(null);
       setSelectedRange(null);
       notify(t('statusTrial.resultsChanged'), 'warning');
     }
   });
+  const marksEnd = nextMarkExpiry(marks);
   useEffect(() => {
-    let timer: number;
-    const refresh = () => {
-      window.clearTimeout(timer);
-      refreshDailyClosures();
-      timer = window.setTimeout(refresh, Math.max(1, resortMidnight(resortId) - Date.now()));
-    };
+    if (marksEnd === null) return;
+    const timer = window.setTimeout(() => refreshMarks(), Math.max(1, marksEnd - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [resortId, marksEnd]);
+  useEffect(() => {
+    const refresh = () => refreshMarks();
     const onStorage = (event: StorageEvent) => {
       if (event.key === null || event.key === `skiwaze.closures.${resortId}`) refresh();
       if (event.key === null || event.key === `skiwaze.avoided.${resortId}`) {
@@ -2562,23 +2576,20 @@ export default function App() {
     document.addEventListener('visibilitychange', refresh);
     window.addEventListener('storage', onStorage);
     return () => {
-      window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', refresh);
       window.removeEventListener('storage', onStorage);
     };
   }, [resortId]);
 
-  const dailyKeys = () => closureDay.current === resortDate(resortId) ? closedRef.current : [];
-  const applyClosures = (next: string[]) => {
-    const at = Date.now();
+  const currentMarks = () => activeMarks(marksRef.current, Date.now());
+  const dailyKeys = () => Object.keys(currentMarks().closed);
+  const marksUntil = () => nextDayOpening(resortId, Date.now(), openingClock(resortId, statusAssessment.nextOpening));
+  const persistMarks = (next: ManualMarks) => {
     try {
-      const persistence = saveClosures(resortId, next, at);
+      const persistence = saveMarks(resortId, next);
       void persistence?.catch(() => {
         if (currentTerrainResort.current !== resortId) return;
-        const restored = loadClosures(resortId);
-        closureDay.current = resortDate(resortId);
-        closedRef.current = restored;
-        setClosedKeys(restored);
+        showMarks(loadMarks(resortId));
         setPlan(null);
       });
     } catch (error) {
@@ -2586,20 +2597,47 @@ export default function App() {
       notify(t('savedData.writeError'), 'warning');
       return false;
     }
-    closureDay.current = resortDate(resortId, at);
-    closedRef.current = next;
-    setClosedKeys(next);
+    showMarks(next);
+    return true;
+  };
+  const applyClosures = (next: string[]) => {
+    const mine = currentMarks();
+    const until = marksUntil();
+    // The last tap counts, so closing something ends an "open" mark on the same ground.
+    const shut = effectiveGraph ? resolveClosedEdgeIds(effectiveGraph, next.filter(key => !(key in mine.closed))) : new Set<string>();
+    if (!persistMarks({
+      closed: Object.fromEntries(next.map(key => [key, mine.closed[key] ?? until])),
+      opened: Object.fromEntries(Object.entries(mine.opened).filter(([key]) => !shut.has(key.slice(5)))),
+    })) return false;
     replanPersonalChange();
     return true;
   };
-  const markClosed = (key: string, label: string) => {
+  const applyOpened = (keys: readonly string[], open: boolean) => {
+    const mine = currentMarks();
+    const until = marksUntil();
+    const kept = Object.entries(mine.opened).filter(([key]) => !keys.includes(key));
+    if (!persistMarks({ ...mine, opened: Object.fromEntries([...kept, ...(open ? keys.map(key => [key, until] as const) : [])]) })) return false;
+    replanPersonalChange();
+    return true;
+  };
+  // Once the resort stops reporting a piece closed, the mark has done its job. A later closure is news.
+  const reportsClosed = statusTrial.enabled && statusTrial.usableReport && effectiveGraph?.resortId === resortId ? statusTrial.keys : null;
+  const endSettledMarks = useEffectEvent((keys: readonly string[]) => {
+    const mine = currentMarks();
+    const opened = Object.entries(mine.opened).filter(([key]) => keys.includes(key));
+    if (opened.length < Object.keys(mine.opened).length) persistMarks({ ...mine, opened: Object.fromEntries(opened) });
+  });
+  useEffect(() => { if (reportsClosed && openedKeys.length) endSettledMarks(reportsClosed); }, [reportsClosed, openedKeys]);
+  /** Where the closed thing stays in view, the screen already shows it. A route step just disappears, so that one says why. */
+  const markClosed = (key: string, label?: string) => {
     const keys = dailyKeys();
     if (keys.includes(key)) return;
-    if (applyClosures([...keys, key])) notify(t('app.notice.closedMarked', { label }), 'success');
+    if (applyClosures([...keys, key]) && label) notify(t('app.notice.closedMarked', { label }), 'success');
   };
 
-  const reopenClosure = (key: string) => applyClosures(dailyKeys().filter((k) => k !== key));
-  const reopenAllClosures = () => applyClosures([]);
+  const reopenClosures = (keys: readonly string[]) => applyClosures(dailyKeys().filter(key => !keys.includes(key)));
+  const reopenClosure = (key: string) => reopenClosures([key]);
+  const undoAllMarks = () => { if (persistMarks(NO_MARKS)) replanPersonalChange(); };
   const toggleAvoided = (key: string) => {
     if (navRoute) return;
     const current = avoidedRef.current;
@@ -2627,17 +2665,49 @@ export default function App() {
   // EFFECTIVE graph so a custom link's terrain is covered too.
   const closable = useMemo(() => (effectiveGraph ? closableItems(effectiveGraph) : []), [effectiveGraph]);
 
-  const closeFromPicker = (item: ClosableItem) => markClosed(item.key, item.label);
+  const closedParts = useMemo(() => {
+    const items = new Map(closable.map(item => [item.key, item]));
+    const parts = new Map<string, ClosableItem>();
+    for (const edge of effectiveGraph?.edges ?? []) {
+      const key = `edge:${edge.id}`;
+      const item = closedKeys.includes(key) && edge.kind !== 'lift' ? items.get(pisteClosureKey(edge) ?? '') : undefined;
+      if (item) parts.set(key, item);
+    }
+    return parts;
+  }, [closable, closedKeys, effectiveGraph]);
+  const liveOpened = useMemo(() => managedStatusApplied ? openedKeys.filter(key => statusTrial.keys.includes(key)) : [],
+    [managedStatusApplied, openedKeys, statusTrial.keys]);
+  const openedParts = useMemo(() => {
+    const items = new Map(closable.map(item => [item.key, item]));
+    const edges = new Map(effectiveGraph?.edges.map(edge => [edge.id, edge]));
+    const named = (id: string) => { const edge = edges.get(id); return edge && items.get(pisteClosureKey(edge) ?? ''); };
+    return new Map(openedKeys.flatMap(key => {
+      const id = key.slice(5);
+      // An unnamed link closed together with a piste belongs to that piste's row.
+      const owner = named(id) ?? statusAssessment.reviewedItems.find(item => item.edgeIds.includes(id))?.edgeIds.map(named).find(Boolean);
+      return owner ? [[key, owner] as const] : [];
+    }));
+  }, [closable, openedKeys, effectiveGraph, statusAssessment.reviewedItems]);
+  /** Pistes with something still closed beside the part the skier marked open. */
+  const partlyOpened = useMemo(() => {
+    const open = new Set(openedKeys);
+    return new Set(effectiveGraph?.edges.flatMap(edge => currentClosedKeys.includes(`edge:${edge.id}`) && !open.has(`edge:${edge.id}`)
+      ? [pisteClosureKey(edge) ?? ''] : []));
+  }, [effectiveGraph, currentClosedKeys, openedKeys]);
+  const manualClosureCount = closureRows(closedKeys, closedParts).length + closureRows(openedKeys, openedParts).length;
+
+  const closeFromPicker = (item: ClosableItem) => markClosed(item.key);
 
   const closedGeometry = useMemo(() => {
     if (!effectiveGraph) return [];
     const reviewed = managedStatusApplied ? statusAssessment.reviewedItems : [];
-    return closedGeometries(effectiveGraph, currentClosedKeys, {
+    return closedLines(effectiveGraph, currentClosedKeys, {
       manualKeys: closedKeys,
       reportedOpenEdgeIds: new Set(reviewed.filter(item => item.canShowSharedOpen).flatMap(item => item.edgeIds)),
       shareableClosedEdgeIds: new Set(reviewed.filter(item => item.canShareClosureOverlay).flatMap(item => item.edgeIds)),
     });
   }, [effectiveGraph, currentClosedKeys, closedKeys, managedStatusApplied, statusAssessment.reviewedItems]);
+  const openedGeometry = useMemo(() => effectiveGraph ? closedLines(effectiveGraph, liveOpened) : [], [effectiveGraph, liveOpened]);
   const avoidedLabels = useMemo(() => avoidedTerrainLabels(effectiveGraph?.edges ?? [], avoidedKeys, currentClosedEdgeIds),
     [effectiveGraph, avoidedKeys, currentClosedEdgeIds]);
   const canInspectTerrain = prefs.inspectTerrain !== false && !!effectiveGraph && effectiveGraph.resortId === resortId
@@ -2645,6 +2715,17 @@ export default function App() {
   useEffect(() => { if (!canInspectTerrain) dismissTerrain(); }, [canInspectTerrain, dismissTerrain]);
   const visibleTerrain = canInspectTerrain && (!isMobile || !panelOpen) ? terrainTap : null;
   const inspectedTerrain = visibleTerrain?.candidates.find(candidate => candidate.key === visibleTerrain.key);
+  const inspectedPart = useMemo(() => inspectedTerrain && effectiveGraph
+    ? terrainPart(effectiveGraph.edges, inspectedTerrain) : undefined, [inspectedTerrain, effectiveGraph]);
+  const partClosed = !!inspectedPart && inspectedPart.ids.every(id => closedKeys.includes(`edge:${id}`));
+  const togglePart = () => {
+    if (!inspectedPart || !inspectedTerrain) return;
+    const keys = inspectedPart.ids.map(id => `edge:${id}`);
+    const whole = inspectedTerrain.key;
+    // With the whole piste closed, this narrows it to the tapped part in one step.
+    if (partClosed && !closedKeys.includes(whole)) reopenClosures(keys);
+    else applyClosures([...new Set([...dailyKeys().filter(key => key !== whole), ...keys])]);
+  };
   const inspectTerrain = (tap: TerrainTap) => {
     if (!canInspectTerrain || !effectiveGraph) return;
     const candidates = terrainCandidates(effectiveGraph.edges, tap);
@@ -2653,17 +2734,43 @@ export default function App() {
     setTerrainTap({ point: tap.point, candidates, key: candidates.length === 1 ? candidates[0].key : undefined });
     if (isMobile) setPanelOpen(false);
   };
-  const inspectedReport = inspectedTerrain && managedStatusApplied ? statusTrial.assessment.reviewedItems
+  const inspectedItem = inspectedTerrain && managedStatusApplied ? statusTrial.assessment.reviewedItems
     .find(item => !('mappedSectionsOnly' in item && item.mappedSectionsOnly)
       // Judge the line on the card. A same-name branch can be a different row in the operator's report.
-      && inspectedTerrain.line.every(edge => !inspectedTerrain.edges.includes(edge) || item.edgeIds.includes(edge.id)))?.state : undefined;
+      && inspectedTerrain.line.every(edge => !inspectedTerrain.edges.includes(edge) || item.edgeIds.includes(edge.id))) : undefined;
+  const inspectedReport = inspectedTerrain && inspectedItem?.inferredPisteAccessEdgeIds?.includes(inspectedTerrain.edge.id)
+    ? 'shared' as const : inspectedItem?.state;
+  // What the report shuts on the tapped piste. Pistes only: a lift marked open by mistake could strand someone.
+  const inspectedShut = useMemo(() => {
+    if (!inspectedTerrain || !effectiveGraph || !managedStatusApplied || inspectedTerrain.edge.kind !== 'piste'
+      || inspectedReport === 'preparation') return [];
+    const reported = new Set(statusTrial.keys);
+    const own = new Set([...effectiveGraph.edges.filter(edge => edge.kind !== 'lift' && edgeClosureKeys(edge).includes(inspectedTerrain.key))
+      .map(edge => edge.id), ...inspectedItem?.edgeIds ?? []]);
+    return [...own].map(id => `edge:${id}`).filter(key => reported.has(key));
+  }, [inspectedTerrain, effectiveGraph, managedStatusApplied, inspectedReport, inspectedItem, statusTrial.keys]);
+  const inspectedOpen = useMemo(() => {
+    if (!inspectedTerrain || !inspectedShut.length) return undefined;
+    const tapped = `edge:${inspectedTerrain.edge.id}`;
+    const part = inspectedShut.includes(tapped) ? inspectedPart?.ids.map(id => `edge:${id}`).filter(key => inspectedShut.includes(key)) : undefined;
+    const isOpen = (keys: readonly string[]) => keys.every(key => openedKeys.includes(key));
+    return {
+      tappedShut: inspectedShut.includes(tapped), tappedOpen: openedKeys.includes(tapped), whole: { keys: inspectedShut, open: isOpen(inspectedShut) },
+      part: part && part.length < inspectedShut.length ? { keys: part, open: isOpen(part) } : undefined,
+    };
+  }, [inspectedTerrain, inspectedShut, inspectedPart, openedKeys]);
+  const toggleOpened = (which: 'part' | 'whole') => {
+    const target = inspectedOpen?.[which];
+    if (target) applyOpened(target.keys, !target.open);
+  };
   const inspectedRetrieval = inspectedTerrain && inspectedReport
     ? wantsSellaStatus ? sellaTrial.snapshot?.retrievedAt : wantsListedStatus ? listedTrial.snapshot?.retrievedAt : madonnaTrial.snapshot?.pageFetchedAt[
     inspectedTerrain.edge.kind === 'lift' ? 'lifts' : 'pistes'
     ] : undefined;
 
-  const locateClosure = (key: string) => {    if (!effectiveGraph) return;
-    const coords = geometryForClosure(effectiveGraph, key);
+  const locateClosure = (keys: readonly string[]) => {
+    if (!effectiveGraph) return;
+    const coords = keys.flatMap(key => geometryForClosure(effectiveGraph, key));
     if (coords.length >= 2) setFocusGeometry(coords);
     else notify(t('app.notice.closureLocateFailed'), 'warning');
   };
@@ -2752,10 +2859,10 @@ export default function App() {
     [customEdges],
   );
   const closedSummary = liveStatusOutage
-    ? t('liveStatus.unavailableSummary', { manual: closedKeys.length })
+    ? t('liveStatus.unavailableSummary', { manual: manualClosureCount })
     : statusTrial.enabled
-    ? t('statusTrial.closedSummary', { manual: closedKeys.length, reported: reportedClosures.length })
-    : closedKeys.length ? t('app.summary.closed', { count: closedKeys.length }) : t('app.summary.allOpen');
+    ? t('statusTrial.closedSummary', { manual: manualClosureCount, reported: reportedClosures.length })
+    : closedKeys.length ? t('app.summary.closed', { count: manualClosureCount }) : t('app.summary.allOpen');
   const { mode, toggle: toggleTheme } = useThemeMode();
   const locateActive = live.tracking || !!simPos || !!androidReading;
   const locateTip = !locateActive ? t('app.locate.show') : following ? t('app.locate.following') : t('app.locate.recenter');
@@ -3362,8 +3469,11 @@ export default function App() {
             resortName={resortEntry?.name}
             closable={closable}
             onClose={closeFromPicker}
-            onReopen={reopenClosure}
-            onReopenAll={reopenAllClosures}
+            parts={closedParts}
+            openedKeys={openedKeys} openedParts={openedParts} partlyOpened={partlyOpened}
+            onRemoveOpened={keys => applyOpened(keys, false)}
+            onReopen={reopenClosures}
+            onReopenAll={undoAllMarks}
             onLocate={locateClosure}
             liveStatusRefresh={wantsManagedStatus ? { refresh: statusTrial.refresh, busy: statusTrial.busy } : undefined}
             localStatusTrial={statusTrial.enabled}
@@ -3439,6 +3549,7 @@ export default function App() {
             linkTo={linkEndPos(linkTo)}
             focusGeometry={iconicMapPreview ? null : mapFocusGeometry}
             closedGeometry={closedGeometry}
+            openedGeometry={openedGeometry}
             avoidedLabels={avoidedLabels}
             terrainSelection={visibleTerrain && inspectedTerrain ? {
               point: visibleTerrain.point, kind: inspectedTerrain.edge.kind,
@@ -3472,12 +3583,15 @@ export default function App() {
               onSelect={key => setTerrainTap(current => current ? { ...current, key } : null)} onDismiss={dismissTerrain}
               avoided={!!inspectedTerrain && avoidedKeys.includes(inspectedTerrain.key)}
               manualClosed={!!inspectedTerrain && closedKeys.includes(inspectedTerrain.key)} reported={inspectedReport}
+              part={inspectedPart && { closed: partClosed, lengthM: inspectedPart.lengthM, onToggle: togglePart }}
+              opening={inspectedOpen && { tappedShut: inspectedOpen.tappedShut, tappedOpen: inspectedOpen.tappedOpen,
+                wholeOpen: inspectedOpen.whole.open, partOpen: inspectedOpen.part?.open, onToggle: toggleOpened }}
               retrievedAt={inspectedRetrieval} timeZone={getResort(resortId)?.timezone}
               onAvoid={() => { if (inspectedTerrain) toggleAvoided(inspectedTerrain.key); }}
               onCloseToday={() => {
                 if (!inspectedTerrain) return;
                 if (closedKeys.includes(inspectedTerrain.key)) reopenClosure(inspectedTerrain.key);
-                else markClosed(inspectedTerrain.key, terrainName(inspectedTerrain.edge) ?? tr(t, closureLabel(inspectedTerrain.key)));
+                else markClosed(inspectedTerrain.key);
               }} mobile={isMobile} dir={dir} />
           )}
           {shownSharedDestination && (
