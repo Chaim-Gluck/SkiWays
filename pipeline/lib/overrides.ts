@@ -52,6 +52,13 @@ export interface Overrides {
    * routing graph so routes never board them.
    */
   removeLifts?: { liftName: string }[];
+  /**
+   * Pistes the operator reports open while the map still tags them as under construction. The tag
+   * keeps winning for every other piste. Remove an entry once the source drops the tag.
+   */
+  openedPistes?: { wayId: number; why: string }[];
+  /** Differently named lifts that skiers ride through without getting off, in order of travel. */
+  throughRides?: { wayIds: number[]; why: string }[];
   /** Preserve manual closures for a renamed lift or piste with an exact source way and current key. */
   legacyClosureKeys?: { wayId: number; current: string; previous: string }[];
   /**

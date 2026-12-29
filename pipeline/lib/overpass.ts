@@ -94,7 +94,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Fetch pistes + lifts for a resort, using the disk cache first and retrying on failure. */
 export async function fetchResortOsm(
   r: Resort,
-  opts: { refresh?: boolean; ttlDays?: number } = {},
+  opts: { refresh?: boolean; ttlDays?: number; opened?: ReadonlySet<number> } = {},
 ): Promise<OverpassResult> {
   const ttlDays = opts.ttlDays ?? DEFAULT_TTL_DAYS;
   const cacheKey = `overpass-${r.id}`;
@@ -103,7 +103,7 @@ export async function fetchResortOsm(
     const cached = readCache<RawWay[]>(cacheKey, ttlDays);
     if (cached) {
       console.log(`  using cached OSM (< ${ttlDays}d old)`);
-      return splitWays(cached);
+      return splitWays(cached, opts.opened);
     }
   }
 
@@ -115,7 +115,7 @@ export async function fetchResortOsm(
     try {
       const ways = await postOverpass(endpoint, query);
       writeCache(cacheKey, ways);
-      return splitWays(ways);
+      return splitWays(ways, opts.opened);
     } catch (err) {
       lastErr = err;
       const backoff = Math.min(30000, 3000 * 2 ** Math.floor(attempt / OVERPASS_ENDPOINTS.length));
@@ -333,7 +333,8 @@ export function isPrivateHikingTrack(w: RawWay): boolean {
   return w.tags['vehicle'] === 'private' || w.tags['access'] === 'private';
 }
 
-export function splitWays(ways: RawWay[]): OverpassResult {
+/** `opened` lists pistes reviewed as open although the map still marks them as under construction. */
+export function splitWays(ways: RawWay[], opened: ReadonlySet<number> = new Set()): OverpassResult {
   const lifts = ways.filter(
     (w) => w.tags['aerialway'] || RAIL_LIFT_TYPES.has(w.tags['railway']) || isPeopleMover(w),
   );
@@ -343,8 +344,8 @@ export function splitWays(ways: RawWay[]): OverpassResult {
       const tags = w.tags;
       const active = (value?: string) => Boolean(value && value !== 'no');
       return tags['piste:type'] && !isPeopleMover(w) && !isPrivateHikingTrack(w)
-        && !active(tags['construction:piste:type']) && !active(tags.construction)
-        && tags.highway !== 'construction';
+        && (opened.has(w.id) || (!active(tags['construction:piste:type']) && !active(tags.construction)
+          && tags.highway !== 'construction'));
     }),
     lifts: lifts.filter(isPassengerLift),
   };

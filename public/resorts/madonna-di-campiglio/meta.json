@@ -18,16 +18,16 @@
     "timezone": "Europe/Rome",
     "infoUrl": "https://www.campigliodolomiti.it/en/"
   },
-  "generatedAt": "2026-12-24T20:16:55.216Z",
+  "generatedAt": "2026-12-29T09:21:08.626Z",
   "stats": {
     "resortId": "madonna-di-campiglio",
-    "nodeCount": 417,
-    "edgeCount": 988,
-    "pisteEdges": 431,
+    "nodeCount": 419,
+    "edgeCount": 992,
+    "pisteEdges": 433,
     "liftEdges": 82,
-    "connectorEdges": 475,
-    "meaningfulPoints": 236,
-    "reachableFromLifts": 417,
+    "connectorEdges": 477,
+    "meaningfulPoints": 238,
+    "reachableFromLifts": 419,
     "unreachableNodes": 0,
     "warningsByCode": {
       "missing_opening_hours": 62,
@@ -289,11 +289,11 @@
     },
     {
       "code": "inferred_connector",
-      "message": "Inferred 145 skiable/flat connector(s) to bridge stuck nodes."
+      "message": "Inferred 146 skiable/flat connector(s) to bridge stuck nodes."
     },
     {
       "code": "inferred_connector",
-      "message": "Added 137 flat-junction traverse(s) bridging dangling run ends across level areas."
+      "message": "Added 139 flat-junction traverse(s) bridging dangling run ends across level areas."
     },
     {
       "code": "inferred_connector",

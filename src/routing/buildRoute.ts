@@ -10,7 +10,7 @@ import type {
   TextRef,
 } from '../types/domain';
 import type { GraphIndex } from './graphIndex';
-import { edgeCost } from './cost';
+import { edgeCost, staysAboard } from './cost';
 import { liftClosureKey, pisteClosureKey } from './closures';
 import { bidiName } from '../utils/format';
 import { SHIELD_SLOT } from '../utils/text';
@@ -106,9 +106,9 @@ export function buildRoute(
   let currentStreak = 0;
   let longestStreak = 0;
 
-  for (const edge of edges) {
+  for (const [i, edge] of edges.entries()) {
     const arrival = new Date(startDate.getTime() + elapsed * 1000);
-    const cost = edgeCost(edge, prefs, arrival);
+    const cost = edgeCost(edge, prefs, arrival, 'fastest', edges[i - 1]);
     legs.push({
       edgeId: edge.id,
       kind: edge.kind,
@@ -144,7 +144,7 @@ export function buildRoute(
     ascent += cost.ascentM;
 
     if (edge.kind === 'lift') {
-      liftCount += 1;
+      if (!staysAboard(edges[i - 1], edge)) liftCount += 1;
       liftTypes.add(edge.liftType);
       currentStreak = 0; // any lift ride (up or download) breaks a skiable streak
     } else {

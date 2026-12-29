@@ -728,6 +728,7 @@ export function buildResortGraph(
       // exemption is a bet that our elevation is wrong; corroboration is the evidence that it is
       // not. See liftDirection.ts - this can only ever withhold the exemption, never grant one.
       !opts?.rejectDrawnLiftDirection?.has(lift.wayId);
+    const wholeM = segs.reduce((sum, seg) => sum + polylineLength3dM(seg.geometry), 0);
     for (const seg of segs) {
       const a = node(seg.from);
       const b = node(seg.to);
@@ -742,7 +743,9 @@ export function buildResortGraph(
       const bottomId = flatLift ? seg.from : aEle <= bEle ? seg.from : seg.to;
       const topId = flatLift ? seg.to : aEle <= bEle ? seg.to : seg.from;
       const upGeom = bottomId === seg.from ? seg.geometry : [...seg.geometry].reverse();
-      const ride = osmRideSeconds(lift.durationSec);
+      // The published time is for the whole lift, so each piece gets its share.
+      const wholeRide = osmRideSeconds(lift.durationSec);
+      const ride = wholeRide && (segs.length === 1 ? wholeRide : Math.round(wholeRide * lengthM / wholeM * 10) / 10);
       const drop = Math.abs((b.ele ?? 0) - (a.ele ?? 0));
 
       const upEdge: GraphEdge = {

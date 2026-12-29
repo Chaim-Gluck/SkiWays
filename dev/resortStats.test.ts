@@ -10,9 +10,9 @@ const graph: ResortGraph = JSON.parse(readFileSync(
 
 test('Madonna stats distinguish mapped skiable endpoints from lift-only terrain', () => {
   const stats = resortStats(graph);
-  assert.equal(stats.runCount, 105);
+  assert.equal(stats.runCount, 106);
   assert.equal(stats.liftCount, 60);
-  assert.equal((stats.pisteM / 1000).toFixed(1), '121.1');
+  assert.equal((stats.pisteM / 1000).toFixed(1), '122.7');
   assert.equal(stats.highEle - stats.lowEle, 1713);
   assert(stats.highest && stats.lowest);
   const { highest, lowest } = stats;

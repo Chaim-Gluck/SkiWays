@@ -2927,6 +2927,44 @@ export const MADONNA_REVIEWED_MAPPINGS: readonly MadonnaReviewedMapping[] = [
     }
   },
   {
+    "sourceId": "madonna:piste:8634",
+    "rows": [
+      {
+        "sourceId": "8634",
+        "kind": "piste",
+        "area": "pinzolo",
+        "ref": "120",
+        "name": "Plaza",
+        "sourceType": "Pista nera"
+      }
+    ],
+    "feature": {
+      "kind": "piste",
+      "pisteRef": "120",
+      "pisteName": "Plaza",
+      "guardUnnumbered": true,
+      "exclusiveRef": true,
+      "ways": [
+        {
+          "id": 1561504846,
+          "line": [
+            [10.8170197, 46.1853768],
+            [10.8175549, 46.1857331],
+            [10.8190784, 46.187085],
+            [10.819765, 46.1883179],
+            [10.8202586, 46.18964],
+            [10.820383, 46.1922952],
+            [10.8201403, 46.1943453],
+            [10.8196804, 46.195866],
+            [10.8194154, 46.1969833],
+            [10.819534, 46.1973116],
+            [10.8196063, 46.1977003]
+          ]
+        }
+      ]
+    }
+  },
+  {
     "sourceId": "madonna:piste:2315",
     "rows": [
       {
@@ -4149,16 +4187,6 @@ export const MADONNA_REVIEW_HOLDS: readonly MadonnaHeldMapping[] = [
     "sourceType": "Snowpark",
     "reason": "activity",
     "why": "Activity, park or itinerary status is not an individually established alpine feature."
-  },
-  {
-    "sourceId": "8634",
-    "kind": "piste",
-    "area": "pinzolo",
-    "ref": "120",
-    "name": "Plaza",
-    "sourceType": "Pista nera",
-    "reason": "unmapped",
-    "why": "OSM way 1561504846 identifies Plaza, but it is tagged as under construction and excluded from the ski map and routing."
   },
   {
     "sourceId": "2331",

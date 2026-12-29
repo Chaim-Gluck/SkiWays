@@ -1,6 +1,6 @@
 import type { GraphEdge, Preferences, RouteObjective } from '../types/domain';
 import type { GraphIndex } from './graphIndex';
-import { edgeCost } from './cost';
+import { edgeCost, staysAboard } from './cost';
 
 /** Binary min-heap keyed by number priority. */
 class MinHeap<T> {
@@ -47,6 +47,40 @@ export interface PathResult {
   totalSeconds: number;
 }
 
+/**
+ * A place in the search: standing at a node, or still aboard the lift that arrived there. The second
+ * kind exists only where the ride goes on, because only then does the next leg cost no new wait.
+ */
+interface Place { key: string; node: string; aboard?: GraphEdge }
+interface Step { edge: GraphEdge; from: string }
+
+const standing = (node: string): Place => ({ key: node, node });
+
+function arrivals(index: GraphIndex, edge: GraphEdge, from: string, steps: ReadonlyMap<string, Step>): Place[] {
+  let rideGoesOn = edge.kind === 'lift' && index.outEdges(edge.to).some(next => staysAboard(edge, next));
+  // Never ride away and back just to be aboard: a route visits each place once.
+  for (let step = steps.get(from); rideGoesOn && step; step = steps.get(step.from)) rideGoesOn = step.edge.from !== edge.to;
+  return rideGoesOn ? [standing(edge.to), { key: `${edge.to}|${edge.id}`, node: edge.to, aboard: edge }] : [standing(edge.to)];
+}
+
+function departures(index: GraphIndex, place: Place): readonly GraphEdge[] {
+  const edges = index.outEdges(place.node);
+  return place.aboard ? edges.filter(edge => staysAboard(place.aboard, edge)) : edges;
+}
+
+function edgesTo(goal: string, start: string, steps: ReadonlyMap<string, Step>): GraphEdge[] | null {
+  const edges: GraphEdge[] = [];
+  const seen = new Set<string>();
+  for (let key = goal; key !== start;) {
+    const step = steps.get(key);
+    if (!step || seen.has(key)) return null;
+    seen.add(key);
+    edges.push(step.edge);
+    key = step.from;
+  }
+  return edges.reverse();
+}
+
 /** Reuse one search to consider join points in order of actual approach time. */
 export function* fastestPathsTo(
   index: GraphIndex, start: string, destinations: ReadonlySet<string>, prefs: Preferences, at: Date,
@@ -54,31 +88,27 @@ export function* fastestPathsTo(
 ): Generator<PathResult & { destination: string }> {
   const pending = new Set(destinations);
   const times = new Map([[start, 0]]);
-  const previous = new Map<string, GraphEdge>();
-  const heap = new MinHeap<{ node: string; seconds: number }>();
-  heap.push(0, { node: start, seconds: 0 });
+  const steps = new Map<string, Step>();
+  const heap = new MinHeap<{ place: Place; seconds: number }>();
+  heap.push(0, { place: standing(start), seconds: 0 });
   while (heap.size > 0 && pending.size > 0) {
-    const { node, seconds } = heap.pop()!;
-    if (times.get(node) !== seconds) continue;
-    if (pending.delete(node)) {
-      const edges: GraphEdge[] = [];
-      for (let id = node; id !== start;) {
-        const edge = previous.get(id)!;
-        edges.push(edge);
-        id = edge.from;
-      }
-      yield { destination: node, edges: edges.reverse(), totalSeconds: seconds };
+    const { place, seconds } = heap.pop()!;
+    if (times.get(place.key) !== seconds) continue;
+    if (pending.delete(place.key)) {
+      yield { destination: place.node, edges: edgesTo(place.key, start, steps) ?? [], totalSeconds: seconds };
     }
     const arrival = new Date(at.getTime() + seconds * 1000);
-    for (const edge of index.outEdges(node)) {
+    for (const edge of departures(index, place)) {
       if (closed.has(edge.id)) continue;
-      const cost = edgeCost(edge, prefs, arrival);
+      const cost = edgeCost(edge, prefs, arrival, 'fastest', place.aboard);
       if (!cost.allowed || !Number.isFinite(cost.seconds) || cost.seconds < 0) continue;
       const next = seconds + cost.seconds;
-      if (next >= (times.get(edge.to) ?? Infinity)) continue;
-      times.set(edge.to, next);
-      previous.set(edge.to, edge);
-      heap.push(next, { node: edge.to, seconds: next });
+      for (const to of arrivals(index, edge, place.key, steps)) {
+        if (next >= (times.get(to.key) ?? Infinity)) continue;
+        times.set(to.key, next);
+        steps.set(to.key, { edge, from: place.key });
+        heap.push(next, { place: to, seconds: next });
+      }
     }
   }
 }
@@ -100,49 +130,37 @@ export function shortestPath(
 ): PathResult | null {
   const bestWeight = new Map<string, number>();
   const timeAt = new Map<string, number>();
-  const prevEdge = new Map<string, GraphEdge>();
-  const heap = new MinHeap<string>();
+  const steps = new Map<string, Step>();
+  const heap = new MinHeap<Place>();
 
   bestWeight.set(startId, 0);
   timeAt.set(startId, 0);
-  heap.push(0, startId);
+  heap.push(0, standing(startId));
 
   while (heap.size > 0) {
     const cur = heap.pop()!;
-    const curWeight = bestWeight.get(cur) ?? Infinity;
-    if (cur === goalId) break;
-    const elapsed = timeAt.get(cur) ?? 0;
+    const curWeight = bestWeight.get(cur.key) ?? Infinity;
+    if (cur.key === goalId) break;
+    const elapsed = timeAt.get(cur.key) ?? 0;
     const arrival = new Date(startDate.getTime() + elapsed * 1000);
 
-    for (const edge of index.outEdges(cur)) {
+    for (const edge of departures(index, cur)) {
       if (closedEdgeIds?.has(edge.id)) continue; // manually/live closed
-      const cost = edgeCost(edge, prefs, arrival, objective);
+      const cost = edgeCost(edge, prefs, arrival, objective, cur.aboard);
       if (!cost.allowed || !Number.isFinite(cost.weight)) continue;
       const penalty = penalties?.get(edge.id) ?? 1;
       const newWeight = curWeight + cost.weight * penalty;
-      if (newWeight < (bestWeight.get(edge.to) ?? Infinity)) {
-        bestWeight.set(edge.to, newWeight);
-        timeAt.set(edge.to, elapsed + cost.seconds);
-        prevEdge.set(edge.to, edge);
-        heap.push(newWeight, edge.to);
+      for (const to of arrivals(index, edge, cur.key, steps)) {
+        if (newWeight >= (bestWeight.get(to.key) ?? Infinity)) continue;
+        bestWeight.set(to.key, newWeight);
+        timeAt.set(to.key, elapsed + cost.seconds);
+        steps.set(to.key, { edge, from: cur.key });
+        heap.push(newWeight, to);
       }
     }
   }
 
-  if (!prevEdge.has(goalId) && startId !== goalId) return null;
   if (startId === goalId) return { edges: [], totalSeconds: 0 };
-
-  // Reconstruct.
-  const edges: GraphEdge[] = [];
-  let node = goalId;
-  const guard = new Set<string>();
-  while (node !== startId) {
-    const e = prevEdge.get(node);
-    if (!e || guard.has(node)) return null;
-    guard.add(node);
-    edges.push(e);
-    node = e.from;
-  }
-  edges.reverse();
-  return { edges, totalSeconds: timeAt.get(goalId) ?? 0 };
+  const edges = edgesTo(goalId, startId, steps);
+  return edges && { edges, totalSeconds: timeAt.get(goalId) ?? 0 };
 }

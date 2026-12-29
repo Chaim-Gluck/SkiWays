@@ -92,20 +92,20 @@ test('explicit review accounts for all 169 rows without overlapping closure edge
   assert.equal(snapshot.items.filter(item => item.sourceType.startsWith('Pista ')).length, 99);
   const result = assessMadonnaRouting(snapshot, shipped, NOW);
   assert.equal(result.reason, 'ready');
-  assert.equal(result.reviewedItems.length, 150);
+  assert.equal(result.reviewedItems.length, 151);
   assert.equal(result.reviewedItems.filter(item => item.kind === 'lift').length, 56);
-  assert.equal(result.reviewedItems.filter(item => item.kind === 'piste').length, 94);
+  assert.equal(result.reviewedItems.filter(item => item.kind === 'piste').length, 95);
   assert.equal(result.reviewedItems.filter(item => item.mappedSectionsOnly).length, 14);
-  assert.equal(result.reviewedItems.flatMap(item => item.rowIds).length, 151);
-  assert.equal(result.unreviewedCount, 18);
-  assert.equal(result.closedEdgeIds.length, 516);
-  assert.equal(result.reviewedItems.reduce((sum, item) => sum + item.edgeIds.length, 0), 516);
+  assert.equal(result.reviewedItems.flatMap(item => item.rowIds).length, 152);
+  assert.equal(result.unreviewedCount, 17);
+  assert.equal(result.closedEdgeIds.length, 518);
+  assert.equal(result.reviewedItems.reduce((sum, item) => sum + item.edgeIds.length, 0), 518);
   assert.deepEqual(result.closedKeys, result.closedEdgeIds.map(id => `edge:${id}`));
   assert.deepEqual(Object.fromEntries(['activity', 'identity', 'extent', 'unmapped', 'grade'].map(reason =>
     [reason, result.heldItems.filter(item => item.reason === reason).length])), {
-    activity: 16, identity: 0, extent: 0, unmapped: 2, grade: 0,
+    activity: 16, identity: 0, extent: 0, unmapped: 1, grade: 0,
   });
-  assert.equal(result.heldItems.length, 18);
+  assert.equal(result.heldItems.length, 17);
   const accounted = [...result.reviewedItems.flatMap(item => item.rowIds), ...result.heldItems.map(item => item.sourceId)];
   assert.deepEqual(accounted.sort(), snapshot.items.map(item => item.id).sort());
   for (const item of result.reviewedItems) {
@@ -119,7 +119,7 @@ test('explicit review accounts for all 169 rows without overlapping closure edge
 
 test('unmapped terrain and deliberate activity exclusions remain source-visible', () => {
   for (const [ids, reason] of [
-    [['4035', '8634'], 'unmapped'],
+    [['4035'], 'unmapped'],
     [['8239', '2267', '2309', '2331', '2330', '2345', '2346', '2347', '2348'], 'activity'],
   ] as const) {
     for (const id of ids) held(id, shipped, reason);

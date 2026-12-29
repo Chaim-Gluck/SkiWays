@@ -1,7 +1,7 @@
 import type { GraphEdge, Preferences, RouteObjective } from '../types/domain';
 import type { GraphIndex } from './graphIndex';
 import { shortestPath } from './dijkstra';
-import { edgeCost } from './cost';
+import { edgeCost, staysAboard } from './cost';
 
 /**
  * How far along the route (in metres) a shortcut may reach when straightening a detour.
@@ -30,8 +30,8 @@ function legCosts(
   objective: RouteObjective,
 ): LegCost[] {
   let elapsed = 0;
-  return edges.map((e) => {
-    const c = edgeCost(e, prefs, new Date(startDate.getTime() + elapsed * 1000), objective);
+  return edges.map((e, i) => {
+    const c = edgeCost(e, prefs, new Date(startDate.getTime() + elapsed * 1000), objective, edges[i - 1]);
     const leg = { weight: c.weight, seconds: c.seconds, elapsed };
     elapsed += c.seconds;
     return leg;
@@ -68,7 +68,7 @@ function boundedSearch(
 
     for (const edge of index.outEdges(cur)) {
       if (closedEdgeIds?.has(edge.id)) continue;
-      const cost = edgeCost(edge, prefs, arrival, objective);
+      const cost = edgeCost(edge, prefs, arrival, objective, prev.get(cur));
       if (!cost.allowed || !Number.isFinite(cost.weight)) continue;
       const next = w + cost.weight;
       if (next > cutoff) continue;
@@ -133,6 +133,8 @@ function smoothOnce(
     for (const [nodeId, t] of targets) {
       const found = weight.get(nodeId);
       if (found == null) continue;
+      // Getting off a lift that the route stays on would add a wait this comparison can't see.
+      if (t.j < edges.length && staysAboard(edges[t.j - 1], edges[t.j])) continue;
       if (found <= t.weight * SMOOTH_MAX_RATIO && t.weight - found >= SMOOTH_MIN_GAIN) {
         if (!best || t.j > best.j) best = { j: t.j, nodeId };
       }
@@ -179,17 +181,20 @@ export function smoothDetours(
   return current;
 }
 
-/** Overlap ratio (by distance) between a candidate and already-accepted routes. */
+/**
+ * How much of a candidate the most similar accepted route already covers, by distance. Skiing counts
+ * on its own too: a different way down is a real choice even when both routes share a long gondola.
+ */
 function overlapRatio(candidate: GraphEdge[], accepted: GraphEdge[][]): number {
-  const candLen = candidate.reduce((s, e) => s + e.lengthM, 0) || 1;
-  const candIds = new Set(candidate.map((e) => e.id));
-  let maxShared = 0;
-  for (const route of accepted) {
-    let shared = 0;
-    for (const e of route) if (candIds.has(e.id)) shared += e.lengthM;
-    maxShared = Math.max(maxShared, shared / candLen);
-  }
-  return maxShared;
+  const covered = (edges: GraphEdge[], ids: ReadonlySet<string>) => {
+    const total = edges.reduce((s, e) => s + e.lengthM, 0);
+    return total ? edges.reduce((s, e) => s + (ids.has(e.id) ? e.lengthM : 0), 0) / total : 1;
+  };
+  const skied = candidate.filter((e) => e.kind === 'piste');
+  return Math.max(0, ...accepted.map((route) => {
+    const ids = new Set(route.map((e) => e.id));
+    return Math.min(covered(candidate, ids), covered(skied, ids));
+  }));
 }
 
 /**

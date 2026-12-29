@@ -339,7 +339,7 @@ across Madonna, Pinzolo and Folgarida-Marilleva. Reported restrictions cover 54 
 services and 82 whole piste entries, plus the mapped layout of both Malghet Aut lifts
 and verified sections of 12 other piste entries. Section-only coverage does not verify
 the connected layout of the rest of the feature. Sixteen activity or itinerary rows and
-the unmatched Carlo Magno lift and Plaza piste are display-only. Coverage is reassessed
+the unmatched Carlo Magno lift are display-only. Plaza (120) joined the map on 29 December 2026. Coverage is reassessed
 against the currently loaded graph and source.
 Shared duplicate observations of one lift count as one service; conflicting observations
 cannot produce a guessed closure. Source metadata changes and graph drift require review.

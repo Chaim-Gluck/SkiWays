@@ -759,10 +759,19 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
 - **A basin "obviously" needing a lift may just have an unbuilt one.** Schröcken's village gondola is
   `w660999299 aerialway=proposed`, note "in Planung". Grep OSM for `proposed`/`construction` before
   assuming a data bug.
-- **Do not import pistes under construction.** Plaza (120) carries both
+- **Do not import pistes under construction, unless reviewed as open.** Plaza (120) carries both
   `piste:type=downhill` and `construction:piste:type=downhill`. The construction
   marker wins at import time, keeping the feature out of both routing and the
   ski map without removing the neighboring lifts.
+  The one exception is an `openedPistes` entry in the resort's override, for a piste the operator
+  reports open before OSM drops the tag. Plaza has one since 2026-12-29. The build fails if the way
+  disappears; remove the entry once OSM is updated.
+- **One ride has one queue.** `staysAboard()` in `cost.ts` decides it: pieces of one mapped lift, or
+  lifts listed together under `throughRides` in the override (Pinzolo-Campiglio Express: down to
+  Plaza, then up, without getting off). `edgeCost` takes the previous edge, the searches keep an
+  "aboard" state so this stays exact, and `liftCount` counts boardings. Before this, the Rasciesa
+  funicular's 17 pieces cost 17 waits. A published ride time is for the whole lift, so each piece
+  gets its share by length; 60 lifts used to repeat it on every piece.
 - **…and a basin obviously needing a lift may have had one that was torn down.** The mirror image of
   the case above, and the more common one. A **lifecycle-prefixed** OSM tag — `abandoned:aerialway=*`,
   `disused:aerialway=*`, `razed:`, `demolished:` — is the signature of a dismantled lift. Our Overpass
@@ -2937,10 +2946,10 @@ composition and navigation holds. Madonna's route provenance records **retrieval
 a fabricated source-update time; the source ID must never remain hard-coded to Cervinia.
 Source-specific eligibility and reviewed membership remain separate. The trial is partial:
 unclear source identity, whole-run extent, grading and activity cases remain held.
-The expanded Madonna registry covers **56 lifts / 94 pistes, 151 source rows / 516 graph
+The expanded Madonna registry covers **56 lifts / 95 pistes, 152 source rows / 518 graph
 edges** against the 169-row reference snapshot. Two lift entries and twelve piste entries
-are explicitly mapped-layout/section-only, not complete. Of the other 18 entries, 16 are
-activities or composite itineraries; Carlo Magno and Plaza lack routable matches. Colarin's
+are explicitly mapped-layout/section-only, not complete. Of the other 17 entries, 16 are
+activities or composite itineraries; Carlo Magno lacks a routable match. Colarin's
 two IDs resolve to one service. The parallel Malghet Aut platters share a compiled base
 but have separate tops; each requires its own source way and cable alignment within 1 m.
 This does not model the operator's announced extension.

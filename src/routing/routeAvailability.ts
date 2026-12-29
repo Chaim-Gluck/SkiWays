@@ -29,7 +29,7 @@ export function checkEdgeChain(
       return { allowed: false, reason: 'disconnected', edgeId: edge.id };
     }
     if (closed.has(edge.id)) return { allowed: false, reason: 'closed', edgeId: edge.id };
-    const cost = edgeCost(edge, prefs, new Date(at));
+    const cost = edgeCost(edge, prefs, new Date(at), 'fastest', edges.at(-1));
     if (!cost.allowed || !Number.isFinite(cost.seconds)) {
       return { allowed: false, reason: 'preferences', edgeId: edge.id };
     }

@@ -44,7 +44,10 @@ async function buildResort(resort: Resort, opts: { refresh: boolean; ttlDays: nu
   console.log(`\n=== ${resort.name} (${resort.id}) ===`);
 
   console.log('  fetching OSM (Overpass)...');
-  const osm = await fetchResortOsm(resort, opts);
+  const ov = loadOverrides(resort.id, OVERRIDES_DIR);
+  const opened = new Set(ov?.openedPistes?.map(piste => piste.wayId));
+  const osm = await fetchResortOsm(resort, { ...opts, opened });
+  for (const id of opened) if (!osm.pistes.some(way => way.id === id)) throw new Error(`Reviewed open piste w${id} is not in the source`);
   console.log(`  pistes=${osm.pistes.length} lifts=${osm.lifts.length}`);
   if (osm.pistes.length === 0 && osm.lifts.length === 0) {
     console.warn('  no data returned; skipping.');
@@ -133,8 +136,6 @@ async function buildResort(resort: Resort, opts: { refresh: boolean; ttlDays: nu
     const kept = pistes.filter((p) => !sk.replaced.has(p.wayId));
     graph = buildResortGraph(resort.id, [...kept, ...sk.pistes], lifts, DEFAULT_GRAPH_CONSTANTS, buildOpts);
   }
-
-  const ov = loadOverrides(resort.id, OVERRIDES_DIR);
 
   if (ov) {
     console.log('  applying overrides...');
@@ -343,6 +344,12 @@ async function buildResort(resort: Resort, opts: { refresh: boolean; ttlDays: nu
     const previous: typeof graph = JSON.parse(fs.readFileSync(previousGraphPath, 'utf8'));
     if (previous.resortId !== graph.resortId) throw new Error(`Wrong previous graph at ${previousGraphPath}`);
     graph = { ...graph, edges: preserveEdgeIds(graph.edges, previous.edges) };
+  }
+  for (const { wayIds } of ov?.throughRides ?? []) {
+    const missing = wayIds.filter(id => !graph.edges.some(edge => edge.liftWayId === id));
+    if (missing.length) throw new Error(`Through ride: no lift for w${missing.join(', w')}`);
+    graph = { ...graph, edges: graph.edges.map(edge => edge.liftWayId !== undefined && wayIds.includes(edge.liftWayId)
+      ? { ...edge, throughRide: `w${wayIds[0]}` } : edge) };
   }
   for (const { wayId, current, previous } of ov?.legacyClosureKeys ?? []) {
     let found = false;

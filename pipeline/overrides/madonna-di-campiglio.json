@@ -19,6 +19,12 @@
       "why": "Prà Rodont field review: the circled upper branch of blue Campo Scuola (110) runs away from the carpet top to the junction, not back to the carpet top. Keep the surveyed line and do not change guessed elevations."
     }
   ],
+  "openedPistes": [
+    { "wayId": 1561504846, "why": "Plaza (120), Brenta to the Plaza gondola station. The operator's live piste list reports it open with a season from 25 December 2026 (black, 1682 m, 573 m drop; checked 2026-12-29). The mapped line drops 581 m and ends 12 m from the station. Not checked on the snow. OSM version 4 (2026-12-17) still carries construction:piste:type=downhill." }
+  ],
+  "throughRides": [
+    { "wayIds": [242496883, 223679396, 223679392], "why": "Pinzolo-Campiglio Express: skiers stay in the same cabin through Plaza and Colarin, so only the first boarding has a wait. Reported by the user, who knows the lift." }
+  ],
   "legacyClosureKeys": [
     { "wayId": 242496883, "current": "lift:Plaza-Puza dai Fò - Pinzolo Campiglio express I", "previous": "lift:Pinzolo Campiglio express I" },
     { "wayId": 223679396, "current": "lift:Colarin-Plaza - Pinzolo Campiglio express II", "previous": "lift:Pinzolo Campiglio express II" },

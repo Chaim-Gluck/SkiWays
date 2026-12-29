@@ -179,6 +179,8 @@ export interface GraphEdge {
   isDownload?: boolean;
   /** OSM way that provides this lift service, including its boarding and download edges. */
   liftWayId?: number;
+  /** Shared by separately named lifts that skiers ride through without getting off. */
+  throughRide?: string;
   /** Raw OSM opening_hours string when present. */
   openingHours?: string;
   /**

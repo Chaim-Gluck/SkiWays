@@ -94,10 +94,25 @@ function skiSpeedFor(color: PisteColor | undefined, prefs: Preferences): { speed
 }
 
 /**
- * Compute the traversal cost of an edge, honoring the user's max difficulty,
- * preferred colors, allowed lift types, and lift opening hours at `arrival`.
+ * Is `edge` the same ride as the lift just travelled? The map cuts one lift into pieces wherever it
+ * meets something, and some lifts run on as the next one. Nobody queues again for either.
  */
-export function edgeCost(edge: GraphEdge, prefs: Preferences, arrival: Date, objective: RouteObjective = 'fastest'): EdgeCost {
+export function staysAboard(previous: GraphEdge | undefined, edge: GraphEdge): boolean {
+  return previous?.kind === 'lift' && edge.kind === 'lift' && previous.to === edge.from
+    && previous.from !== edge.to && previous.liftType === edge.liftType
+    // A through ride may cross a valley: down in one section, up in the next.
+    && ((!!previous.throughRide && previous.throughRide === edge.throughRide)
+      || (!previous.isDownload === !edge.isDownload && ((previous.liftWayId !== undefined && previous.liftWayId === edge.liftWayId)
+        || (!!previous.liftName && previous.liftName === edge.liftName))));
+}
+
+/**
+ * Compute the traversal cost of an edge, honoring the user's max difficulty,
+ * preferred colors, allowed lift types, and lift opening hours at `arrival`. `previous` is the edge just travelled: staying on a lift costs no second wait.
+ */
+export function edgeCost(
+  edge: GraphEdge, prefs: Preferences, arrival: Date, objective: RouteObjective = 'fastest', previous?: GraphEdge,
+): EdgeCost {
   const warnings: RouteWarning[] = [];
   const distanceM = edge.lengthM;
   const descentM = edge.dropM < 0 ? -edge.dropM : 0;
@@ -189,8 +204,9 @@ export function edgeCost(edge: GraphEdge, prefs: Preferences, arrival: Date, obj
       ? prefs.speeds.liftSpeedByType[edge.liftType] ?? prefs.speeds.fallbackLiftSpeed
       : prefs.speeds.fallbackLiftSpeed;
     const waitCfg = edge.liftType ? prefs.speeds.liftWaitByType[edge.liftType] : undefined;
-    const wait = edge.routeStartParentId ? 0 : (waitCfg ?? prefs.speeds.fallbackLiftWait);
-    if (waitCfg == null && !edge.routeStartParentId) {
+    const aboard = !!edge.routeStartParentId || staysAboard(previous, edge);
+    const wait = aboard ? 0 : (waitCfg ?? prefs.speeds.fallbackLiftWait);
+    if (waitCfg == null && !aboard) {
       warnings.push({
         code: 'using_default_wait',
         message: edge.liftName
@@ -211,7 +227,7 @@ export function edgeCost(edge: GraphEdge, prefs: Preferences, arrival: Date, obj
       weight *= edge.isDownload ? 40 : 1.8;
     }
     // In "Fewest lifts" mode, minimise the number of lifts boarded first (then time).
-    if (objective === 'fewest_lifts') weight += FEWEST_LIFTS_PENALTY;
+    if (objective === 'fewest_lifts' && !staysAboard(previous, edge)) weight += FEWEST_LIFTS_PENALTY;
     return { allowed: true, seconds, distanceM, descentM, ascentM, weight, warnings };
   }
 
