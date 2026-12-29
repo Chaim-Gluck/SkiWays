@@ -171,6 +171,7 @@
     }
   },
   "liveStatus": {
+    "retained": "Still using the last report, from {{value}}.",
     "outageHeading": "Live closures unavailable",
     "outageManualOnly": "Only manual closures are applied.",
     "operatorReport": "Operator status report",
@@ -185,7 +186,7 @@
     "notSupported": "Not yet supported",
     "manualIntro": "Reviewed operator closures are in use. You can also mark lifts and runs closed manually.",
     "pendingIntro": "Checking the operator’s report. Until it is available, routes only use your manual closures.",
-    "reportScope": "Reviewed operator closures apply to Now routes.",
+    "reportScope": "Reviewed operator closures apply to your routes.",
     "previousReport": "Previous report shown for reference only. Live restrictions are not being applied.",
     "reportReadOnly": "This report is read-only. Unknown does not mean open. Follow resort signs.",
     "cooldownRetained": "The last eligible report is still in use. Its retrieval time has not changed.",
@@ -197,12 +198,12 @@
     "retrievalSummary": "Retrieved (resort time): lifts {{lifts}} · pistes {{pistes}}.",
     "tab": "Lift & piste status",
     "displayOnly": "This report does not affect SkiWays routes. Check with the resort before skiing.",
-    "policy": "Reports retrieved from 08:30 resort time are usable until local midnight. Refresh is recommended after 20 minutes.",
+    "policy": "A report counts until the resort next opens. The app then fetches a new one. If it cannot, it keeps the last known closures.",
     "sourceTimeUnknown": "Source update time unavailable. We show when the official live pages were retrieved, not when the operator changed their statuses.",
     "age_one": "Oldest page retrieved {{count}} minute ago.",
     "age_other": "Oldest page retrieved {{count}} minutes ago.",
-    "refreshRecommended": "Today's observation remains usable. More than 20 minutes have passed since retrieval; refresh when possible, as conditions may have changed.",
-    "expires": "Today's observation expires at {{value}} (Europe/Rome).",
+    "refreshRecommended": "This report is still in use, but it is over 20 minutes old or a new one is due. Refresh when possible, as conditions may have changed.",
+    "expires": "Without a newer report, this one stops counting at {{value}} (Europe/Rome).",
     "inventory": "This refresh contains {{lifts}} lift/service entries and {{pistes}} piste/activity entries across the three areas.",
     "scope": "These are source entries, not a count of distinct physical lifts or runs: a shared lift can appear in two areas. Parks, sledging and route entries keep their source categories. Missing items become Unknown for one refresh; unreported terrain is not assumed open. Hours and opening periods are informational only.",
     "sourceType": "Source category: {{value}}",
@@ -228,25 +229,24 @@
     "liftsSource": "Official lift report",
     "pistesSource": "Official piste report",
     "reason": {
-      "ready": "Today's official-page observation is usable under the local policy. The operator's update time remains unknown.",
+      "ready": "The latest official report is in use. The operator’s update time remains unknown.",
       "no-report": "No official-page observation has been retrieved yet.",
       "invalid-time": "Retrieval time is invalid. This observation is not usable as today's status.",
       "future-time": "A retrieval time is in the future. This observation is not usable as today's status.",
-      "different-day": "This observation belongs to another resort-local day. Shown for reference only; refresh for today's observation.",
-      "before-window": "This report was retrieved before 08:30 resort time and is shown for reference only. Refresh after 08:30."
+      "different-day": "This report is too old to use. It is shown for reference only; refresh for a new one."
     }
   },
   "madonnaTrial": {
     "policy": "Off by default and never saved. Reviewed closures and partial-opening restrictions affect local Now routes, longest runs and navigation. Arrive-by plans do not use these current observations. Manual closures still apply; published hours remain informational.",
-    "active": "Reviewed operator restrictions are active for Now routes. Unclear or unreported items are not guessed.",
+    "active": "Reviewed operator restrictions are applied to your routes. Unclear or unreported items are not guessed.",
     "coverage": "Reviewed: {{lifts}} lift services · {{mappedLifts}} lifts with mapped-layout coverage only · {{pistes}} whole pistes · {{sections}} pistes with section-only coverage · {{rows}} matched list entries · {{unreviewed}} unmatched entries · {{excluded}} activities or itineraries not used for routing · {{closed}} applied restrictions",
     "partial": "Partial reviewed coverage, not the whole resort. Duplicate source entries can describe one service. Open or unknown operator states never remove your manual closures.",
-    "applied_one": "{{count}} reviewed restriction from today’s operator report. Some terrain is not covered.",
-    "applied_other": "{{count}} reviewed restrictions from today’s operator report. Some terrain is not covered.",
-    "appliedRefresh_one": "{{count}} reviewed restriction from today’s operator report. Refresh recommended; some terrain is not covered.",
-    "appliedRefresh_other": "{{count}} reviewed restrictions from today’s operator report. Refresh recommended; some terrain is not covered.",
-    "navActive": "Reviewed restrictions from today’s operator report. Some terrain is not covered.",
-    "navRefresh": "Today's retrieved-page closures remain in use. Refresh recommended; source update time unknown and coverage partial.",
+    "applied_one": "{{count}} reviewed restriction from the latest operator report. Some terrain is not covered.",
+    "applied_other": "{{count}} reviewed restrictions from the latest operator report. Some terrain is not covered.",
+    "appliedRefresh_one": "{{count}} reviewed restriction from the latest operator report. Refresh recommended; some terrain is not covered.",
+    "appliedRefresh_other": "{{count}} reviewed restrictions from the latest operator report. Refresh recommended; some terrain is not covered.",
+    "navActive": "Reviewed restrictions from the latest operator report. Some terrain is not covered.",
+    "navRefresh": "Closures from the last report remain in use. Refresh recommended; source update time unknown and coverage partial.",
     "navUnverified": "No eligible reviewed page observation. No new operator restrictions are being applied; source update time is unknown.",
     "hold": {
       "activity": "Not used for routing: this activity or composite route is not a reviewed ski-lift or piste feature.",
@@ -261,6 +261,7 @@
     }
   },
   "statusReport": {
+    "preparation": "In preparation",
     "pistes": "Pistes",
     "itemDetails": "Details for {{name}}",
     "terrainDetails": "Reported terrain details",
@@ -269,6 +270,7 @@
     "back": "Back to report",
     "info": "Report information",
     "previous": {
+      "preparation": "Last reported in preparation",
       "open": "Last reported open",
       "closed": "Last reported closed",
       "partial": "Last reported partly open"
@@ -280,6 +282,18 @@
     "notApplied": "Not applied to routes",
     "matched": "Matched to the map. Reported closures apply to routes."
   },
+  "listedStatus": {
+    "applied": "Uses reviewed closures from the latest operator report. Other terrain is unverified.",
+    "appliedRefresh": "Uses reviewed closures from the latest operator report. Refresh for a newer one.",
+    "navActive": "Only reviewed operator closures are in use.",
+    "navRefresh": "Refresh the resort report when safe.",
+    "scope": "Only reviewed closures affect routes. Other terrain is unverified.",
+    "displayOnly": "Operator report only. This report does not change routes.",
+    "reserved": "Reserved by the resort, for example for training or races, so not open to the public.",
+    "preparation": "In preparation means not open yet. Routes avoid it, as if it were closed.",
+    "updated": "Updated by the resort at {{value}}",
+    "credit": "Source: {{name}}"
+  },
   "sellaStatus": {
     "coverage": "All areas: {{mapped}} of {{total}} reported items matched for routing",
     "areaCoverage": "This area: {{lifts}} of {{liftTotal}} lifts and {{runs}} of {{runTotal}} pistes matched for routing",
@@ -288,8 +302,8 @@
     "scope": "Only reviewed closures affect routes. Other terrain is unverified. The operator's update time is not published.",
     "displayOnly": "Operator report only. This report does not change routes. The operator's update time is not published.",
     "previousNotice": "Previous report. Check resort signs or refresh before relying on it.",
-    "applied": "Uses today's reviewed Sella Ronda closures only. Other terrain is unverified.",
-    "appliedRefresh": "Uses today's reviewed Sella Ronda closures only. Refresh for newer reports.",
+    "applied": "Uses reviewed Sella Ronda closures from the latest report. Other terrain is unverified.",
+    "appliedRefresh": "Uses reviewed Sella Ronda closures from the latest report. Refresh for a newer one.",
     "navActive": "Only reviewed Sella Ronda closures are in use.",
     "navRefresh": "Refresh the Sella Ronda report when safe.",
     "retrieved": "Retrieved at {{value}} resort time",
@@ -322,13 +336,13 @@
       "invalid-time": "The report time is missing, invalid or ambiguous. No operator closures are being applied.",
       "future-time": "A report or retrieval time is in the future. No operator closures are being applied.",
       "forecast": "The source report is before 08:30 and may be a forecast. No current operator closures are being applied.",
-      "different-day": "The report belongs to another resort-local day. No operator closures are being applied."
+      "different-day": "The report is too old to use. No operator closures are being applied."
     },
     "applied_one": "Local status trial: {{count}} reviewed closure applied. Other terrain remains unverified.",
     "applied_other": "Local status trial: {{count}} reviewed closures applied. Other terrain remains unverified.",
     "appliedRefresh_one": "Local status trial: {{count}} reviewed closure applied from today's report. Refresh recommended; conditions may have changed. Coverage is partial.",
     "appliedRefresh_other": "Local status trial: {{count}} reviewed closures applied from today's report. Refresh recommended; conditions may have changed. Coverage is partial.",
-    "futurePlan": "Operating status at the requested time is unknown. Current operator closures were not applied to this arrive-by plan; manual closures and existing routing rules still apply.",
+    "futurePlan": "What will be open at that time isn't known yet. Check again after the resort opens.",
     "resultsChanged": "Current operating restrictions changed. Recompute current-time routes or longest runs; active navigation is reviewed separately.",
     "routeChanged": "This route is no longer available under the current graph, preferences or closures. Please find a new route.",
     "noRoute": "No route avoids the current manual and operator closures. Check the official report or choose different endpoints; clearing your manual closures does not reopen operator-closed terrain.",
@@ -1240,7 +1254,8 @@
     "choose": "Which piste or lift?",
     "unnamedLift": "Unnamed lift",
     "unnamedPiste": "Unnamed piste",
-    "mappedSegment": "Mapped segment",
+    "otherBranches": "Has other branches",
+    "colorThen": "{{color}}, then",
     "rideTime": "Ride time",
     "rise": "Vertical rise",
     "stations": "Base: {{start}} · Top: {{end}}",
@@ -1265,7 +1280,7 @@
     "removeNamed": "Stop avoiding {{name}}",
     "noRouteWithAvoids": "No route found with your avoided terrain and current settings. Review Avoided terrain in Filters.",
     "dailyHelp": "Your manual closure marks expire at midnight in the resort’s time zone. Expiry does not confirm that terrain reopened.",
-    "reported": { "unknown": "Current operating status unknown", "open": "Reported open", "closed": "Reported closed", "partial": "Reported partially open" }
+    "reported": { "preparation": "In preparation", "unknown": "Current operating status unknown", "open": "Reported open", "closed": "Reported closed", "partial": "Reported partially open" }
   },
   "closure": {
     "lift": "Lift: {{name}}",

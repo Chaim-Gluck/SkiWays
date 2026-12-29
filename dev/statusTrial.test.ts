@@ -53,6 +53,32 @@ test('one trial policy gates activation, unknowns, action-time expiry and arrive
   assert.equal(trialDecision(known, true, 'now', MIDNIGHT, presentation).notice.key, 'fixture.unverified');
 });
 
+test('an arrive-by plan avoids what is shut now, but only up to the next opening', () => {
+  const opening = NOW + 20 * 60 * 60_000;
+  const known = assessment({ nextOpening: opening, validUntil: opening + 24 * 60 * 60_000 });
+  for (const [arriveAt, applied] of [
+    [NOW + 60 * 60_000, true], [opening - 1, true], [opening, false], [opening + 60_000, false], [NaN, false], [undefined, false],
+  ] as const) {
+    const plan = trialDecision(known, true, 'arrive_by', NOW, presentation, arriveAt);
+    assert.equal(plan.applied, applied, String(arriveAt));
+    assert.equal(plan.notice.key, applied ? 'fixture.applied' : 'statusTrial.futurePlan');
+    assert.deepEqual(mergeCurrentClosures(['piste:manual'], {
+      enabled: true, eligible: plan.applied, coversArrival: plan.applied, validUntil: known.validUntil, keys: plan.keys,
+    }, 'arrive_by', NOW), applied ? ['piste:manual', 'edge:e1'] : ['piste:manual']);
+  }
+  const missing = assessment({ reason: 'no-report', reviewedItems: [], closedKeys: [], validUntil: null });
+  assert.equal(trialDecision(missing, true, 'arrive_by', NOW, presentation, NOW + 1).notice.key, 'fixture.reason.no-report');
+  assert.equal(trialDecision(known, false, 'arrive_by', NOW, presentation, NOW + 1).applied, false);
+});
+
+test('Madonna knows its next opening, before and after a missed refresh', () => {
+  const data = snapshot();
+  const tomorrow = Date.parse('2026-11-19T07:30:00.000Z');
+  assert.equal(context(data, true).assessed.nextOpening, tomorrow);
+  assert.equal(context(data, true, 'now', tomorrow).assessed.nextOpening, tomorrow + 24 * 60 * 60_000);
+  assert.equal(context(data, true, 'now', tomorrow + 48 * 60 * 60_000).assessed.nextOpening, null);
+});
+
 test('refresh advice and row ordering do not change effective restrictions, but source ownership does', () => {
   const original = trialDecision(assessment({ closedKeys: ['edge:e2', 'edge:e1', 'edge:e2'] }), true, 'now', NOW, presentation);
   const older = trialDecision(assessment({ closedKeys: ['edge:e1', 'edge:e2'], refreshRecommended: true }), true, 'now', NOW + 21 * 60_000, presentation);
@@ -150,7 +176,7 @@ test('Madonna reviewed lift and piste closures reach planning, longest, replay a
   assert(runs.every(run => run.edges.every(edge => !blocked.has(edge.id))));
 });
 
-test('Madonna keeps the daily observation closure set after 20 minutes and expires it at midnight', () => {
+test('Madonna keeps its closures past midnight and drops them after a whole ski day without a newer report', () => {
   const data = snapshot();
   const initial = context(data, true);
   const aged = context(data, true, 'now', NOW + 30 * 60_000);
@@ -158,9 +184,10 @@ test('Madonna keeps the daily observation closure set after 20 minutes and expir
   assert.deepEqual(aged.keys, initial.keys);
   assert.equal(aged.decision.signature, initial.decision.signature);
   assert.equal(aged.decision.notice.key, 'madonnaTrial.appliedRefresh');
-  const tomorrow = context(data, true, 'now', MIDNIGHT);
-  assert.equal(tomorrow.assessed.reason, 'different-day');
-  assert.deepEqual(tomorrow.keys, []);
+  assert.deepEqual(context(data, true, 'now', MIDNIGHT).keys, initial.keys);
+  const outdated = context(data, true, 'now', MIDNIGHT + 48 * 60 * 60_000);
+  assert.equal(outdated.assessed.reason, 'different-day');
+  assert.deepEqual(outdated.keys, []);
   const opened = context({ ...data, items: data.items.map(item => ({ ...item, rawStatus: 'Aperto', rawCode: '1' })) }, true);
   const manual = ['piste:60~Graffer'];
   assert.deepEqual(mergeCurrentClosures(manual, {

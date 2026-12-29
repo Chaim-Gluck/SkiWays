@@ -509,7 +509,8 @@ interface MapViewProps {
    * closing a run changed the routing silently and the map still showed it as skiable.
    */
   closedGeometry?: [number, number][][];
-  terrainSelection?: { point: LonLat; kind: string; lines: [number, number][][] };
+  /** `branches` share the name but aren't part of the line the card describes. */
+  terrainSelection?: { point: LonLat; kind: string; lines: [number, number][][]; branches: [number, number][][] };
   onInspectTerrain?: (tap: TerrainTap) => void;
   onInspectionZoomOut?: () => void;
   avoidedLabels?: { kind: string; point: [number, number] }[];
@@ -901,7 +902,8 @@ export function MapView({
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: {
           'line-color': selectionInk.color, 'line-width': selectionInk.width, 'line-gap-width': selectionInk.gap,
-          'line-opacity': selectionInk.opacity, 'line-blur': selectionInk.blur,
+          'line-opacity': ['case', ['==', ['get', 'branch'], true], selectionInk.opacity * 0.3, selectionInk.opacity],
+          'line-blur': selectionInk.blur,
         },
       }, 'pistes-line');
       map.addLayer({
@@ -1264,9 +1266,10 @@ export function MapView({
     const map = mapRef.current;
     if (!map || !loaded) return;
     const lines = linesFC(terrainSelection?.lines);
+    const branches = linesFC(terrainSelection?.branches).features.map(feature => ({ ...feature, properties: { branch: true } }));
     (map.getSource('terrain-selection') as maplibregl.GeoJSONSource | undefined)?.setData({
       type: 'FeatureCollection',
-      features: terrainSelection && !globalView && (terrainSelection.kind === 'lift' ? showLifts : showPistes) ? [...lines.features, {
+      features: terrainSelection && !globalView && (terrainSelection.kind === 'lift' ? showLifts : showPistes) ? [...branches, ...lines.features, {
         type: 'Feature', properties: {},
         geometry: { type: 'Point', coordinates: [terrainSelection.point.lon, terrainSelection.point.lat] },
       }] : [],

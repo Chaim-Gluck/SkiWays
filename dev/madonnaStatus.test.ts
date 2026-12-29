@@ -4,9 +4,10 @@ import { Socket } from 'node:net';
 import { mock, test } from 'node:test';
 import {
   MADONNA_LIFTS_URL, MADONNA_PILOT_PATH, MADONNA_PISTES_URL, MadonnaDataError,
-  assessMadonnaObservation, madonnaReading, readMadonnaPreview, requestMadonnaPreview, retainMissingMadonnaRows,
+  assessMadonnaObservation, madonnaReportLife, madonnaReading, readMadonnaPreview, requestMadonnaPreview, retainMissingMadonnaRows,
   type MadonnaPreview, type MadonnaRow,
 } from '../src/dev/madonnaStatus.ts';
+import { DEFAULT_OPENING, openingTime, reportLife } from '../src/dev/reportLife.ts';
 import { PilotRequestError } from '../src/dev/cerviniaStatus.ts';
 import { loadDevStatusSnapshot, type DevStatusSource } from '../src/dev/statusRequest.ts';
 import { parseMadonnaPages } from '../server/madonnaHtml.ts';
@@ -247,35 +248,33 @@ test('strict DTO rejects malformed clocks, duplicate IDs, wrong field types, hid
   for (const value of invalid) assert.throws(() => readMadonnaPreview(value), MadonnaDataError);
 });
 
-test('same-day validity uses BOTH page clocks and recommends rather than blocks refresh after 20 minutes', () => {
+test('a report counts until the next opening, stands in for one more ski day, and advises a refresh after 20 minutes', () => {
   const base = preview();
   const atTwenty = assessMadonnaObservation(base, Date.parse(FETCHED) + 20 * 60_000);
-  assert.deepEqual(atTwenty, { reason: 'ready', validUntil: Date.parse('2026-11-18T23:00:00.000Z'), refreshRecommended: false });
+  assert.deepEqual(atTwenty, { reason: 'ready', validUntil: Date.parse('2026-11-20T07:30:00.000Z'), refreshRecommended: false });
   assert.deepEqual(assessMadonnaObservation(base, Date.parse(FETCHED) + 20 * 60_000 + 1), { ...atTwenty, refreshRecommended: true });
   const otherOlder = observation(PAGE_CLOCKS.pistes, PAGE_CLOCKS.lifts);
   assert.equal(assessMadonnaObservation(otherOlder, Date.parse(FETCHED) + 20 * 60_000 + 1).refreshRecommended, true);
-  assert.equal(assessMadonnaObservation(base, Date.parse('2026-11-18T22:59:59.999Z')).reason, 'ready');
-  assert.deepEqual(assessMadonnaObservation(base, Date.parse('2026-11-18T23:00:00.000Z')), {
+  for (const time of ['2026-11-18T23:00:00.000Z', '2026-11-19T07:29:59.999Z', '2026-11-19T07:30:00.000Z', '2026-11-20T07:29:59.999Z']) {
+    assert.equal(assessMadonnaObservation(base, Date.parse(time)).reason, 'ready', time);
+  }
+  assert.equal(madonnaReportLife(base)?.freshUntil, Date.parse('2026-11-19T07:30:00.000Z'));
+  assert.deepEqual(assessMadonnaObservation(base, atTwenty.validUntil!), {
     reason: 'different-day', validUntil: atTwenty.validUntil, refreshRecommended: false,
   });
   assert.deepEqual(assessMadonnaObservation(null, Date.parse(FETCHED)), { reason: 'no-report', validUntil: null, refreshRecommended: false });
 });
 
-test('invalid, future, different-day and locally before-window readings are not current observations', () => {
+test('invalid, future and outdated readings are not used, but one from before opening is', () => {
   const now = Date.parse('2026-11-18T10:10:00.000Z');
   for (const times of [
     ['2026-11-18T10:10:00.001Z', FETCHED],
     [FETCHED, '2026-11-18T10:10:00.001Z'],
   ]) assert.equal(assessMadonnaObservation(observation(times[0], times[1]), now).reason, 'future-time');
-  for (const times of [
-    ['2026-11-17T22:59:59.999Z', FETCHED],
-    [FETCHED, '2026-11-17T22:59:59.999Z'],
-  ]) assert.equal(assessMadonnaObservation(observation(times[0], times[1]), now).reason, 'different-day');
-  for (const times of [
-    ['2026-11-18T07:29:59.999Z', FETCHED],
-    [FETCHED, '2026-11-18T07:29:59.999Z'],
-  ]) assert.equal(assessMadonnaObservation(observation(times[0], times[1]), now).reason, 'before-window');
-  assert.equal(assessMadonnaObservation(observation('2026-11-18T07:30:00.000Z'), now).reason, 'ready');
+  const breakfast = observation('2026-11-18T06:00:00.000Z');
+  assert.equal(assessMadonnaObservation(breakfast, Date.parse('2026-11-18T06:05:00.000Z')).reason, 'ready');
+  assert.equal(madonnaReportLife(breakfast)?.freshUntil, Date.parse('2026-11-18T07:30:00.000Z'));
+  assert.equal(assessMadonnaObservation(observation('2026-11-16T10:00:00.000Z'), now).reason, 'different-day');
   for (const bad of ['bad', '2026-02-30T10:00:00.000Z', '2026-11-18T10:10:00Z']) {
     assert.equal(assessMadonnaObservation(observation(bad), now).reason, 'invalid-time');
   }
@@ -283,20 +282,21 @@ test('invalid, future, different-day and locally before-window readings are not 
   assert.equal(assessMadonnaObservation({ ...preview(), fetchedAt: FETCHED }, now).reason, 'invalid-time');
 });
 
-test('Rome summer, winter and DST-change dates end at the correct exclusive local midnight', () => {
-  for (const [retrieved, midnight] of [
-    ['2026-07-12T06:30:00.000Z', '2026-07-12T22:00:00.000Z'],
-    ['2026-12-12T07:30:00.000Z', '2026-12-12T23:00:00.000Z'],
-    ['2026-03-29T06:30:00.000Z', '2026-03-29T22:00:00.000Z'],
-    ['2026-10-25T07:30:00.000Z', '2026-10-25T23:00:00.000Z'],
-  ]) {
-    const snapshot = observation(retrieved);
-    assert.equal(assessMadonnaObservation(snapshot, Date.parse(retrieved)).reason, 'ready');
-    assert.equal(assessMadonnaObservation(snapshot, Date.parse(retrieved)).validUntil, Date.parse(midnight));
-    assert.equal(assessMadonnaObservation(snapshot, Date.parse(midnight) - 1).reason, 'ready');
-    assert.equal(assessMadonnaObservation(snapshot, Date.parse(midnight)).reason, 'different-day');
-    const earlier = new Date(Date.parse(retrieved) - 1).toISOString();
-    assert.equal(assessMadonnaObservation(observation(earlier), Date.parse(retrieved)).reason, 'before-window');
+test('openings follow resort time through summer, winter and both clock changes', () => {
+  for (const [retrieved, fresh, valid] of [
+    ['2026-07-12T10:00:00.000Z', '2026-07-13T06:30:00.000Z', '2026-07-14T06:30:00.000Z'],
+    ['2026-12-12T10:00:00.000Z', '2026-12-13T07:30:00.000Z', '2026-12-14T07:30:00.000Z'],
+    ['2026-03-28T10:00:00.000Z', '2026-03-29T06:30:00.000Z', '2026-03-30T06:30:00.000Z'],
+    ['2026-10-24T10:00:00.000Z', '2026-10-25T07:30:00.000Z', '2026-10-26T07:30:00.000Z'],
+  ]) assert.deepEqual(reportLife(Date.parse(retrieved)), { freshUntil: Date.parse(fresh), validUntil: Date.parse(valid) });
+  assert.equal(reportLife(NaN), null);
+});
+
+test('opening time is the usual lift hour, not the earliest, and falls back to 08:30', () => {
+  assert.deepEqual(openingTime(['05:10 - 23:55', '08:45 - 16:15', '09:00 - 16:15', '09:00 - 16:30', '09:15 - 15:30']), { hour: 9, minute: 0 });
+  assert.deepEqual(openingTime(['07:30:00 - 16:30', '08:15 - 16:30', '08:15 - 16:30', null, '08:30 - 16:30', '08:30 - 16:30']), { hour: 8, minute: 15 });
+  for (const hours of [[], [null, null], ['09:00', '09:00'], Array(6).fill('12:00 - 20:00'), Array(6).fill('open')]) {
+    assert.deepEqual(openingTime(hours), DEFAULT_OPENING);
   }
 });
 

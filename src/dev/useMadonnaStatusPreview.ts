@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import {
-  assessMadonnaObservation, MADONNA_STATUS_RESORT, MadonnaDataError, requestMadonnaPreview, requestManagedMadonnaStatus,
+  assessMadonnaObservation, madonnaReportLife, MADONNA_STATUS_RESORT, MadonnaDataError, requestMadonnaPreview, requestManagedMadonnaStatus,
   retainMissingMadonnaRows, type MadonnaPreview,
 } from './madonnaStatus';
 import { useStatusPreview, type DevStatusSource } from './useStatusPreview';
@@ -9,6 +9,7 @@ import { fetchAndroidResortStatus, isAndroidApp } from '../native/android';
 const SOURCE_FIELDS = {
   resortId: MADONNA_STATUS_RESORT,
   retainMissing: retainMissingMadonnaRows,
+  freshUntil: (snapshot: MadonnaPreview) => madonnaReportLife(snapshot)?.freshUntil ?? null,
   isDataError: (error: unknown) => error instanceof MadonnaDataError,
 };
 const LOCAL_SOURCE: DevStatusSource<MadonnaPreview> = { ...SOURCE_FIELDS, load: requestMadonnaPreview };

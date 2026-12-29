@@ -10,7 +10,7 @@
         "build:status-api": "node server/swa/build.mjs",
         "lint": "oxlint",
         "preview": "vite preview",
-        "probe:status-pilot": "tsx --tsconfig tsconfig.pilot.json --test dev/cerviniaStatus.test.ts dev/cerviniaMatching.test.ts dev/cerviniaRestrictions.test.ts dev/routeAvailability.test.ts dev/routingTrialUi.test.tsx dev/madonnaStatus.test.ts dev/madonnaStatusUi.test.tsx dev/madonnaStatusHandler.test.ts dev/madonnaRestrictions.test.ts dev/madonnaLiftReview.test.ts dev/statusTrial.test.ts dev/sellaStatus.test.tsx dev/sellaRestrictions.test.ts dev/openingView.test.ts",
+        "probe:status-pilot": "tsx --tsconfig tsconfig.pilot.json --test dev/cerviniaStatus.test.ts dev/cerviniaMatching.test.ts dev/cerviniaRestrictions.test.ts dev/routeAvailability.test.ts dev/routingTrialUi.test.tsx dev/madonnaStatus.test.ts dev/madonnaStatusUi.test.tsx dev/madonnaStatusHandler.test.ts dev/madonnaRestrictions.test.ts dev/madonnaLiftReview.test.ts dev/statusTrial.test.ts dev/sellaStatus.test.tsx dev/sellaRestrictions.test.ts dev/openingView.test.ts dev/verbierStatus.test.tsx dev/listedResorts.test.ts",
         "data": "tsx pipeline/build.ts",
         "data:all": "tsx pipeline/build.ts all",
         "data:refresh": "tsx pipeline/build.ts all --refresh",

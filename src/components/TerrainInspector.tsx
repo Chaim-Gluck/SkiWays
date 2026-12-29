@@ -17,7 +17,7 @@ interface Props {
   onDismiss: () => void;
   avoided: boolean;
   manualClosed: boolean;
-  reported?: 'closed' | 'open' | 'partial' | 'unknown';
+  reported?: 'closed' | 'preparation' | 'open' | 'partial' | 'unknown';
   retrievedAt?: string;
   timeZone?: string;
   onAvoid: () => void;
@@ -44,6 +44,7 @@ export function TerrainInspector({ candidates, selected, onSelect, onDismiss, av
     ? selected.edge.openingHours : undefined;
   const reportedTime = retrievedAt && new Intl.DateTimeFormat(i18n.resolvedLanguage, { timeZone, timeStyle: 'short' }).format(new Date(retrievedAt));
   const operatorState = reported === 'unknown' ? undefined : reported;
+  const operatorTone = operatorState === 'preparation' ? 'partial' : operatorState;
   return (
     <Paper component="section" dir={dir} aria-labelledby={titleId} variant="outlined" sx={{
       position: 'absolute', insetInline: 0, mx: 'auto', zIndex: 8, width: 'min(380px, calc(100% - 20px))',
@@ -56,8 +57,17 @@ export function TerrainInspector({ candidates, selected, onSelect, onDismiss, av
             <Typography id={titleId} component="h2" variant="subtitle1" sx={{ fontWeight: 750 }}>
               {selected ? <bdi>{name(selected)}</bdi> : t('terrain.choose')}
             </Typography>
-            {selected && <Typography variant="caption" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, color: 'text.secondary' }}>
-              {glyph(selected)}{type(selected)}{metrics && !metrics.full ? ` \u00b7 ${t('terrain.mappedSegment')}` : ''}
+            {selected && metrics && <Typography component="div" variant="caption" sx={{
+              display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, color: 'text.secondary',
+            }}>
+              {lift || selected.edge.offPiste || metrics.colors.length < 2 ? <>{glyph(selected)}{type(selected)}</>
+                : metrics.colors.map((color, i) => (
+                  <Box key={i} component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+                    <PisteDot color={color} />{i < metrics.colors.length - 1
+                      ? t('terrain.colorThen', { color: t(`color.${color}`) }) : t(`color.${color}`)}
+                  </Box>
+                ))}
+              {metrics.branches && <span>{`\u00b7 ${t('terrain.otherBranches')}`}</span>}
             </Typography>}
           </Box>
           <IconButton aria-label={t('common.close')} size="small" onClick={onDismiss}><CloseIcon fontSize="small" /></IconButton>
@@ -81,10 +91,10 @@ export function TerrainInspector({ candidates, selected, onSelect, onDismiss, av
           {(manualClosed || avoided || operatorState) && (
             <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
               {manualClosed && <Chip size="small" label={t('terrain.closedByYou')} color="error" variant="outlined" />}
-              {avoided && !manualClosed && reported !== 'closed' && <Chip size="small" label={t('terrain.avoidedByYou')} />}
-              {operatorState && <Chip size="small" label={t(`terrain.reported.${operatorState}`)}
-                color={operatorStatusColor[operatorState]} variant="outlined" sx={theme => {
-                  const [, color] = operatorStatusTones[theme.palette.mode][operatorState];
+              {avoided && !manualClosed && reported !== 'closed' && reported !== 'preparation' && <Chip size="small" label={t('terrain.avoidedByYou')} />}
+              {operatorTone && <Chip size="small" label={t(`terrain.reported.${operatorState}`)}
+                color={operatorStatusColor[operatorTone]} variant="outlined" sx={theme => {
+                  const [, color] = operatorStatusTones[theme.palette.mode][operatorTone];
                   return { color, borderColor: 'currentColor' };
                 }} />}
             </Box>

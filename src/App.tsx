@@ -101,7 +101,7 @@ import { closedRemainingEdges, heldClosureEdges } from './routing/routeAvailabil
 import { mergeCurrentClosures } from './routing/closurePolicy';
 import { useCerviniaRoutingTrial } from './dev/useCerviniaRoutingTrial';
 import { useMadonnaRoutingTrial } from './dev/useMadonnaRoutingTrial';
-import { trialOpenEvidence, trialProvenance, type TrialAssessment } from './dev/statusTrial';
+import { restrictsTerrain, trialOpenEvidence, trialProvenance, type TrialAssessment } from './dev/statusTrial';
 import { MADONNA_STATUS_RESORT } from './dev/madonnaStatus';
 import { reviewedLocalResort } from './dev/reviewedLocalResort';
 import { buildRoutePath, snapToRoute, sliceAt, remainingStats, nextStep, stepTransitions, type RoutePath } from './routing/navigation';
@@ -156,6 +156,9 @@ import { SELLA_RESORT } from './dev/sellaStatus';
 import { OPENING_MIN_ZOOM, openingLines } from './utils/openingView';
 import { SELLA_STATUS_AVAILABLE } from './dev/useSellaStatusPreview';
 import { useSellaRoutingTrial } from './dev/useSellaRoutingTrial';
+import { ListedStatusReport } from './components/ListedStatusReport';
+import { listedResort } from './dev/listedResorts';
+import { LISTED_STATUS_AVAILABLE, useListedStatusTrial } from './dev/useListedStatus';
 import MadonnaStatusPilot from './dev/MadonnaStatusPilot';
 import './App.css';
 
@@ -165,9 +168,13 @@ const CerviniaStatusPilot = import.meta.env.DEV
   : null;
 // Load the panel with the app so an open session never needs a separate code fetch to show a report.
 const MADONNA_STATUS_AVAILABLE = import.meta.env.DEV || import.meta.env.VITE_MADONNA_STATUS === 'true';
-const LIVE_STATUS_AVAILABLE = MADONNA_STATUS_AVAILABLE || SELLA_STATUS_AVAILABLE;
+const LIVE_STATUS_AVAILABLE = MADONNA_STATUS_AVAILABLE || SELLA_STATUS_AVAILABLE || LISTED_STATUS_AVAILABLE;
 const liveStatusResorts = RESORTS.filter(({ id }) =>
-  (MADONNA_STATUS_AVAILABLE && id === MADONNA_STATUS_RESORT) || (SELLA_STATUS_AVAILABLE && id === SELLA_RESORT));
+  (MADONNA_STATUS_AVAILABLE && id === MADONNA_STATUS_RESORT) || (SELLA_STATUS_AVAILABLE && id === SELLA_RESORT)
+  || (LISTED_STATUS_AVAILABLE && !!listedResort(id)));
+const SEARCH_REFRESH_MS = 5 * 60_000;
+const NAV_REFRESH_MS = 10 * 60_000;
+const SEARCH_WAIT_MS = 6_000;
 const otherStatusResorts = RESORTS.filter(resort => !liveStatusResorts.includes(resort));
 
 /** A custom-link endpoint: an existing graph node, or an arbitrary map point. */
@@ -333,6 +340,8 @@ export default function App() {
   const showStatusPilot = resortId === 'cervinia-zermatt' && import.meta.env.DEV;
   const wantsLiveStatus = prefs.useLiveStatus && MADONNA_STATUS_AVAILABLE && resortId === MADONNA_STATUS_RESORT;
   const wantsSellaStatus = prefs.useLiveStatus && SELLA_STATUS_AVAILABLE && resortId === SELLA_RESORT;
+  const listed = LISTED_STATUS_AVAILABLE ? listedResort(resortId) : undefined;
+  const wantsListedStatus = prefs.useLiveStatus && !!listed;
   const visibleResortTab = resortTab === 'statusPilot' && !showStatusPilot ? 'overview' : resortTab;
   // Custom links and About are once-a-session actions, so they live in the AppBar overflow menu as
   // dialogs rather than each claiming a panel card and a bottom-nav slot.
@@ -376,6 +385,9 @@ export default function App() {
   const [plan, setPlan] = useState<PlanResult | null>(null);
   const [planTimingMode, setPlanTimingMode] = useState<TimingMode>('now');
   const planStatusSignature = useRef<string | null>(null);
+  const planArriveAt = useRef<number | undefined>(undefined);
+  /** The resort whose route search is waiting for a newer operator report. */
+  const [searchPending, setSearchPending] = useState<string | null>(null);
   const [selectedRoute, setSelectedRoute] = useState(0);
   const [selectedRange, setSelectedRange] = useState<[number, number] | null>(null);
   const [popup, setPopup] = useState<string | PopupNotice | null>(null);
@@ -619,15 +631,16 @@ export default function App() {
   const cerviniaTrial = useCerviniaRoutingTrial(resortId, effectiveGraph);
   const madonnaTrial = useMadonnaRoutingTrial(resortId, effectiveGraph, wantsLiveStatus);
   const sellaTrial = useSellaRoutingTrial(resortId, effectiveGraph, wantsSellaStatus);
-  const statusTrial = wantsLiveStatus ? madonnaTrial : wantsSellaStatus ? sellaTrial : cerviniaTrial;
-  const wantsManagedStatus = wantsLiveStatus || wantsSellaStatus;
+  const listedTrial = useListedStatusTrial(resortId, effectiveGraph, wantsListedStatus);
+  const statusTrial = wantsLiveStatus ? madonnaTrial : wantsSellaStatus ? sellaTrial : wantsListedStatus ? listedTrial : cerviniaTrial;
+  const wantsManagedStatus = wantsLiveStatus || wantsSellaStatus || wantsListedStatus;
   const managedStatusApplied = wantsManagedStatus && statusTrial.usableReport;
   const statusAssessment: TrialAssessment = statusTrial.assessment;
   const openEvidence = useMemo(() => trialOpenEvidence(statusAssessment, managedStatusApplied),
     [statusAssessment, managedStatusApplied]);
   const waitingForLiveStatus = wantsManagedStatus && !statusTrial.error
     && (!statusTrial.snapshot || (!effectiveGraph && status?.kind === 'loadingResort'
-      && (wantsSellaStatus || madonnaTrial.preview.assessment.reason === 'ready')));
+      && (!wantsLiveStatus || madonnaTrial.preview.assessment.reason === 'ready')));
   const liveStatusUnavailable = wantsManagedStatus && !managedStatusApplied && !waitingForLiveStatus;
   // A retry clears the request error while it runs, but doesn't end the outage.
   const [hadLiveStatusOutage, setHadLiveStatusOutage] = useState(false);
@@ -645,32 +658,50 @@ export default function App() {
     [plannerGraph, currentClosedKeys],
   );
   const reportedClosures = statusTrial.enabled && statusTrial.usableReport
-    ? statusTrial.assessment.reviewedItems.filter(item => item.state === 'closed' || item.state === 'partial')
+    ? statusTrial.assessment.reviewedItems.filter(item => restrictsTerrain(item.state))
       .map(item => {
         const name = 'mappedSectionsOnly' in item && item.mappedSectionsOnly
           ? t('madonnaPilot.mappedClosureName', { name: item.name }) : item.name;
         return { id: item.sourceId, name: item.state === 'partial'
           ? t('madonnaPilot.partialClosureName', { name })
-          : name, kind: item.kind, partial: item.state === 'partial' };
+          : name, kind: item.kind, state: item.state };
       })
     : [];
+  // An arrive-by plan past the next opening doesn't use the report, so its signature never moves.
+  const signatureForPlan = useEffectEvent(() => planTimingMode === 'now' ? statusTrial.signature
+    : statusTrial.current('arrive_by', statusTrial.now, planArriveAt.current).signature);
+  // Navigation looks for a newer report by itself. A failed check stays silent and keeps the last report.
+  const { refreshIfOlder } = statusTrial;
+  const refreshesInNavigation = !!navRoute && !previewMode && wantsManagedStatus;
+  useEffect(() => {
+    if (!refreshesInNavigation) return;
+    const check = () => { if (document.visibilityState !== 'hidden') refreshIfOlder(NAV_REFRESH_MS); };
+    check();
+    const timer = window.setInterval(check, 30_000);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [refreshesInNavigation, refreshIfOlder]);
   const previousStatusSignature = useRef(statusTrial.signature);
   useEffect(() => {
     if (previousStatusSignature.current === statusTrial.signature) return;
     previousStatusSignature.current = statusTrial.signature;
-    const invalidatePlan = planTimingMode === 'now' && planStatusSignature.current !== statusTrial.signature;
+    const invalidatePlan = planStatusSignature.current !== signatureForPlan();
     const invalidateLongest = longestResult !== null && longestResult.signature !== statusTrial.signature;
     const hadResults = (invalidatePlan && !!plan) || (invalidateLongest && !!longestResult.runs.length);
     if (invalidatePlan) {
       setPlan(null);
       setSelectedRange(null);
     }
-    if (hadResults) notify(t('statusTrial.resultsChanged'), 'warning');
-  }, [statusTrial.signature, plan, planTimingMode, longestResult, notify, t]);
+    // While navigating, only a closure ahead on the route is worth interrupting for.
+    if (hadResults && !searchPending && !navRoute) notify(t('statusTrial.resultsChanged'), 'warning');
+  }, [navRoute, searchPending, statusTrial.signature, plan, longestResult, notify, t]);
 
-  const planningContext = (mode: TimingMode) => {
+  const planningContext = (mode: TimingMode, arriveAt?: number) => {
     const at = Date.now();
-    const current = statusTrial.current(mode, at);
+    const current = statusTrial.current(mode, at, arriveAt);
     const assessment = current.assessment;
     const operatingStatus = trialProvenance(current, at);
     return {
@@ -678,7 +709,7 @@ export default function App() {
       signature: current.signature, hasOperatorClosures: current.keys.length > 0, hasAvoided: avoidedRef.current.length > 0,
       closedKeys: mergeCurrentClosures([...(closureDay.current === resortDate(resortId, at) ? closedRef.current : []), ...avoidedRef.current], {
         enabled: current.enabled, eligible: current.applied,
-        validUntil: assessment.validUntil, keys: current.keys,
+        validUntil: assessment.validUntil, coversArrival: current.applied, keys: current.keys,
       }, mode, at),
     };
   };
@@ -974,8 +1005,8 @@ export default function App() {
     ? navRoute.stats.operatingStatus.notice : undefined;
   const statusNotice = liveStatusOutage ? { key: 'liveStatus.mapUnavailable' }
     : navRoute && statusTrial.enabled
-      ? routeOpeningNotice ?? ((statusTrial.usableReport && statusTrial.assessment.refreshRecommended)
-        || (!wantsManagedStatus && !statusTrial.usableReport) || navRestrictionNotice ? statusTrial.navNotice : undefined)
+      ? routeOpeningNotice ?? ((!wantsManagedStatus && (!statusTrial.usableReport || statusTrial.assessment.refreshRecommended))
+        || navRestrictionNotice ? statusTrial.navNotice : undefined)
       : undefined;
   const androidExpiresAt = navRoute ? androidRouteExpiry(navRoute) : null;
   const androidBlocked = navNeedsReview || (androidExpiresAt !== null && !statusTrial.usableReport);
@@ -1797,7 +1828,8 @@ export default function App() {
       return;
     }
     const mode = startingOnLift ? 'now' : timingMode;
-    const context = planningContext(mode);
+    const arriveAt = mode === 'arrive_by' ? new Date(arriveTime).getTime() : undefined;
+    const context = planningContext(mode, arriveAt);
     const via = stops.flatMap(stop => stop.nodeId ? [stop.nodeId] : []);
     if (via.length !== stops.length) {
       notify(t('app.waypoints.pickEvery'), 'warning');
@@ -1831,6 +1863,7 @@ export default function App() {
       result.error = { key: 'statusTrial.noRoute' };
     }
     setPlan(result);
+    planArriveAt.current = arriveAt;
     setPlanTimingMode(mode);
     setSelectedRoute(0);
     setSelectedRange(null);
@@ -1861,6 +1894,23 @@ export default function App() {
       }
     }
   };
+
+  // A search looks for a newer operator report first, but never waits long for one.
+  const findRoute = (fromId = fromNodeId, toId = toNodeId) => {
+    if (wantsManagedStatus && statusTrial.refreshIfOlder(SEARCH_REFRESH_MS)) setSearchPending(resortId);
+    else doPlan(fromId, toId);
+  };
+  const finishSearch = useEffectEvent(() => {
+    const current = searchPending === resortId && !navRoute && fromNodeId && toNodeId;
+    setSearchPending(null);
+    if (current) doPlan();
+  });
+  const searchReady = searchPending !== null && !statusTrial.busy;
+  useEffect(() => {
+    if (searchPending === null) return;
+    const timer = window.setTimeout(finishSearch, searchReady ? 0 : SEARCH_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [searchPending, searchReady]);
 
   // ---- Share a location ------------------------------------------------------------------
   // Build a deep-link that opens SkiWays at this resort with `coord` as the destination.
@@ -1933,7 +1983,7 @@ export default function App() {
         const n = effectiveGraph ? nearestNode(effectiveGraph, pos.coords.longitude, pos.coords.latitude) : null;
         if (!n) { notify(t('app.notice.geoPlaceFailedFrom'), 'warning'); return; }
         chooseStartNode(n.id, t('app.point.myLocation'));
-        doPlan(n.id, toId);
+        findRoute(n.id, toId);
       },
       () => notify(t('app.notice.geoFailedFrom'), 'warning'),
       { timeout: 5000 },
@@ -2577,9 +2627,10 @@ export default function App() {
   };
   const inspectedReport = inspectedTerrain && managedStatusApplied ? statusTrial.assessment.reviewedItems
     .find(item => !('mappedSectionsOnly' in item && item.mappedSectionsOnly)
-      && inspectedTerrain.edges.every(edge => item.edgeIds.includes(edge.id)))?.state : undefined;
+      // Judge the line on the card. A same-name branch can be a different row in the operator's report.
+      && inspectedTerrain.line.every(edge => !inspectedTerrain.edges.includes(edge) || item.edgeIds.includes(edge.id)))?.state : undefined;
   const inspectedRetrieval = inspectedTerrain && inspectedReport
-    ? wantsSellaStatus ? sellaTrial.snapshot?.retrievedAt : madonnaTrial.snapshot?.pageFetchedAt[
+    ? wantsSellaStatus ? sellaTrial.snapshot?.retrievedAt : wantsListedStatus ? listedTrial.snapshot?.retrievedAt : madonnaTrial.snapshot?.pageFetchedAt[
     inspectedTerrain.edge.kind === 'lift' ? 'lifts' : 'pistes'
     ] : undefined;
 
@@ -3081,7 +3132,8 @@ export default function App() {
                 variant="contained"
                 size="large"
                 fullWidth
-                onClick={() => doPlan()}
+                onClick={() => findRoute()}
+                loading={searchPending !== null}
                 disabled={!graph || !!navRoute}
                 sx={{ borderRadius: '9px' }}
               >
@@ -3294,7 +3346,8 @@ export default function App() {
                   {t('liveStatus.displayError')}
                 </Alert>
               )}>
-                {wantsSellaStatus ? <SellaStatusReport preview={sellaTrial.preview}
+                {wantsListedStatus && listed ? <ListedStatusReport resort={listed} trial={listedTrial} />
+                  : wantsSellaStatus ? <SellaStatusReport preview={sellaTrial.preview}
                   routingAvailable={sellaTrial.usableReport} reviewedItems={sellaTrial.assessment.reviewedItems}
                   heldItems={sellaTrial.assessment.heldItems} />
                   : <MadonnaStatusPilot preview={madonnaTrial.preview} trial={madonnaTrial} />}
@@ -3359,7 +3412,9 @@ export default function App() {
             avoidedLabels={avoidedLabels}
             terrainSelection={visibleTerrain && inspectedTerrain ? {
               point: visibleTerrain.point, kind: inspectedTerrain.edge.kind,
-              lines: inspectedTerrain.edges.map(edge => edge.geometry.map(point => [point.lon, point.lat])),
+              lines: inspectedTerrain.line.map(edge => edge.geometry.map(point => [point.lon, point.lat])),
+              branches: inspectedTerrain.edges.filter(edge => !inspectedTerrain.line.includes(edge))
+                .map(edge => edge.geometry.map(point => [point.lon, point.lat])),
             } : undefined}
             onInspectTerrain={canInspectTerrain ? inspectTerrain : undefined}
             onInspectionZoomOut={visibleTerrain ? dismissTerrain : undefined}

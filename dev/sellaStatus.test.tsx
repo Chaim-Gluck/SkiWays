@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { I18nextProvider } from 'react-i18next';
 import { createSellaStatusHandler, fetchSellaStatus, parseSellaReport } from '../server/sellaStatusHandler';
 import { SellaStatusReport } from '../src/components/SellaStatusReport';
-import { SellaDataError, sellaObservationEnd } from '../src/dev/sellaStatus';
+import { SellaDataError, sellaReportLife } from '../src/dev/sellaStatus';
 
 const AT = '2026-12-28T12:00:00.000Z';
 const LIFT = {
@@ -32,9 +32,9 @@ test('Sella report accepts published CC0 records in scope and uses retrieval rat
     ['3/3', 'closed', '2026-10-01T07:00:00.000Z'], ['4/4b', 'open', null],
   ]);
   assert(!JSON.stringify(snapshot).includes('Do not publish'));
-  assert.equal(sellaObservationEnd(snapshot, Date.parse(AT)), Date.parse('2026-12-28T23:00:00Z'));
-  assert.equal(sellaObservationEnd(snapshot, Date.parse('2026-12-28T23:00:00Z')), null);
-  assert.equal(sellaObservationEnd(snapshot, Date.parse(AT) - 1), null);
+  assert.deepEqual(sellaReportLife(snapshot), {
+    freshUntil: Date.parse('2026-12-29T07:30:00Z'), validUntil: Date.parse('2026-12-30T07:30:00Z'),
+  });
   assert.throws(() => parseSellaReport({ ...page([LIFT]), TotalPages: 2 }, AT), SellaDataError);
 });
 
@@ -79,8 +79,8 @@ test('the managed Sella endpoint shares a bounded fetch and does not renew a rep
   assert.equal(calls, 2);
 });
 
-test('the short response cache does not cross midnight at the resort', async () => {
-  let now = Date.parse('2026-12-28T22:59:50Z');
+test('the short response cache does not cross the resort opening', async () => {
+  let now = Date.parse('2026-12-29T07:29:50Z');
   let calls = 0;
   const get = createSellaStatusHandler({ now: () => now, load: async () => {
     calls++;
@@ -100,11 +100,11 @@ test('Sella report distinguishes retrieval, prior reports, and closure coverage 
     const translation = JSON.parse(readFileSync(new URL(`../src/locales/${language}.json`, import.meta.url), 'utf8'));
     const i18n = createInstance();
     await i18n.init({ lng: language, resources: { [language]: { translation } } });
-    const render = (blocked: boolean, routed: boolean) => renderToStaticMarkup(
+    const render = (old: boolean, routed: boolean) => renderToStaticMarkup(
       <I18nextProvider i18n={i18n}>
         <SellaStatusReport routingAvailable={routed} preview={{
-          available: true, snapshot, busy: false, error: blocked ? 'upstream' : null, snapshotBlocked: blocked,
-          now: Date.parse(AT), refresh: async () => {}, setNow: () => {},
+          available: true, snapshot, busy: false, refreshIfOlder: () => false, error: old ? 'upstream' : null,
+          now: Date.parse(old ? '2026-12-30T12:00:00Z' : AT), refresh: async () => {}, setNow: () => {},
         }} />
       </I18nextProvider>,
     );

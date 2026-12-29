@@ -2,16 +2,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { loadDevStatusSnapshot, PilotRequestError, type DevStatusSource, type PilotRequestErrorCode } from './statusRequest';
 export type { DevStatusSource } from './statusRequest';
 
+const OVERDUE_RETRY_MS = 5 * 60_000;
+
 /** Callers pass null when the source is disabled for this build. */
 export function useStatusPreview<T>(resortId: string, source: DevStatusSource<T> | null, autoLoad = false) {
   const available = source?.resortId === resortId;
   const [stored, setStored] = useState<{ resortId: string; source: DevStatusSource<T>; snapshot: T } | null>(null);
   const storedRef = useRef(stored);
   const [error, setError] = useState<PilotRequestErrorCode | null>(null);
-  const [snapshotBlocked, setSnapshotBlocked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now);
   const pending = useRef<AbortController | null>(null);
+  const attemptedAt = useRef(-Infinity);
   const activeResort = useRef(resortId);
   const activeSource = useRef(source);
   activeResort.current = resortId;
@@ -24,7 +26,6 @@ export function useStatusPreview<T>(resortId: string, source: DevStatusSource<T>
     storedRef.current = null;
     setStored(null);
     setError(null);
-    setSnapshotBlocked(false);
     setBusy(false);
     setNow(Date.now());
   }, [resortId, source]);
@@ -46,6 +47,7 @@ export function useStatusPreview<T>(resortId: string, source: DevStatusSource<T>
     if (!available || !source || pending.current) return;
     const controller = new AbortController();
     pending.current = controller;
+    attemptedAt.current = Date.now();
     setBusy(true);
     setError(null);
     try {
@@ -57,16 +59,12 @@ export function useStatusPreview<T>(resortId: string, source: DevStatusSource<T>
         const result = { resortId, source, snapshot: next };
         storedRef.current = result;
         setStored(result);
-        setSnapshotBlocked(false);
         setNow(Date.now());
       }
     } catch (error) {
       if (!controller.signal.aborted && activeResort.current === resortId && activeSource.current === source) {
-        const code = error instanceof PilotRequestError ? error.code : 'network';
-        setError(code);
-        // A cooldown rejects the attempt without checking the operator. It also must not
-        // reactivate a snapshot blocked by an earlier real failure.
-        if (code !== 'rateLimited') setSnapshotBlocked(true);
+        // The last report stays in use: known closures beat none while a newer one can't be fetched.
+        setError(error instanceof PilotRequestError ? error.code : 'network');
       }
     } finally {
       if (pending.current === controller) {
@@ -83,5 +81,19 @@ export function useStatusPreview<T>(resortId: string, source: DevStatusSource<T>
     return () => window.clearTimeout(timer);
   }, [available, autoLoad, refresh]);
 
-  return { available, snapshot, error, snapshotBlocked, busy, now, setNow, refresh };
+  const freshUntil = snapshot && source?.freshUntil ? source.freshUntil(snapshot) : null;
+  useEffect(() => {
+    if (!autoLoad || freshUntil === null || now < freshUntil || document.visibilityState === 'hidden'
+        || now - attemptedAt.current < OVERDUE_RETRY_MS) return;
+    void refresh();
+  }, [autoLoad, freshUntil, now, refresh]);
+
+  /** Starts a refresh unless one was tried within `ms`. True while a newer report is on its way. */
+  const refreshIfOlder = useCallback((ms: number) => {
+    if (!available) return false;
+    if (!pending.current && Date.now() - attemptedAt.current >= ms) void refresh();
+    return pending.current !== null;
+  }, [available, refresh]);
+
+  return { available, snapshot, error, busy, now, setNow, refresh, refreshIfOlder };
 }

@@ -55,7 +55,7 @@ function StatusChip({ row }: { row: StatusReportRow }) {
  * The one layout for every resort's operator report. Resort adapters supply rows and text only, so
  * the reports cannot drift apart. Warnings stay visible; everything else to read sits behind the (i).
  */
-export function ResortStatusReport({ areas, rows, busy, warning, placeholder, info }: {
+export function ResortStatusReport({ areas, rows, busy, warning, placeholder, info, updated, credit }: {
   areas: readonly { id: string; name: string }[];
   /** Null until a report is available to show. */
   rows: readonly StatusReportRow[] | null;
@@ -63,6 +63,10 @@ export function ResortStatusReport({ areas, rows, busy, warning, placeholder, in
   warning?: ReactNode;
   placeholder?: ReactNode;
   info: (area: string) => ReactNode;
+  /** The operator's own report time, where it publishes one. */
+  updated?: string;
+  /** Only for an operator whose terms require a mention; it must stay readable without opening the (i). */
+  credit?: ReactNode;
 }) {
   const { t } = useTranslation();
   const id = useId();
@@ -113,6 +117,7 @@ export function ResortStatusReport({ areas, rows, busy, warning, placeholder, in
             trailing={<><StatusChip row={row} /><PlanChevron direction="forward" /></>} />
         ))}
       </PlanRows> : <Typography variant="body2" color="text.secondary">{t('statusReport.noRows')}</Typography>)}
+      {rows && credit && <Typography variant="caption" color="text.secondary">{credit}</Typography>}
       {detail && (
         <PlanDialog open compact id={`${id}-detail`} onClose={closeDetail} title={t('statusReport.terrainDetails')}>
           <DialogContent aria-label={t('statusReport.itemDetails', { name: bidiName(label(detail)) })}
@@ -121,7 +126,7 @@ export function ResortStatusReport({ areas, rows, busy, warning, placeholder, in
               hint={<bdi>{areas.find(entry => entry.id === detail.area)?.name}</bdi>} />
             <PlanRows>
               <PlanRow label={t('statusReport.reportedStatus')} trailing={<StatusChip row={detail} />} />
-              <PlanRow label={t('statusReport.updateTimeUnknown')} />
+              <PlanRow label={updated ?? t('statusReport.updateTimeUnknown')} />
             </PlanRows>
             <Box sx={{ display: 'grid', gap: 0.5, fontSize: '0.75rem', lineHeight: 1.45, color: 'text.secondary' }}>{detail.details}</Box>
           </DialogContent>

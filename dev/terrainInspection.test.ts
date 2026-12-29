@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { GraphEdge } from '../src/types/domain';
+import { readFileSync } from 'node:fs';
+import type { GraphEdge, ResortGraph } from '../src/types/domain';
 import { fmtDuration, fmtDurationWithSeconds } from '../src/utils/format';
 import { routeDirectionLines } from '../src/utils/routeDirection';
 import {
@@ -34,7 +35,8 @@ test('a mid-piste or mid-lift tap selects the mapped feature without treating cr
   const crossing = terrainCandidates(edges, tap([...hits], 50, 0));
   assert.deepEqual(crossing.map(item => item.key), ['piste:18~Meadow', 'lift:Summit']);
   assert.deepEqual(crossing[0].edges, [upper, lower]);
-  assert.deepEqual(terrainMetrics(crossing[0]), { full: true, lengthM: 240, start: 2000, finish: 1900, rideSeconds: undefined });
+  assert.deepEqual(crossing[0].line, [upper, lower]);
+  assert.deepEqual(terrainMetrics(crossing[0]), { colors: [], branches: false, lengthM: 240, start: 2000, finish: 1900, rideSeconds: undefined });
   assert.equal(terrainMetrics(crossing[1]).rideSeconds, 360);
   assert.equal(terrainName(lift), 'G4 · Summit');
   assert.equal(terrainName({ ...lift, liftName: 'G4' }), 'G4');
@@ -42,11 +44,42 @@ test('a mid-piste or mid-lift tap selects the mapped feature without treating cr
   assert.deepEqual(terrainCandidates(edges, tap([], 50, 0)), []);
 });
 
-test('fragmented terrain reports the selected segment, not an invented total', () => {
-  const branch = edge('5', 'b', 'f', [0.001, 0], [0.002, 0.001]);
-  const [selection] = terrainCandidates([upper, lower, branch], tap([{ kind: 'piste', name: 'Meadow', ref: '18' }], 50, 0));
-  assert.equal(terrainMetrics(selection).full, false);
-  assert.equal(terrainMetrics(selection).lengthM, 120);
+test('a piste that splits is measured along one way through the tap, and the rest are branches', () => {
+  const left = edge('5', 'b', 'f', [0.001, 0], [0.002, 0.001], { color: 'red', lengthM: 500 });
+  const top = { ...upper, color: 'black' as const }, right = { ...lower, color: 'black' as const };
+  const hit = [{ kind: 'piste', name: 'Meadow', ref: '18' }] as const;
+  const [fromTop] = terrainCandidates([top, right, left], tap([...hit], 50, 0));
+  assert.deepEqual(fromTop.line.map(item => item.id), ['1', '2'], 'stays on the tapped colour, not the longer branch');
+  assert.deepEqual([terrainMetrics(fromTop).colors, terrainMetrics(fromTop).branches], [['black'], true]);
+  const [fromBranch] = terrainCandidates([top, right, left], tap([...hit], 150, 50));
+  assert.deepEqual(fromBranch.line.map(item => item.id), ['1', '5']);
+  assert.deepEqual(terrainMetrics(fromBranch).colors, ['black', 'red']);
+  assert.equal(terrainMetrics(fromBranch).lengthM, 620);
+  const far = edge('9', 'x', 'y', [0.01, 0], [0.02, 0]);
+  const [apart] = terrainCandidates([top, far], tap([...hit], 50, 0));
+  assert.deepEqual(apart.line, [top], 'unconnected pieces are never joined');
+});
+
+test('the Jean Blanc and Greppon Blanc cards describe the whole way down through the tapped piece', () => {
+  const graph: ResortGraph = JSON.parse(readFileSync(new URL('../public/resorts/verbier-4vallees/graph.json', import.meta.url), 'utf8'));
+  const card = (id: string) => {
+    const tapped = graph.edges.find(item => item.id === id)!;
+    const [a, b] = tapped.geometry.slice(Math.floor(tapped.geometry.length / 2) - 1);
+    const at = { lon: (a.lon + b.lon) / 2, lat: (a.lat + b.lat) / 2 };
+    const [selection] = terrainCandidates(graph.edges, {
+      hits: [{ kind: 'piste', name: tapped.pisteName, ref: tapped.pisteRef }], point: at, pixel: { x: 0, y: 0 },
+      project: point => ({ x: (point.lon - at.lon) * 1e6, y: (point.lat - at.lat) * 1e6 }),
+    });
+    assert.equal(selection.edge.id, id);
+    const { lengthM, start, finish, colors, branches } = terrainMetrics(selection);
+    return [Math.round(lengthM), Math.round(start! - finish!), colors, branches];
+  };
+  assert.deepEqual(card('e898'), [1884, 162, ['red'], true]);
+  assert.deepEqual(card('e978'), [1320, 162, ['red'], true]);
+  const [length, descent, colors, branches] = card('bi0');
+  assert.deepEqual([colors, branches], [['black'], true]);
+  assert(Number(length) > 1400 && Number(length) < 1480 && Number(descent) > 430, String([length, descent]));
+  assert.deepEqual(card('e147')[2], ['black', 'red']);
 });
 
 test('personal map labels use one point per terrain identity and yield to closures', () => {

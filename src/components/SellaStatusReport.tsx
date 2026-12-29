@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import Link from '@mui/material/Link';
 import type { SellaRoutingAssessment } from '../dev/sellaRestrictions';
-import { SELLA_SECTORS, SELLA_SOURCE_PAGE, sellaObservationEnd } from '../dev/sellaStatus';
+import { SELLA_SECTORS, SELLA_SOURCE_PAGE, sellaReportLife } from '../dev/sellaStatus';
 import type { SellaStatusPreview } from '../dev/useSellaStatusPreview';
 import { ResortStatusReport, type StatusReportRow } from './ResortStatusReport';
 
@@ -13,9 +13,10 @@ export function SellaStatusReport({ preview, routingAvailable = false, reviewedI
   heldItems?: SellaRoutingAssessment['heldItems'];
 }) {
   const { t, i18n } = useTranslation();
-  const { snapshot, busy, error, snapshotBlocked, now } = preview;
-  const previous = !!snapshot && (snapshotBlocked || sellaObservationEnd(snapshot, now) === null);
-  const visible = snapshot && Date.parse(snapshot.retrievedAt) >= now - 24 * 60 * 60_000 ? snapshot : null;
+  const { snapshot: visible, busy, error, now } = preview;
+  const life = visible && sellaReportLife(visible);
+  const previous = !!visible && (!life || now >= life.validUntil);
+  const retained = !!life && !previous && (!!error || now >= life.freshUntil);
   const reviewed = new Set(reviewedItems.map(item => item.sourceId));
   const disagreeing = new Set(heldItems.flatMap(item => item.reason === 'peers-disagree' ? [item.sourceId] : []));
   const retrieved = visible && new Intl.DateTimeFormat(i18n.language, {
@@ -52,9 +53,10 @@ export function SellaStatusReport({ preview, routingAvailable = false, reviewedI
   return (
     <ResortStatusReport areas={SELLA_SECTORS} rows={rows} busy={busy} info={info}
       placeholder={busy ? t('closed.checkingReport') : error ? undefined : t('statusReport.noReport')}
-      warning={(error || (previous && visible)) && <>
+      warning={(error || previous || retained) && <>
         {error && <span>{t(`statusPilot.error.${error}`)} </span>}
-        {previous && visible && <span>{t('sellaStatus.previousNotice')}</span>}
+        {retained && <span>{t('liveStatus.retained', { value: retrieved })}</span>}
+        {previous && <span>{t('sellaStatus.previousNotice')}</span>}
       </>} />
   );
 }

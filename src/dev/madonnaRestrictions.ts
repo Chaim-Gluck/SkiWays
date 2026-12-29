@@ -1,11 +1,12 @@
 import type { GraphEdge, GraphNode, ResortGraph } from '../types/domain.ts';
 import { haversineM } from '../utils/geo.ts';
 import { coincidentPisteGroups } from '../routing/closures';
-import { assessMadonnaObservation, madonnaReadingAt, trainingClosureWindow, type MadonnaPreview, type MadonnaRow } from './madonnaStatus.ts';
+import { assessMadonnaObservation, madonnaReadingAt, madonnaReportLife, trainingClosureWindow, type MadonnaPreview, type MadonnaRow } from './madonnaStatus.ts';
 import {
   MADONNA_REVIEWED_MAPPINGS, MADONNA_REVIEW_HOLDS,
   type MadonnaReviewedMapping, type MadonnaSourceIdentity,
 } from './madonnaReviewedMappings.ts';
+import { nextOpening } from './reportLife.ts';
 import { resolveReviewedFeature, REVIEWED_GEOMETRY_TOLERANCE_M } from './reviewedFeatures.ts';
 import { fetchedTimestamp } from './statusClock.ts';
 import { meetsReviewedGrade } from './reviewedPisteGrades';
@@ -36,6 +37,7 @@ export interface MadonnaRoutingAssessment {
   sourceAt: null;
   fetchedAt: number | null;
   validUntil: number | null;
+  nextOpening?: number | null;
   refreshRecommended: boolean;
   reviewedItems: readonly ReviewedMadonnaItem[];
   unreviewedCount: number;
@@ -147,7 +149,7 @@ function registryForUse(): Registry {
 
 /**
  * No activation, persistence, fetching or manual-closure merging. The caller must qualify this
- * result again at use time and keep current observations out of arrive-by plans.
+ * result again at use time and use it for an arrive-by plan only up to nextOpening.
  */
 export function assessMadonnaRouting(
   snapshot: MadonnaPreview | null, graph: ResortGraph | null, nowMs: number,
@@ -156,8 +158,9 @@ export function assessMadonnaRouting(
   const liftsAt = snapshot ? fetchedTimestamp(snapshot.pageFetchedAt.lifts) : null;
   const pistesAt = snapshot ? fetchedTimestamp(snapshot.pageFetchedAt.pistes) : null;
   const fetchedAt = liftsAt !== null && pistesAt !== null ? Math.min(liftsAt, pistesAt) : null;
+  const life = snapshot && clock.reason === 'ready' ? madonnaReportLife(snapshot) : null;
   const empty: MadonnaRoutingAssessment = {
-    ...clock, sourceAt: null, fetchedAt, reviewedItems: [], heldItems: [],
+    ...clock, nextOpening: life && nextOpening(life, nowMs), sourceAt: null, fetchedAt, reviewedItems: [], heldItems: [],
     unreviewedCount: snapshot?.items.length ?? 0, closedEdgeIds: [], closedKeys: [],
   };
   if (!snapshot) return empty;

@@ -1,0 +1,73 @@
+import { listedRegistry, type LiftPin, type PistePin } from './listedRegistry.ts';
+
+// Reviewed 2026-12-28 against the resort's live ski map and the shipped graph. Static on purpose: never derive
+// this registry from a live report. Upper and lower Jolanda are one mapped piste, so both rows must agree.
+// Murmeltier is the mapped Delle Marmotte (both mean marmot).
+
+const lifts: readonly LiftPin[] = [
+  ["lift:alagna-pianalunga","alagna","ALAGNA-PIANALUNGA",null,[["Alagna - Pianalunga","gondola",true,"avzvGqylo@ekA~eE",33053558]]],
+  ["lift:alpe-mandria","ayas","ALPE MANDRIA",null,[["Alpe Mandria","chair_lift",false,"od{vG{ggn@g[mhB",33119968]]],
+  ["lift:alpe-ostafa-colle-sarezza-ii","ayas","ALPE OSTAFA-COLLE SAREZZA II",null,[["Alpe Ostafa - Colle Sarezza II","chair_lift",false,"azvvGedkn@k`@mj@",33053522]]],
+  ["lift:bedemie-seehorn","gressoney","BEDEMIE-SEEHORN",null,[["Bedemie - Seehorn","chair_lift",false,"w}xvGmxvn@a[_aBaA{F",33202442]]],
+  ["lift:bettaforca","ayas","BETTAFORCA",null,[["Bettaforca","chair_lift",false,"wi}vGizjn@SuCiQynBKmBMeA",51988856]]],
+  ["lift:champoluc-crest","ayas","CHAMPOLUC-CREST",null,[["Champoluc - Crest","gondola",true,"ymwvGy`en@fW}nA",648887133]]],
+  ["lift:cimalegna-salati","alagna","CIMALEGNA-SALATI",null,[["Cimalegna-Passo Salati","chair_lift",false,"eh~vGojco@mh@fsB_@bB",552160243]]],
+  ["lift:crest-alpe-ostafa-iii","ayas","CREST-ALPE OSTAFA III",null,[["Crest - Alpe Ostafa III","gondola",true,"quvvGwpgn@aCqc@iFseA",33053598]]],
+  ["lift:fontaney-1","ayas","FONTANEY 1",null,[["Fontaney 1","magic_carpet",false,"qqvvGkjgn@Y{D",322745420]]],
+  ["lift:fontaney-2","ayas","FONTANEY 2",null,[["Fontaney 2","magic_carpet",false,"aqvvGupgn@~AeI",322745419]]],
+  ["lift:frachey-alpe-ciarcerio","ayas","FRACHEY-ALPE CIARCERIO",null,[["Funicolare Frachey-Alpe Ciarcerio","funicular",true,"qg{vGwofn@t@pEp@zE",277264152],["Funicolare Frachey-Alpe Ciarcerio","funicular",true,"qg{vGwofn@gCqO",277264153],["Funicolare Frachey-Alpe Ciarcerio","funicular",true,"id{vGibfn@}@uEi@wE",277264154],["Funicolare Frachey-Alpe Ciarcerio","funicular",true,"y_{vGspen@oCuP",33053585],["Funicolare Frachey-Alpe Ciarcerio","funicular",true,"al{vGcagn@O_A",915000955],["Funicolare Frachey-Alpe Ciarcerio","funicular",true,"}~zvGgmen@W{A",915000957]],1],
+  ["lift:gabiet-lago","gressoney","GABIET-LAGO",null,[["Gabiet - Lago","chair_lift",false,"kc{vGmh{n@`NyJlBaB",33053561]]],
+  ["lift:gabiet-passo-dei-salati","gressoney","GABIET-PASSO DEI SALATI",null,[["Gabiet - Passo dei Salati","gondola",true,"qc{vGse{n@uIaJgLiMcNyN{SoU}BqCqBmBce@{g@_LiLmCcD{ImJ",33053550]]],
+  ["lift:lago-ciarcerio-alpe-belvedere","ayas","LAGO CIARCERIO-ALPE BELVEDERE",null,[["Lago Ciarcerio - Belvedere","chair_lift",false,"g{yvGoqin@m\\yT",33053530],["Lago Ciarcerio - Belvedere","chair_lift",false,"g{yvGoqin@hUnO",1547961889]],1],
+  ["lift:moos","gressoney","MOOS",null,[["Moos","chair_lift",false,"ye|vG_}tn@hEtU",1314725376]]],
+  ["lift:passo-dei-salati-indren","gressoney","PASSO DEI SALATI-INDREN",null,[["Funivia Passo dei Salati-Punta Indren","cable_car",true,"cm_wGu}~n@ww@b\\yWfM",68733921]]],
+  ["lift:pianalunga-bocchetta","alagna","PIANALUNGA-BOCCHETTA",null,[["Pianalunga - Bocchetta","chair_lift",false,"e`}vGs`go@{|@vS",59410312]]],
+  ["lift:pianalunga-cimalegna-salat","alagna","PIANALUNGA-CIMALEGNA-SALAT",null,[["Pianalunga - Cimalegna - Salati","cable_car",true,"uc}vGqvfo@s`@|}AkGvU_Kra@wK~a@{Hb[",33053519]]],
+  ["lift:punta-jolanda","gressoney","PUNTA JOLANDA",null,[["Punta Jolanda","chair_lift",false,"opvvGu~vn@qr@au@",33053610]]],
+  ["lift:santanna-bettaforca","gressoney","SANTANNA-BETTAFORCA",null,[["Sant'Anna - Colle Betta","chair_lift",false,"ua{vGg}rn@swA~wBqCnD",33120858]]],
+  ["lift:stafal-gabiet","gressoney","STAFAL-GABIET",null,[["Stafal - Gabiet","gondola",true,"ur{vG_xtn@|LkjE",34131067]]],
+  ["lift:stafal-santanna","gressoney","STAFAL-SANTANNA",null,[["Stafal - Sant'Anna","cable_car",true,"_p{vGmwtn@vKbq@",33120843]]],
+  ["lift:tapis-roulant-pianalunga","alagna","TAPIS ROULANT PIANALUNGA",null,[["Pianalunga","magic_carpet",false,"a_}vGm_go@m@vE",913828374]]],
+  ["lift:tapis-roulant-wold","alagna","TAPIS ROULANT WOLD",null,[["Baby wold","magic_carpet",false,"of}vGmemo@kAoA",914671414]]],
+  ["lift:wold-2","alagna","WOLD 2",null,[["Wold 2","platter",false,"ee}vGkkmo@pHqT",322717863]],1],
+];
+
+const pistes: readonly PistePin[] = [
+  ["piste:alagna","alagna","ALAGNA",null,[[33120604,"Alagna","V1","wa}vGcqfo@BgAOs@Cq@f@{DDqAh@a@Hk@[mEv@}AZuAHiEOcB?}AXqA"],[700882965,"Alagna","V1","y||vGm|go@Z_@z@MbB\\t@?hB{@t@o@r@sA\\cBRsCf@gCTyGj@aEFs@WqADcCa@uL{@aBOIg@hBe@l@UP]BY_@CwBVyBRwAl@aCnAkD`AkBlBeA`Cg@z@E`AQ`@cBK_BYsA]aASmA?a@TOdCs@v@c@bEgHdCqD`AoBt@_A^{@hB{FFs@m@gEiAq@e@aAgAw@]e@k@mAEWJ]tCiDr@a@xCi@jCiCj@_@v@ETOBY"]]],
+  ["piste:alpe-ricka","gressoney","ALPE RICKA",null,[[44680817,"Alpe Ricka","G5","ua{vGyd{n@j@AL\\p@`IQfBe@|AOtAIpBGbIZjEV|@^b@xBj@h@|@ZbAFr@h@`Bf@d@vAz@TVPp@@rBQfDLrAVbATl@n@j@tA`@|AxAx@fBf@lBF~BZvCf@z@tC~Dz@tAdA~@v@P|AJdATf@\\fBhIxAbFhAbAzBzCt@pAdAv@hAZ"]],{"others":[33201532]}],
+  ["piste:belvedere","ayas","BELVEDERE",null,[[33198972,"Belvedere","C7","}dyvG_ain@V`Cz@fBnF~Gn@|ANfBObCAbBh@zBnAdBrErClBr@lCZrDfB|DjDrAb@fCc@pBFrAnBd@`@bB`@jCU|DeBzC{DrAy@To@VuAp@i@JHHZH~@OtC"]]],
+  ["piste:bodwitch","alagna","BODWITCH",null,[[33053536,"Bodwitch","V4A","sr~vGc|`o@^wC`AoCTaA"],[33120101,"Bodwitch","V4A","kj_wGyu_o@UoCHyA~@qEz@kBh@gB\\kCVw@x@aBz@[fAOtCo@hBm@z@B\\k@NaB"],[87656318,"Bodwitch","V4A","{n~vGmgao@KcBNwAIu@]g@CiARiAh@}EJ_E[iBqAuAw@cCc@}E"]]],
+  ["piste:chamois","gressoney","CHAMOIS",null,[[33202483,"Chamois","G10","{{yvGibzn@b@EbB|AjA\\lBF~C~@nATjBn@dCpAlBnA~@dA`AxAx@~@hDtApAv@hAd@N\\Fx@Pl@\\?j@Md@FnCjBfB~BGT{@ESHEpCG`@"]]],
+  ["piste:cimalegna","alagna","CIMALEGNA",null,[[87656320,"Cimalegna","V4","wh_wGuc`o@Z_GZ_EXyBl@{AX_@z@oDhAkDfAuEJkCE}BPcC~@uB`AyAj@wANwA@eFPqAvAqF`AyEl@iAl@}FBsBh@_Bb@a@hA[bAOUhC"],[700886572,"Cimalegna","V4","sr_wGcs_o@OhAzA^dA@VOBcAOeERs@"],[708274429,"Cimalegna","V4","am_wGez_o@hA}A~@qE"],[913828372,"Cimalegna","V4","si~vGinco@^YJS",1]]],
+  ["piste:ciosal","ayas","CIOSAL",null,[[915000962,"Ciosal","C8","}dyvG_ain@\\CEuD@sFOoFBwCl@uBKiCw@}@qAhBkA~BiAxEe@hDe@bCi@t@u@DGGCW@u@mAwCYYqB[a@UKHA^"]]],
+  ["piste:collegamento-gabiet","gressoney","COLLEGAMENTO GABIET",null,[[33201549,"Collegamento Gabiet","G11","{{yvGibzn@iB@o@H_ApAi@VkAMg@Du@n@[D[I}@iCw@eBk@}@c@eCm@s@e@iAwA{FiAgD_@u@"],[914671417,"Collegamento Gabiet","G11","a|zvGc_{n@yAuCa@c@K@"]],{"components":[[33201549],[914671417]]}],
+  ["piste:collegamento-ricka","gressoney","COLLEGAMENTO RICKA",null,[[33201561,"Collegamento Ricka","G12","u`zvG}azn@?|AGz@[n@eCdAaJfBs@nAe@\\_ARaA?"]]],
+  ["piste:contenery","ayas","CONTENERY",null,[[33199788,"Contenéry","C9","uxzvGigjn@lD]bBc@rC[bBJjElBt@dAdAvBj@xA`@vB"]]],
+  ["piste:dei-larici","ayas","DEI LARICI",null,[[33053702,"Dei Larici","C15","eg}vGcyjn@Dv@Ah@IPa@f@CvCMzDFlDlA~CN`B^|AjBbEnBpBv@fAh@pAPrALxAFjIXbC?lCs@bDQ~GDbAXj@tBjAxEfBh@b@f@l@|Al@zCElDvDxFtEfElBx@Df@Q^o@`Au@r@JrAv@r@rAp@?"]]],
+  ["piste:del-bosco","ayas","DEL BOSCO",null,[[33198934,"Del Bosco","C1","ytvvGwogn@QzDVf@XT\\Jl@Ar@YbAmA`@ENRFZJ~FYrBQdE@`BR`D~@~Dl@tDBjEm@bCyDrDkA|B_AjHk@f@aAFwBOwEn@sBLyBB_A\\IPGd@Yz@o@r@"]]],
+  ["piste:del-colle","ayas","DEL COLLE",null,[[914671443,"Del colle","C14","s}}vGcunn@JW^Gh@e@r@]x@Gt@UPHBRQrAMbEWtPPbEj@zFtAdHVpB|@lMjDb\\|ApW@xD"]]],
+  ["piste:del-lago","ayas","DEL LAGO",null,[[33053727,"Del Lago","C10","{{zvGggjn@KREd@AzA[rAuAnDiAdEc@fAUfBAx@HjAz@tE~D~G_@hBsBlAgDnD`C|BfGnL^b@fAr@dBHjBAz@r@x@pB\\lAP|AG~@wBpCw@h@cALoCOqHVoBz@"],[33200331,"Del Lago","C10","ca|vGsrjn@j@KvAHjA^vAp@hFn@hEHzFSj@Hd@Rp@r@jAbD"],[915000961,"Del Lago","C10","ah{vGmnjn@tFjGRvAi@dDw@l@m@r@WxCAfBZdC"]]],
+  ["piste:del-monte","ayas","DEL MONTE",null,[[33119997,"Del Monte","C11","ca|vGsrjn@k@e@i@@M|A?bAL`Ax@rDbApHIlCVhDb@hB`AvBHhAB`COhEg@`DAtCd@tAt@fA`A|@p@jA|CxG\\h@BlAWxA@Z|BpB^fAnAzEbBdF"]]],
+  ["piste:diretta-stafal","gressoney","DIRETTA STAFAL",null,[[33227169,"Diretta Staffal","B5","id|vG}bsn@h@gDXcD`C{YhA@hG]l@Wh@e@`@y@LwAEy@c@qC"]]],
+  ["piste:jolanda-1","gressoney","JOLANDA 1",null,[[33202080,"Jolanda 1","G4","{exvGuvxn@c@dA[`BCZc@b@eA?sBN_@f@YdBMlB?rAKfBc@lDg@tAg@n@c@fBMbAc@dAe@l@S`A"]]],
+  ["piste:jolanda-parte-alta","gressoney","JOLANDA parte alta",null,[[33202040,"Jolanda","G3","m`yvG{yvn@h@RtAhCnGvBjAlBf@j@n@b@n@Db@e@b@SpCDfDr@jCHdAPfCJnEb@h@Rp@Dt@QpEqDrBcCRTKt@D`@JLn@M|AkA|B_CfAi@dAqB|@cCb@S"],[33202120,"Jolanda","G3","{exvGuvxn@uBm@i@?KVAtAo@HmAUaA?gATgAQqBC]TBn@r@bCnApBdAtB@bACl@Ql@U^w@j@iBX_Bo@kAf@Qb@Bh@FJ`ABJlAYrCLr@^\\r@NX`@R|C[lKUxD[fAg@l@"],[33202159,"Jolanda","G3","g{xvGgzvn@RlBt@hB"]],{"peers":["piste:jolanda-parte-bassa"]}],
+  ["piste:jolanda-parte-bassa","gressoney","JOLANDA parte bassa",null,[[33202040,"Jolanda","G3","m`yvG{yvn@h@RtAhCnGvBjAlBf@j@n@b@n@Db@e@b@SpCDfDr@jCHdAPfCJnEb@h@Rp@Dt@QpEqDrBcCRTKt@D`@JLn@M|AkA|B_CfAi@dAqB|@cCb@S"],[33202120,"Jolanda","G3","{exvGuvxn@uBm@i@?KVAtAo@HmAUaA?gATgAQqBC]TBn@r@bCnApBdAtB@bACl@Ql@U^w@j@iBX_Bo@kAf@Qb@Bh@FJ`ABJlAYrCLr@^\\r@NX`@R|C[lKUxD[fAg@l@"],[33202159,"Jolanda","G3","g{xvGgzvn@RlBt@hB"]],{"peers":["piste:jolanda-parte-alta"]}],
+  ["piste:liaison","ayas","LIAISON",null,[[87656321,"Liason","C13","yc|vGwsjn@a@WQYgAmByA{C_IuCa@Ac@P_FrCaE~AmB`@"]]],
+  ["piste:moos","gressoney","MOOS",null,[[33201608,"Moos","G6","gxzvGyryn@s@g@cADSh@Gv@?t@^jDGf@_@n@i@b@{A`@[d@?xAMt@}@jB_@`@i@~@e@`Fa@nAUb@Kt@IxDk@`AWFcE?_@n@UrBE|CS~BCrBPtDc@`G@fBOjC@\\\\~BCf@i@lDJ|BKxMNxAq@fDi@bAe@n@aCtA}FdFo@\\}AlAJTXCnCo@T~An@dH"]]],
+  ["piste:mullero","alagna","MULLERO",null,[[33120644,"Mullero","V2","g~~vGwkfo@OOBOh@c@vCqDjD}F^c@tAXrChF`BfCvDxAvGpHxC~A^fBlBpEvATlBoAv@sAlAiF?YLGb@gBv@_FTu@Am@"],[914671411,"Mullero","V2","g~~vGwkfo@`@~@vBwA|AmDJaA|@kB\\kB?Q"]]],
+  ["piste:mullero-competition","alagna","MULLERO COMPETITION",null,[[700882963,"Mullero Competition","V6","ar~vGq|fo@tGgGxA[nAXnFL|B]dC}B~@wB`@YrE|At@r@`A^lAAp@~@h@vAx@HLp@FH"]]],
+  ["piste:murmeltier","gressoney","MURMELTIER",null,[[33201205,"Delle Marmotte","B6","sc{vGmcsn@iA?uCk@aBF_AWiCAkAy@a@G_@PUb@SlAs@jAi@d@i@Dg@[E[X[~@_@AWMGk@Co@Lo@d@QZWBo@g@"],[914671425,"Delle Marmotte","B6","id|vG}bsn@i@i@M{AkAy@gAoACc@v@BpBMj@FR[Yc@cAWaAa@IeAh@w@Pe@MS]S_B_@MYo@a@g@w@Gg@N{@z@y@nCt@P?BM]{@GqAPe@rBdA\\?x@}A\\MFU"]]],
+  ["piste:nera","gressoney","NERA",null,[[914671424,"Nera","B3","is{vGigrn@KiIM{Au@mDeAMiA`@cA`Ac@Lo@Kw@q@[gBq@uAa@gC"],[914671433,"Nera","B3","or{vGicrn@Co@UoA"]]],
+  ["piste:olen","alagna","OLEN",null,[[87656316,"Olen","V3","{n~vGmgao@j@gA`@QpCA~A|@`Bj@\\ZfCz@pCQd@Nd@`@Zn@Fn@HRVCdAw@fAa@rA_Aj@kClC_JvBeB^aEq@aHJyCf@kBx@aCRyCB}CSec@WkT"],[560997470,"Olen","V3","s`}vGyudo@o@wFo@kEgD_Ec@eBRkBlAgHf@}G"]]],
+  ["piste:ostafa-1","ayas","OSTAFA 1",null,[[44683382,"Ostafa 1","C4","s|vvGubkn@~B`Ad@?ZZlAjCdA|@r@XRTL`@PxBM~BgAzJgAdFMxAYtAB`AZR^DXMRYVSd@D\\PpAJ|AVjAxAz@tB`@rBf@zNIfHk@lD[p@i@p@w@d@o@t@qDlGqAlBc@bAc@jBYxB"],[915442383,"Ostafa 1","C4","mpvvGehjn@`BrC|@pDjAjI"]]],
+  ["piste:ostafa-2","ayas","OSTAFA 2",null,[[33199329,"Ostafa 2","C3","qivvGgxjn@PhAb@xA`At@j@`ArA|Fn@fB~@tAz@jB"],[44683383,"Ostafa 2","C3","oyvvGcckn@X@`@w@j@oBj@cAbBs@d@Il@TpAtD~AvL^n@vAhA~AVfAa@z@XzA`BZ|@s@|Bc@pDZjAFvC[pGg@hCcBzDg@pH"]]],
+  ["piste:pian-de-la-sal","ayas","PIAN DE LA SAL",null,[[33200378,"Pian de la Sal","C16","}e{vGsohn@kChCo@dAmDhE"],[87656313,"Pian de la Sal","C16","yc|vGsljn@rCdH|AdFf@vAr@~Cr@lExBfP"],[87656317,"Pian de la Sal","C16","y{{vGgfin@`AvB|@hAzBjB|@`AjA~@bFjCb@h@l@lB"]]],
+  ["piste:pistone-betta","gressoney","PISTONE BETTA",null,[[33201139,"Pistone Betta","B1","e_~vGi~nn@Pz@n@h@`AX`BLdAT`AyAj@qBnAcHvCmK|@wBf@WjA["],[33201287,"Pistone Betta","B1","gp|vGmupn@tGmIlCmErCyDlDuC"],[87656333,"Pistone Betta","B1","wq{vGszqn@jBeDjBaEr@kB|CwP"],[914671432,"Pistone Betta","B1","{e{vGourn@dB}ArAmCSy@"],[914671434,null,"B1","ay{vGypqn@hFyH"],[914671435,"Pistone Betta","B1","qe}vGozon@nFo@~AoAlDwIjDeK"],[1053277857,"Pistone Betta","B1","ay{vGypqn@l@s@zDeG"]],{"others":[914671437]}],
+  ["piste:raccordo-competition","alagna","RACCORDO COMPETITION",null,[[700882964,"Mullero Competition Raccordo","V7","kq}vG{mgo@r@{B~DoC~CwAvAcAfBD|@o@"]]],
+  ["piste:salati","gressoney","SALATI",null,[[33121007,"Salati","G7","oh_wGmv_o@dBXHxBAdCPtBRpANf@ZVdBKz@O|ATdCl@bAtA`AhBx@`A^R^FZEt@e@r@C~@H|AZ`ArArFpJz@fA|BpBl@x@pCbCn@Z`@Bd@e@tA{BZIlCr@`E~AvAhArA|A`CnEvG`Pz@`Cn@~BR|B^`IZbAn@f@`@l@j@dBnBfDj@l@xAdAv@z@pBvDnBpEfB~C|B`Dx@^ZGhAFnBO"],[913828377,"Salati","G7","kj_wGyu_o@z@S"]]],
+  ["piste:sarezza","ayas","SAREZZA",null,[[33778216,"Sarezza","C5","m{wvGsoln@c@m@B]b@g@fAGlCXn@Nd@Xh@n@Pn@BdBu@fBIzBT|DJf@Xr@NiBVaAt@Sp@L`CnAv@j@Rr@?~AQdBAv@UhBOvCL`B@~Ad@xAjAh@jA|@"]]],
+  ["piste:sarezza-contenery","ayas","SAREZZA-CONTENERY",null,[[33053526,"Sarezza-Contenéry","C6","m{wvGsoln@k@MIn@CbBNlADfAG`@OPSAW]Oi@e@_AUWk@[qEyD}@m@a@So@C[No@jAsCfBiDzCuAdBeAdBoAXoAJm@c@_B[o@VK|@o@`Dk@hAeDzCu@`@a@hAo@|@gBn@uAfB]v@OpB]`Kb@tDb@lBHpBY`DE~ABn@`@bELjEl@jA?PMTYF"]]],
+  ["piste:seehorn","gressoney","SEEHORN",null,[[303995875,"Seehorn","G13","u`zvGi`zn@hA|Dd@jCSrAgAv@gAnAc@bAPv@z@`ApEbCbC`CbCjG~@lAlAd@pAnA~@r@tB_@j@BbCnA|EzAv@K"]]],
+];
+
+export const MONTEROSA_REVIEWED = listedRegistry(lifts, pistes);

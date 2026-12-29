@@ -1,6 +1,6 @@
 import { fetchAndroidResortStatus, isAndroidApp } from '../native/android';
 import { requestStatusPreview, type DevStatusSource } from './statusRequest';
-import { readSellaPreview, SELLA_PILOT_PATH, SELLA_RESORT, SELLA_STATUS_PATH, SellaDataError, type SellaPreview } from './sellaStatus';
+import { readSellaPreview, SELLA_PILOT_PATH, SELLA_RESORT, SELLA_STATUS_PATH, SellaDataError, sellaReportLife, type SellaPreview } from './sellaStatus';
 import { useStatusPreview } from './useStatusPreview';
 
 export const SELLA_STATUS_AVAILABLE = import.meta.env.DEV || import.meta.env.VITE_SELLA_STATUS === 'true';
@@ -13,6 +13,7 @@ const SOURCE: DevStatusSource<SellaPreview> = {
     : requestStatusPreview(SELLA_STATUS_PATH, signal, readSellaPreview, isDataError,
       isAndroidApp ? fetchAndroidResortStatus : undefined, 'GET'),
   retainMissing: next => next,
+  freshUntil: snapshot => sellaReportLife(snapshot)?.freshUntil ?? null,
   isDataError,
 };
 

@@ -50,7 +50,7 @@ interface Props {
   onLocate: (key: string) => void;
   liveStatusRefresh?: { refresh: () => void; busy: boolean };
   operatorReport?: ReactNode;
-  reportedClosures?: readonly { id: string; name: string; kind: 'lift' | 'piste'; partial?: boolean }[];
+  reportedClosures?: readonly { id: string; name: string; kind: 'lift' | 'piste'; state?: string }[];
   localStatusTrial?: boolean;
   liveStatusApplied?: boolean;
   waitingForLiveStatus?: boolean;
@@ -166,8 +166,9 @@ export function ClosedPanel({
       {reportedClosures.map(item => (
         <ListItem key={item.id} disableGutters sx={{ gap: 1 }}>
           <ListItemText primary={<bdi>{item.name}</bdi>} slotProps={{ primary: { variant: 'body2' } }} />
-          <Chip size="small" variant="outlined" color={item.partial ? 'warning' : 'error'}
-            label={t(item.partial ? 'madonnaPilot.partialOpen' : 'statusPilot.state.closed')} />
+          <Chip size="small" variant="outlined" color={item.state === 'partial' || item.state === 'preparation' ? 'warning' : 'error'}
+            label={t(item.state === 'partial' ? 'madonnaPilot.partialOpen'
+              : item.state === 'preparation' ? 'statusReport.preparation' : 'statusPilot.state.closed')} />
         </ListItem>
       ))}
     </List>

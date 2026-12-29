@@ -42,7 +42,8 @@ export const AndroidNavigation = registerPlugin<{
 
 /** Restrict the native HTTPS bridge to known public status endpoints. */
 export async function fetchAndroidResortStatus(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  if (!androidWebOrigin || (input !== '/api/madonna-status' && input !== '/api/sella-status') || init?.method !== 'GET') {
+  if (!androidWebOrigin || typeof input !== 'string'
+      || !/^\/api\/(madonna-status|sella-status|resort-status\/[a-z0-9-]{1,40})$/.test(input) || init?.method !== 'GET') {
     throw new Error('Android live status endpoint is not configured');
   }
   init?.signal?.throwIfAborted();

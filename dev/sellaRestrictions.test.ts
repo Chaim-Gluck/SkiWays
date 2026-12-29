@@ -199,13 +199,14 @@ test('removing a reviewed lift direction or reusing a way ID on different geomet
   assert.deepEqual(resolve([row], moved).heldItems, [{ sourceId: row.id, reason: 'graph-changed' }]);
 });
 
-test('Rome-day observation ignores record modification time and remains distinct from operator time', () => {
+test('Ski-day observation ignores record modification time and remains distinct from operator time', () => {
   const row = { ...review('4_185959'), recordChangedAt: '2026-10-02T10:00:00.000Z' };
   const value = report([row]);
   const assessment = assessSellaRouting(value, graph, now + 20 * 60_000 + 1);
   assert.equal(assessment.sourceAt, null);
   assert.equal(assessment.fetchedAt, now);
-  assert.equal(assessment.validUntil, Date.parse('2026-12-28T23:00:00.000Z'));
+  assert.equal(assessment.validUntil, Date.parse('2026-12-30T07:30:00.000Z'));
+  assert.deepEqual(assessSellaRouting(value, graph, Date.parse('2026-12-28T23:30:00Z')).closedKeys, assessment.closedKeys);
   assert(assessment.refreshRecommended);
   assert(assessment.closedKeys.length > 0);
   assert.equal(assessSellaRouting(value, graph, now - 1).reason, 'future-time');

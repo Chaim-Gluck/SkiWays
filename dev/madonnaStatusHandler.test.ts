@@ -7,7 +7,6 @@ import { MADONNA_LIFTS_URL, MADONNA_STATUS_PATH, requestManagedMadonnaStatus, ty
 import { PilotRequestError } from '../src/dev/statusRequest.ts';
 
 const START = Date.parse('2026-11-29T10:00:00.000Z');
-const MIDNIGHT = Date.parse('2026-11-29T23:00:00.000Z');
 const unexpectedLog = (message: string) => assert.fail(message);
 
 function snapshot(lifts: number, pistes = lifts): MadonnaPreview {
@@ -68,22 +67,18 @@ test('requests coalesce per instance and refresh only on demand without renewing
   assert.equal(loads, 2);
 });
 
-test('midnight invalidates the old report and a split-day response is not published', async () => {
-  let time = MIDNIGHT - 10_000;
+test('a report from before opening is not served after it', async () => {
+  const opening = Date.parse('2026-11-19T07:30:00.000Z');
+  let time = opening - 10_000;
   let loads = 0;
-  const errors: string[] = [];
-  const handler = createMadonnaStatusHandler({
-    now: () => time,
-    load: async () => ++loads === 1 ? snapshot(time) : snapshot(MIDNIGHT - 10_000, time),
-  });
+  const handler = createMadonnaStatusHandler({ now: () => time, load: async () => { loads++; return snapshot(time); } });
   assert.equal((await handler('GET', unexpectedLog)).status, 200);
-  time = MIDNIGHT;
+  time = opening;
   assert.equal((await handler('GET', unexpectedLog)).status, 503);
   assert.equal(loads, 1);
   time += 50_000;
-  assert.equal((await handler('GET', error => errors.push(error))).status, 503);
+  assert.deepEqual(JSON.parse((await handler('GET', unexpectedLog)).body), snapshot(time));
   assert.equal(loads, 2);
-  assert.match(errors[0], /same-day snapshot/);
 });
 
 test('an upstream failure does not return stale data and honors the operator backoff', async () => {

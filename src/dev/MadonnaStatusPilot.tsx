@@ -5,7 +5,7 @@ import { ResortStatusReport } from '../components/ResortStatusReport';
 import { bidiName } from '../utils/format';
 import { tr } from '../utils/text';
 import { madonnaReportRows } from './madonnaReportRows';
-import { MADONNA_LIFTS_URL, MADONNA_PISTES_URL, type MadonnaArea } from './madonnaStatus';
+import { MADONNA_LIFTS_URL, MADONNA_PISTES_URL, madonnaReportLife, type MadonnaArea } from './madonnaStatus';
 import type { MadonnaStatusPreview } from './useMadonnaStatusPreview';
 import type { MadonnaRoutingTrial } from './useMadonnaRoutingTrial';
 
@@ -21,19 +21,20 @@ export default function MadonnaStatusPilot({ preview, trial }: {
   trial?: MadonnaRoutingTrial;
 }) {
   const { t, i18n } = useTranslation();
-  const { snapshot, error, snapshotBlocked, busy, now, assessment } = preview;
+  const { snapshot, error, busy, now, assessment } = preview;
   const formatter = new Intl.DateTimeFormat(i18n.language, {
     timeZone: 'Europe/Rome', dateStyle: 'short', timeStyle: 'medium', hour12: false,
   });
   const clock = (value: string | number) => bidiName(formatter.format(new Date(value)));
-  const ready = !snapshotBlocked && assessment.reason === 'ready';
-  const retained = error === 'rateLimited' && ready && trial?.enabled && trial.usableReport;
+  const ready = assessment.reason === 'ready';
+  const life = snapshot && madonnaReportLife(snapshot);
+  const retained = ready && !!life && (!!error || now >= life.freshUntil);
   const notice = snapshot && !ready
-    ? t(snapshotBlocked || error ? 'liveStatus.previousReport' : `madonnaPilot.reason.${assessment.reason}`)
+    ? t(`madonnaPilot.reason.${assessment.reason}`)
     : trial?.enabled
       ? trial.usableReport ? t('liveStatus.reportScope') : tr(t, trial.eligibilityNotice)
       : t('madonnaPilot.displayOnly');
-  const warn = !!error || (snapshot !== null && (!ready || (!!trial?.enabled && !trial.usableReport)));
+  const warn = !!error || retained || (snapshot !== null && (!ready || (!!trial?.enabled && !trial.usableReport)));
 
   const info = () => {
     const current = snapshot?.items.filter(row => !row.missing) ?? [];
@@ -81,10 +82,8 @@ export default function MadonnaStatusPilot({ preview, trial }: {
       rows={snapshot && madonnaReportRows(snapshot, now, ready, trial, t)}
       placeholder={busy ? t('closed.checkingReport') : error ? undefined : t('statusReport.noReport')}
       warning={warn && <>
-        {notice}
-        {error && <Box sx={{ mt: 0.5 }}>{t(`statusPilot.error.${error}`)}
-          {snapshot && ` ${t(retained ? 'liveStatus.cooldownRetained' : 'statusPilot.previous')}`}
-        </Box>}
+        {error && <Box>{t(`statusPilot.error.${error}`)}</Box>}
+        {retained && snapshot ? t('liveStatus.retained', { value: clock(snapshot.fetchedAt) }) : notice}
       </>} />
   );
 }

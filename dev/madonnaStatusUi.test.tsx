@@ -143,14 +143,14 @@ test('terrain cards distinguish reported statuses with outlined pills and keep u
   ] as const) {
     const i18n = createInstance();
     await i18n.init({ lng, resources: { [lng]: { translation: catalogue } } });
-    const selected = { key: edge.id, edge, edges: [edge] };
-    const render = (status?: 'open' | 'partial' | 'closed' | 'unknown', manualClosed = false) => renderToStaticMarkup(
+    const selected = { key: edge.id, edge, edges: [edge], line: [edge] };
+    const render = (status?: 'open' | 'partial' | 'preparation' | 'closed' | 'unknown', manualClosed = false) => renderToStaticMarkup(
       <I18nextProvider i18n={i18n}><ThemeProvider theme={createTheme({ palette: { mode } })}>
         <TerrainInspector candidates={[selected]} selected={selected} reported={status} manualClosed={manualClosed}
           avoided={false} mobile dir={dir} onSelect={() => {}} onDismiss={() => {}} onAvoid={() => {}} onCloseToday={() => {}} />
       </ThemeProvider></I18nextProvider>,
     );
-    for (const [status, color] of [['open', 'Success'], ['partial', 'Warning'], ['closed', 'Error']] as const) {
+    for (const [status, color] of [['open', 'Success'], ['partial', 'Warning'], ['preparation', 'Warning'], ['closed', 'Error']] as const) {
       const html = render(status);
       assert.match(html, new RegExp(`MuiChip-outlined[^"]*MuiChip-color${color}`));
       assert(html.includes(escaped(catalogue.terrain.reported[status])));
@@ -192,35 +192,34 @@ function fixture(): MadonnaPreview {
 
 async function render(
   snapshot: MadonnaPreview, now: number, language = 'en', error: MadonnaStatusPreview['error'] = null, enabled = false,
-  displayOnly = false, snapshotBlocked = error !== null && error !== 'rateLimited',
+  displayOnly = false,
 ) {
   const i18n = createInstance();
   await i18n.init({ lng: language, resources: { en: { translation: en }, he: { translation: he } }, interpolation: { escapeValue: false } });
   let refreshes = 0;
   const preview: MadonnaStatusPreview = {
-    available: true, snapshot, now, setNow: () => {}, busy: false, error, snapshotBlocked,
+    available: true, snapshot, now, setNow: () => {}, refreshIfOlder: () => false, busy: false, error,
     refresh: async () => { refreshes++; },
     assessment: assessMadonnaObservation(snapshot, now),
   };
-  const activeSnapshot = snapshotBlocked ? null : snapshot;
-  const assessment = assessMadonnaRouting(activeSnapshot, graph, now);
+  const assessment = assessMadonnaRouting(snapshot, graph, now);
   const usableReport = usableTrialAssessment(assessment, now);
   const decision = trialDecision(assessment, enabled, 'now', now, MADONNA_TRIAL);
   const trial: MadonnaRoutingTrial = {
-    available: true, snapshot, now, busy: false, error, refresh: preview.refresh,
+    available: true, snapshot, now, busy: false, refreshIfOlder: () => false, error, refresh: preview.refresh,
     enabled, setEnabled: () => {}, preview, assessment, usableReport,
     sourceId: decision.sourceId, keys: decision.keys, signature: decision.signature,
     eligibilityNotice: {
       key: assessment.reason === 'ready' && !usableReport ? MADONNA_TRIAL.noReviewedKey : MADONNA_TRIAL.reasonKey(assessment.reason),
     },
     navNotice: { key: usableReport ? MADONNA_TRIAL.navKey(assessment.refreshRecommended) : MADONNA_TRIAL.unverifiedKey },
-    current: (mode = 'now', at = now) => trialDecision(assessMadonnaRouting(activeSnapshot, graph, at), enabled, mode, at, MADONNA_TRIAL),
+    current: (mode = 'now', at = now) => trialDecision(assessMadonnaRouting(snapshot, graph, at), enabled, mode, at, MADONNA_TRIAL),
   };
   const html = renderToStaticMarkup(
     <I18nextProvider i18n={i18n}><MadonnaStatusPilot preview={preview} trial={displayOnly ? undefined : trial} /></I18nextProvider>,
   );
   assert.equal(refreshes, 0);
-  const rows = madonnaReportRows(snapshot, now, !snapshotBlocked && preview.assessment.reason === 'ready',
+  const rows = madonnaReportRows(snapshot, now, preview.assessment.reason === 'ready',
     displayOnly ? undefined : trial, i18n.t);
   return { html: html.replace(/<style\b[^>]*>[\s\S]*?<\/style>/g, ''), rows };
 }
@@ -233,7 +232,7 @@ const reported = (rows: Rendered['rows'], name: string) => {
 };
 
 const NOON = Date.parse('2026-11-18T10:10:00.000Z');
-const NEXT_DAY = Date.parse('2026-11-18T23:00:00.000Z');
+const OUTDATED = Date.parse('2026-11-20T12:00:00.000Z');
 
 test('the managed status panel has no routing switch and labels a disabled API as unavailable', async () => {
   const { html } = await render(fixture(), NOON, 'en', 'unavailable', true, true);
@@ -263,7 +262,7 @@ test('both resort reports share one layout: filters, collapsed information, then
   await i18n.init({ lng: 'en', resources: { en: { translation: en } } });
   const at = '2026-12-28T12:00:00.000Z';
   const sella = renderToStaticMarkup(<I18nextProvider i18n={i18n}><SellaStatusReport routingAvailable preview={{
-    available: true, busy: false, error: null, snapshotBlocked: false, now: Date.parse(at), refresh: async () => {}, setNow: () => {},
+    available: true, busy: false, refreshIfOlder: () => false, error: null, now: Date.parse(at), refresh: async () => {}, setNow: () => {},
     snapshot: { retrievedAt: at, omitted: 0, rows: [{ id: 'urn:odhactivitypoi:dss:lift:3_1', sector: '3/3', kind: 'lift', name: 'Example',
       ref: '1', status: 'open', recordChangedAt: null }] },
   }} /></I18nextProvider>).replace(/<style\b[^>]*>[\s\S]*?<\/style>/g, '');
@@ -282,7 +281,7 @@ test('both resort reports share one layout: filters, collapsed information, then
 });
 
 test('warnings stay in view while the rest of the report information is collapsed', async () => {
-  const { html, rows } = await render(fixture(), NEXT_DAY, 'en', null, true);
+  const { html, rows } = await render(fixture(), OUTDATED, 'en', null, true);
   assert.match(html, /role="alert"/);
   assert(html.indexOf(escaped(en.madonnaPilot.reason['different-day'])) < html.indexOf(en.statusReport.area));
   assert(rows.every(row => row.tone === 'unknown' || row.status.startsWith('Last reported')));
@@ -309,33 +308,25 @@ test('Madonna colors the reported state independently of whether a report is usa
   const initial = await render(snapshot, NOON);
   assert.deepEqual(states(initial), [['open', 'Reported open'], ['closed', 'Reported closed'], ['unknown', 'Unknown']]);
   assert.match(initial.html, /MuiChip-filled[^"]*MuiChip-colorError/);
-  const previous = [['open', 'Last reported open'], ['closed', 'Last reported closed'], ['unknown', 'Unknown']];
   const failed = await render(snapshot, NOON, 'en', 'upstream');
-  assert.deepEqual(states(failed), previous);
-  assert(failed.html.includes(escaped(en.liveStatus.previousReport)));
-  const earlyAt = '2026-12-16T06:52:29.000Z';
-  const early = { ...snapshot, fetchedAt: earlyAt, pageFetchedAt: { lifts: '2026-12-16T06:52:27.000Z', pistes: earlyAt } };
-  for (const [report, at, reason] of [
-    [early, Date.parse('2026-12-16T06:53:53.000Z'), 'before-window'], [snapshot, NEXT_DAY, 'different-day'],
-  ] as const) {
-    const reference = await render(report, at, 'en', null, true);
-    assert.deepEqual(states(reference), previous);
-    assert(reference.html.includes(escaped(en.madonnaPilot.reason[reason])));
-  }
+  assert.deepEqual(states(failed), states(initial));
+  assert(failed.html.includes('Still using the last report'));
+  const outdated = await render(snapshot, OUTDATED, 'en', null, true);
+  assert.deepEqual(states(outdated), [['open', 'Last reported open'], ['closed', 'Last reported closed'], ['unknown', 'Unknown']]);
+  assert(outdated.html.includes(escaped(en.madonnaPilot.reason['different-day'])));
 });
 
-test('a refresh cooldown keeps eligible closures without reviving an invalidated or expired report', async () => {
+test('no failed refresh drops known closures, and only a report older than a ski day stops counting', async () => {
   const snapshot = fixture();
-  const { html: retained } = await render(snapshot, NOON, 'en', 'rateLimited', true);
-  assert(retained.includes(escaped(en.liveStatus.cooldownRetained)));
-  assert(retained.includes(escaped(en.madonnaTrial.active)));
-  assert(!retained.includes(escaped(en.liveStatus.previousReport)));
-  for (const [at, blocked] of [[NOON, true], [NEXT_DAY, false]] as const) {
-    const { html: inactive } = await render(snapshot, at, 'en', 'rateLimited', true, false, blocked);
-    assert(!inactive.includes(escaped(en.liveStatus.cooldownRetained)));
-    assert(!inactive.includes(escaped(en.madonnaTrial.active)));
-    assert(inactive.includes(escaped(en.liveStatus.previousReport)));
+  for (const [at, error] of [[NOON, 'upstream'], [NOON, 'network'], [NOON, 'rateLimited'],
+    [Date.parse('2026-11-18T23:30:00.000Z'), 'network'], [Date.parse('2026-11-19T09:00:00.000Z'), null]] as const) {
+    const { html } = await render(snapshot, at, 'en', error, true);
+    assert(html.includes('Still using the last report'), String(error));
+    assert(html.includes(escaped(en.madonnaTrial.active)));
   }
+  const { html: outdated } = await render(snapshot, OUTDATED, 'en', 'network', true);
+  assert(!outdated.includes('Still using the last report'));
+  assert(!outdated.includes(escaped(en.madonnaTrial.active)));
 });
 
 test('a closure that routes ignore says so on the row and explains why in its details', async () => {
@@ -355,7 +346,7 @@ test('Madonna same-day age advice does not discard displayed data and midnight c
   const { html: aged } = await render(fixture(), Date.parse('2026-11-18T12:00:00.000Z'));
   assert(aged.includes(escaped(en.madonnaPilot.refreshRecommended)));
   assert(aged.includes('4 lift/service entries and 3 piste/activity entries'));
-  const { html: expired, rows } = await render(fixture(), NEXT_DAY);
+  const { html: expired, rows } = await render(fixture(), OUTDATED);
   assert(expired.includes(escaped(en.madonnaPilot.reason['different-day'])));
   assert(!expired.includes(escaped(en.madonnaPilot.refreshRecommended)));
   assert(reported(rows, 'Graffer'));
@@ -371,7 +362,7 @@ test('Madonna retains failure and missing-item explanations, escapes source text
     rawStatus: 'Unfamiliar status', rawCode: 'new',
   });
   const { html, rows } = await render(snapshot, NOON, 'en', 'upstream');
-  assert(html.includes(escaped(en.statusPilot.previous)));
+  assert(html.includes('Still using the last report'));
   assert(reported(rows, 'Skiweg Brenzi').text.includes(escaped(en.statusPilot.issue.missing)));
   assert(reported(rows, '<img src="source-marker">').text.includes('Unfamiliar status'));
   assert(html.includes('&lt;img'));

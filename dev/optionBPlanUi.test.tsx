@@ -140,7 +140,7 @@ test('Longest puts unapplied closures in a collapsed warning row without hiding 
   };
   const status = {
     sourceId: 'fixture', assessedAt: '2026-12-28T06:00:00Z', applied: false,
-    notice: { key: 'madonnaPilot.reason.before-window' },
+    notice: { key: 'madonnaPilot.reason.different-day' },
   };
   const details = (result: LongestRunView) => renderToStaticMarkup(
     <I18nextProvider i18n={i18n}>
@@ -158,7 +158,7 @@ test('Longest puts unapplied closures in a collapsed warning row without hiding 
   const html = details(noLive);
   const row = html.match(/<details\b(?![^>]*\bopen(?:=|\s|>))[^>]*>[\s\S]*?<\/details>/)?.[0];
   assert.ok(row, 'the warning row is collapsed by default');
-  assert.match(row, /<summary[^>]*>[\s\S]*WarningAmberIcon[\s\S]*Live closures not applied[\s\S]*See more[\s\S]*See less[\s\S]*<\/summary>[\s\S]*08:30/);
+  assert.match(row, /<summary[^>]*>[\s\S]*WarningAmberIcon[\s\S]*Live closures not applied[\s\S]*See more[\s\S]*See less[\s\S]*<\/summary>[\s\S]*too old to use/);
   assert.ok(html.includes(renderToStaticMarkup(<>{locale.longest.inferredWarning}</>)));
   assert.match(preview(noLive), /Unverified connection[\s\S]*Ski this run/);
   assert.doesNotMatch(preview(noLive), /Live closures not applied|08:30/);
@@ -591,11 +591,11 @@ test('route planning notices are disclosed in Details and the preview keeps only
   assert.ok(!render(opening).includes(locale.madonnaPilot.reportedRunOutRoute));
   assert.ok(render(opening, 'details').includes(locale.madonnaPilot.reportedRunOutRoute));
   const unapplied = { ...status, applied: false, notice: { key: 'statusTrial.futurePlan' } };
-  assert.doesNotMatch(render(unapplied), /Current operator closures were not applied/);
-  assert.match(render(unapplied, 'details'), /<\/summary>[\s\S]*Current operator closures were not applied/);
-  const early = { ...status, applied: false, notice: { key: 'madonnaPilot.reason.before-window' } };
-  assert.doesNotMatch(render(early), /08:30/);
-  assert.match(render(early, 'details'), /<\/summary>[\s\S]*08:30/);
+  assert.doesNotMatch(render(unapplied), /What will be open at that time/);
+  assert.match(render(unapplied, 'details'), /<\/summary>[\s\S]*What will be open at that time/);
+  const early = { ...status, applied: false, notice: { key: 'madonnaPilot.reason.different-day' } };
+  assert.doesNotMatch(render(early), /too old to use/);
+  assert.match(render(early, 'details'), /<\/summary>[\s\S]*too old to use/);
 });
 
 test('Start and Destination use the same choice-first picker with Set and Change labels', async () => {

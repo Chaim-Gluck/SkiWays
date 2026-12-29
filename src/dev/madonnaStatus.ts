@@ -1,4 +1,5 @@
-import { fetchedTimestamp, resolveRomeTime, romeDayEnd, sameDay, wallAt } from './statusClock.ts';
+import { openingTime, reportLife } from './reportLife.ts';
+import { fetchedTimestamp, resolveRomeTime, wallAt } from './statusClock.ts';
 import { requestStatusPreview } from './statusRequest.ts';
 
 export const MADONNA_PILOT_PATH = '/__dev/madonna-status';
@@ -185,8 +186,15 @@ export function madonnaReadingAt(row: MadonnaRow, nowMs: number, retrievedAt: st
     ? { state: 'closed' as const, issue: null } : reading;
 }
 
+export function madonnaReportLife(snapshot: MadonnaPreview) {
+  const lifts = fetchedTimestamp(snapshot.pageFetchedAt.lifts);
+  const pistes = fetchedTimestamp(snapshot.pageFetchedAt.pistes);
+  return lifts === null || pistes === null ? null
+    : reportLife(Math.min(lifts, pistes), openingTime(snapshot.items.filter(row => row.kind === 'lift').map(row => row.hours)));
+}
+
 export function assessMadonnaObservation(snapshot: MadonnaPreview | null, nowMs: number): {
-  reason: 'ready' | 'no-report' | 'invalid-time' | 'future-time' | 'different-day' | 'before-window';
+  reason: 'ready' | 'no-report' | 'invalid-time' | 'future-time' | 'different-day';
   validUntil: number | null;
   refreshRecommended: boolean;
 } {
@@ -198,17 +206,13 @@ export function assessMadonnaObservation(snapshot: MadonnaPreview | null, nowMs:
   if (lifts === null || pistes === null || fetchedAt === null || fetchedAt !== Math.max(lifts, pistes)
       || snapshot.sourceUpdatedAt !== null || !Number.isFinite(nowMs)
       || !Number.isFinite(new Date(nowMs).getTime())) return invalid;
-  const days = [wallAt(lifts), wallAt(pistes)];
-  const dayEnds = days.map(romeDayEnd);
-  if (dayEnds[0] === null || dayEnds[1] === null) return invalid;
-  const validUntil = Math.min(dayEnds[0], dayEnds[1]);
-  const stale = { validUntil, refreshRecommended: false };
-  if (lifts > nowMs || pistes > nowMs) return { ...stale, reason: 'future-time' };
-  if (days.some(day => !sameDay(day, wallAt(nowMs)))) return { ...stale, reason: 'different-day' };
-  // This is a local retrieval window, not a publisher forecast or update-time claim.
-  if (days.some(day => day.hour * 60 + day.minute < 8 * 60 + 30)) return { ...stale, reason: 'before-window' };
+  const life = madonnaReportLife(snapshot);
+  if (!life) return invalid;
+  const stale = { validUntil: life.validUntil, refreshRecommended: false };
+  if (fetchedAt > nowMs) return { ...stale, reason: 'future-time' };
+  if (nowMs >= life.validUntil) return { ...stale, reason: 'different-day' };
   return {
-    reason: 'ready', validUntil,
-    refreshRecommended: nowMs - lifts > REFRESH_ADVICE_MS || nowMs - pistes > REFRESH_ADVICE_MS,
+    reason: 'ready', validUntil: life.validUntil,
+    refreshRecommended: nowMs >= life.freshUntil || nowMs - Math.min(lifts, pistes) > REFRESH_ADVICE_MS,
   };
 }

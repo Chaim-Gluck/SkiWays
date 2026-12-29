@@ -2681,6 +2681,10 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
   `ThemeModeProvider` in `main.tsx`: the RTL emotion cache must wrap MUI's `ThemeProvider` or the
   style plugin never sees MUI's styles.
 - **New English text says "piste", not "run".** Existing "run" wording stays as it is; don't rename it in bulk.
+- **A map card describes one line, never a name's whole network.** 37% of named pistes split or
+  rejoin under one name. `lineThrough` follows one way through the tapped piece, staying on its
+  colour at a split, and the card measures and highlights exactly that. Same-name branches get a
+  faint outline and "Has other branches".
 - **Names are never translated.** Piste, lift and resort names come from OSM and must match the sign
   at the top of the run. Only the app's own wrapper words are translated. Base-map `attribution`
   strings (legal text), `Logo.tsx` (brand) and `ErrorBoundary.tsx` (it renders *after* React has
@@ -2918,9 +2922,9 @@ publication, cloud scheduling or public data reuse.
 **Madonna status is in Closed today**, behind an off-by-default persisted preference
 that confirms supported and unsupported resorts before enabling. Its policy is
 **retrieval-based daily observation**,
-not the Cervinia DATEINFO interpretation: both official ski.it pages retrieved today
-at/after 08:30 Europe/Rome, expiry at local midnight, refresh advice after 20 minutes.
-The 08:30 window is our local policy, not a Madonna forecast/update guarantee. Its
+not the Cervinia DATEINFO interpretation: both official ski.it pages count from
+their retrieval until the resort next opens (see "A report counts" below), with refresh
+advice after 20 minutes. Its
 `sourceUpdatedAt` remains **null**; article metadata, HTTP dates and `data-availability`
 (the opening period's start date) must never be promoted to an operating-status clock.
 `MadonnaStatusPilot` receives App-owned `useMadonnaStatusPreview` state through the
@@ -3028,6 +3032,56 @@ displayed feed inventory, nearest geometry or names alone the closure registry.
 The rest is deliberately unmatched: Codes (#10) is a real map omission, Fedaia-Pian
 Fiacconi is retired, and most other rows are links or training areas with no line that
 can be tied to the record. The operator's per-run KML links return 403; do not work around it.
+
+**A report counts from one opening to the next, not until midnight** (`src/dev/reportLife.ts`, used
+by Madonna, Sella Ronda and every operator list). Nothing reopens at midnight, and breakfast is when
+people plan. Opening is the middle value of the published lift hours, or 08:30 without them. At
+opening the app fetches a new report by itself and retries every five minutes. Until one arrives,
+the last report stands in for one more ski day, with its time shown. A failed refresh never drops
+known closures. This replaces the older 08:30-to-midnight and same-day rules for these resorts;
+the DEV-only Cervinia trial keeps its own clock.
+
+**Arrive-by plans use the report too, up to the next opening** (`TrialAssessment.nextOpening`). A
+piste shut now stays shut until then, so ignoring it sent people to closed lifts. Later arrivals
+don't use the report, and the route details say that its status isn't known yet. An assessment
+without `nextOpening` (Cervinia) never affects arrive-by plans.
+
+**A route search refreshes a report last requested over five minutes ago**, waiting at most six
+seconds before it plans with the one it has. During
+live navigation (not Preview) it checks every ten minutes while the app is visible. The skier is
+interrupted only when a check succeeds and something ahead on the route is shut; a failed check
+is silent and the last report stays in use.
+
+**Operator lists (Verbier first)** share one path, so another resort needs only a page reader
+under `server/`, a fixed URL in `LISTED_SOURCES`, a reviewed registry and an entry in
+`src/dev/listedResorts.ts`. `reviewedAssessment.ts` does the matching for these and for Sella
+Ronda. The endpoint is `/api/resort-status/<resort>`; an unknown resort is a 404 and nothing
+from the request reaches the URL. Production needs `VITE_RESORT_STATUS`.
+Verbier's page has no IDs, so kind, sector, name and category together identify a row, and a
+missing sector is an error, never a shorter report. Its own update time must fall on the
+retrieval day, or the report counts from that older time. "In preparation" shuts terrain exactly
+like a closure on the map and in routes; only the pills differ (amber). An overdue report drops
+its "in preparation" rows but keeps its closures, or one missed fetch would shut a whole resort. Yellow rows are itineraries, pinned with `offPiste`. The imprint allows copying only
+with a mention of Televerbier SA, so that credit stays visible outside the (i). 132 of 173 rows
+are matched (2026-12-28). "Connection" rows describe whole journeys and stay unmatched, as do
+Les Chottes and Prarion-Tracouet, whose operator lift type differs from the older mapped lift.
+
+Sölden, Ski Arlberg, Passo Tonale and Monterosa use compact registries built by `listedRegistry.ts`:
+- **Sölden** embeds its lists as JSON in the page's `data-data` attribute. Two rows named piste 19
+  share one identity and count only while they agree. The map and the report swap numbers 1a and
+  1b, so those two close only together. Shared "4 / 5"-style pieces belong to no row.
+- **Tonale** needs both its pages, and rows carry the operator's own IDs. Its new Corno
+  d'Aola-Angelo gondola isn't on our map, which still shows the chair and platter it replaced.
+- **Monterosa** marks items on its live ski map without naming valleys; a lift after a piste
+  starts the next valley. "open reserved" (training, races) is closed to the public.
+- **Ski Arlberg** needs six table requests (three regions, lifts and pistes), sent with POST exactly
+  as the page's "load more" button does; the page itself lists only ten rows. Both sides number
+  pistes alike: match on the number, then check every differing name and grade by hand.
+- A lift the map draws as pieces meeting at a station, not end to end, is pinned as `'branched'`.
+- Checked 2026-12-29 and not usable: Portes du Soleil (only embeds INTERMAPS), Mayrhofen (status comes
+  from an interface its robots.txt excludes), Gudauri (site in testing, lifts "Unconfirmed").
+- Mapped areas with a piste's own label go in `areas`, or the app's links inside them would lead
+  around the closed centreline.
 
 The app assumes every lift/run is **OPEN** and shows a once-per-resort-per-day notice
 (`src/state/statusNotice.ts`) with the resort's official `infoUrl` (in `RESORTS`) + a tip to mark

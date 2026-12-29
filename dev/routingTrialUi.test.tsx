@@ -48,7 +48,7 @@ test('the pilot shows age and refresh advice without dropping same-day closures 
     const now = Date.parse(at);
     const assessment = assessCerviniaRouting(snapshot, graph, now);
     const trial: CerviniaRoutingTrial = {
-      available: true, snapshot, error: null, busy: false, now,
+      available: true, snapshot, error: null, busy: false, refreshIfOlder: () => false, now,
       refresh: async () => { refreshes++; }, enabled: true, setEnabled: () => {},
       assessment, usableReport: usable, keys: [...assessment.closedKeys], signature: 'fixture',
       sourceId: CERVINIA_TRIAL.sourceId,

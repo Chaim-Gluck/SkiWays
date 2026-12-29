@@ -1,4 +1,5 @@
-import { fetchedTimestamp, romeDayEnd, sameDay, wallAt } from './statusClock.ts';
+import { reportLife } from './reportLife.ts';
+import { fetchedTimestamp } from './statusClock.ts';
 
 export const SELLA_RESORT = 'sella-ronda';
 export const SELLA_STATUS_PATH = '/api/sella-status';
@@ -83,9 +84,7 @@ export function readSellaPreview(value: unknown): SellaPreview {
   return { rows, retrievedAt, omitted };
 }
 
-export function sellaObservationEnd(snapshot: SellaPreview, now: number): number | null {
-  const at = fetchedTimestamp(snapshot.retrievedAt);
-  if (at === null || !Number.isFinite(now) || at > now) return null;
-  const day = wallAt(at);
-  return sameDay(day, wallAt(now)) ? romeDayEnd(day) : null;
+export function sellaReportLife(snapshot: SellaPreview) {
+  const observed = fetchedTimestamp(snapshot.retrievedAt);
+  return observed === null ? null : reportLife(observed);
 }

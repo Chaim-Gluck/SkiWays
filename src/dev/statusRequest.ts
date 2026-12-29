@@ -13,6 +13,8 @@ export interface DevStatusSource<T> {
   load: (signal: AbortSignal) => Promise<T>;
   retainMissing: (next: T, previous: T | null) => T;
   isDataError: (error: unknown) => boolean;
+  /** When a newer report is due. The app then asks for one by itself. */
+  freshUntil?: (snapshot: T) => number | null;
 }
 
 /** Finish validation/retention before a React state update, where errors cannot be caught. */

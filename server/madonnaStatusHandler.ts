@@ -1,4 +1,4 @@
-import { assessMadonnaObservation, type MadonnaPreview } from '../src/dev/madonnaStatus.ts';
+import { madonnaReportLife, type MadonnaPreview } from '../src/dev/madonnaStatus.ts';
 import { fetchMadonnaStatus, OperatorBackoff } from './madonnaUpstream.ts';
 
 const REFRESH_MS = 60_000;
@@ -45,10 +45,10 @@ export function createMadonnaStatusHandler({
         try {
           const snapshot = await load();
           const finished = now();
-          const observation = assessMadonnaObservation(snapshot, finished);
-          if ((observation.reason !== 'ready' && observation.reason !== 'before-window')
-              || observation.validUntil === null) throw new Error('Operator pages did not form a same-day snapshot');
-          latest = { snapshot, expiresAt: Math.min(finished + REFRESH_MS, observation.validUntil) };
+          const life = madonnaReportLife(snapshot);
+          if (!life) throw new Error('Operator pages have no usable retrieval time');
+          // Never serve a report from before opening to someone asking after it.
+          latest = { snapshot, expiresAt: Math.min(finished + REFRESH_MS, life.freshUntil) };
           return snapshot;
         } catch (error) {
           if (error instanceof OperatorBackoff && error.retryAt !== null) retryAt = Math.max(retryAt, error.retryAt);

@@ -5,13 +5,16 @@ export interface TrialAssessment {
   sourceAt: number | null;
   fetchedAt: number | null;
   validUntil: number | null;
+  /** Arrive-by plans use the closures only up to here. Without it they never do. */
+  nextOpening?: number | null;
   refreshRecommended: boolean;
   reviewedItems: readonly {
     sourceId: string;
     name: string;
     kind: 'lift' | 'piste';
     edgeIds: readonly string[];
-    state: 'open' | 'closed' | 'partial' | 'unknown';
+    /** 'preparation' restricts terrain exactly as 'closed' does; only its label differs. */
+    state: 'open' | 'closed' | 'preparation' | 'partial' | 'unknown';
     mappedPartialOpenEdgeIds?: readonly string[];
     inferredSkiOutEdgeIds?: readonly string[];
     inferredPisteAccessEdgeIds?: readonly string[];
@@ -22,6 +25,9 @@ export interface TrialAssessment {
   }[];
   closedKeys: readonly string[];
 }
+
+export const restrictsTerrain = (state: TrialAssessment['reviewedItems'][number]['state']) =>
+  state === 'closed' || state === 'preparation' || state === 'partial';
 
 export function trialOpenEvidence(assessment: TrialAssessment, applied: boolean) {
   const partial = new Set<string>();
@@ -62,14 +68,15 @@ export function usableTrialAssessment(assessment: TrialAssessment, at: number): 
 }
 
 export function trialDecision<A extends TrialAssessment>(
-  assessment: A, enabled: boolean, mode: TimingMode, at: number, presentation: TrialPresentation<A>,
+  assessment: A, enabled: boolean, mode: TimingMode, at: number, presentation: TrialPresentation<A>, arriveAt?: number,
 ) {
   const usable = usableTrialAssessment(assessment, at);
-  const applied = enabled && mode === 'now' && usable;
+  const covered = mode === 'now' || (arriveAt !== undefined && assessment.nextOpening != null && arriveAt < assessment.nextOpening);
+  const applied = enabled && covered && usable;
   const keys = applied ? [...new Set(assessment.closedKeys)].sort() : [];
-  const count = applied ? assessment.reviewedItems.filter(item => item.state === 'closed' || item.state === 'partial').length : 0;
+  const count = applied ? assessment.reviewedItems.filter(item => restrictsTerrain(item.state)).length : 0;
   const notice: TextRef = {
-    key: mode === 'arrive_by' ? 'statusTrial.futurePlan'
+    key: usable && !covered ? 'statusTrial.futurePlan'
       : applied ? presentation.appliedKey(assessment.refreshRecommended)
         : assessment.reason !== 'ready' ? presentation.reasonKey(assessment.reason)
           : assessment.reviewedItems.some(item => item.state !== 'unknown')

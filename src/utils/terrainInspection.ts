@@ -10,8 +10,12 @@ export interface TerrainHit {
 
 export interface TerrainSelection {
   key: string;
+  /** The piece that was tapped. */
   edge: GraphEdge;
+  /** Every mapped piece with this name. */
   edges: GraphEdge[];
+  /** One way from top to bottom through the tapped piece. The card measures exactly this. */
+  line: GraphEdge[];
 }
 
 export interface TerrainTap {
@@ -40,6 +44,55 @@ function inspectable(edge: GraphEdge) {
     && (edge.kind === 'piste' || (edge.kind === 'lift' && !edge.isDownload));
 }
 
+/** Crossings this short join two pieces of one piste; anything longer is a separate place. */
+const CROSSING_M = 60;
+/** Same-name terrain this short is a stub at a junction, not a branch worth mentioning. */
+const BRANCH_M = 50;
+
+/**
+ * Many pistes split and rejoin under one name. Follow one of them: up from the tapped piece and down
+ * from it, staying on the tapped colour where the piste splits, then taking the longest way.
+ */
+function lineThrough(tapped: GraphEdge, group: readonly GraphEdge[], all: readonly GraphEdge[]): GraphEdge[] {
+  if (group.length === 1) return [tapped];
+  const stations = new Set(group.flatMap(edge => [edge.from, edge.to]));
+  const key = terrainKey(tapped);
+  const flat = tapped.kind === 'lift' ? [] : all.filter(edge => edge.kind === 'connector' && !edge.custom
+    && stations.has(edge.from) && stations.has(edge.to)
+    && (edge.lengthM <= CROSSING_M || (edge.srcWayId != null && pisteClosureKey(edge) === key)));
+  const usable = [...group, ...flat];
+  const mapped = new Set(group);
+  type Way = { same: number; total: number; edges: GraphEdge[] };
+  const follow = (start: string, near: 'from' | 'to', far: 'from' | 'to', taken: ReadonlySet<string>): GraphEdge[] => {
+    const next = new Map<string, GraphEdge[]>();
+    for (const edge of usable) next.set(edge[near], [...next.get(edge[near]) ?? [], edge]);
+    const known = new Map<string, Way>();
+    const visiting = new Set<string>();
+    const from = (node: string): Way => {
+      const cached = known.get(node);
+      if (cached) return cached;
+      visiting.add(node);
+      let best: Way = { same: 0, total: 0, edges: [] };
+      for (const edge of next.get(node) ?? []) {
+        if (visiting.has(edge[far]) || taken.has(edge[far])) continue;
+        const rest = from(edge[far]);
+        const length = mapped.has(edge) ? edge.lengthM : 0;
+        // A crossing only counts when it leads to more of the piste.
+        if (!length && !rest.total) continue;
+        const way = { same: rest.same + (edge.color === tapped.color ? length : 0), total: rest.total + length, edges: [edge, ...rest.edges] };
+        if (way.same > best.same || (way.same === best.same && way.total > best.total)) best = way;
+      }
+      visiting.delete(node);
+      known.set(node, best);
+      return best;
+    };
+    return from(start).edges;
+  };
+  const above = follow(tapped.from, 'to', 'from', new Set([tapped.to])).reverse();
+  const below = follow(tapped.to, 'from', 'to', new Set([tapped.from, ...above.flatMap(edge => [edge.from, edge.to])]));
+  return [...above, tapped, ...below];
+}
+
 export function terrainCandidates(edges: readonly GraphEdge[], tap: TerrainTap): TerrainSelection[] {
   const candidates = new Map<string, { edge: GraphEdge; distance: number }>();
   for (const edge of edges) {
@@ -58,7 +111,10 @@ export function terrainCandidates(edges: readonly GraphEdge[], tap: TerrainTap):
     if (!candidates.has(key) || distance < candidates.get(key)!.distance) candidates.set(key, { edge, distance });
   }
   return [...candidates].sort((a, b) => a[1].distance - b[1].distance)
-    .map(([key, { edge }]) => ({ key, edge, edges: edges.filter(item => inspectable(item) && terrainKey(item) === key) }));
+    .map(([key, { edge }]) => {
+      const group = edges.filter(item => inspectable(item) && terrainKey(item) === key);
+      return { key, edge, edges: group, line: lineThrough(edge, group, edges) };
+    });
 }
 
 export function terrainName(edge: GraphEdge): string | undefined {
@@ -83,10 +139,16 @@ function terrainChain(edges: GraphEdge[]) {
 }
 
 export function terrainMetrics(selection: TerrainSelection) {
-  const chain = terrainChain(selection.edges);
-  const edges = chain ?? [selection.edge];
+  const edges = selection.line;
+  const covered = new Set(edges);
+  const colors: NonNullable<GraphEdge['color']>[] = [];
+  for (const { color, kind, lengthM } of edges) {
+    if (kind === 'piste' && color && color !== 'unknown' && color !== colors.at(-1) && lengthM >= CROSSING_M / 2) colors.push(color);
+  }
   return {
-    full: !!chain, lengthM: edges.reduce((sum, edge) => sum + edge.lengthM, 0),
+    colors: colors.length || !selection.edge.color ? colors : [selection.edge.color],
+    branches: selection.edges.filter(edge => !covered.has(edge)).reduce((sum, edge) => sum + edge.lengthM, 0) >= BRANCH_M,
+    lengthM: edges.reduce((sum, edge) => sum + edge.lengthM, 0),
     start: edges[0].geometry[0]?.ele,
     finish: edges.at(-1)?.geometry.at(-1)?.ele,
     rideSeconds: edges.every(edge => edge.rideSeconds != null)

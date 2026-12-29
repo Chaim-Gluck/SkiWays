@@ -4,11 +4,15 @@ import { haversineM, projectOnPolyline, projectOnSegment } from '../utils/geo.ts
 export type ReviewedLine = readonly (readonly [lon: number, lat: number])[];
 
 export type ReviewedFeature =
-  | { kind: 'lift'; name: string; liftType: LiftType; liftName?: string; line: ReviewedLine;
+  | { kind: 'lift'; name: string; liftType: LiftType; line: ReviewedLine;
+      /** Null pins a lift the map leaves unnamed, by its type and exact line alone. */
+      liftName?: string | null;
       /** When reviewed explicitly, every chain segment must retain this download provision. */
       download?: boolean;
       /** Require the exact mapped lift rather than accepting a relabelled nearby lift. */
       liftWayId?: number;
+      /** Further pieces that meet the first at a station instead of continuing it, one line per mapped edge. */
+      branches?: readonly ReviewedLine[];
       /** Close parallel lifts can be indistinguishable at the normal 15 m tolerance. */
       exactAlignment?: boolean }
   | { kind: 'piste'; pisteRef: string; pisteName: string;
@@ -18,10 +22,12 @@ export type ReviewedFeature =
       exclusiveRef?: boolean;
       /** Exact grouping for independently reviewed pieces with no verified connection. */
       components?: readonly (readonly number[])[];
-      /** Area outlines carrying this run's exact label. The caller resolves them separately. */
+      /** Same-label pieces outside this match: its area outlines, or ways reviewed as another record's. */
       outlines?: readonly number[];
       /** Reviewed run whose merged junction node sits just beyond the default drift limit. */
       toleranceM?: number;
+      /** The run is a marked itinerary, which the map keeps apart from groomed pistes. */
+      offPiste?: true;
       ways: readonly {
         id: number; line: ReviewedLine; pisteName?: string | null; pisteRef?: string | null; connectorOnly?: boolean;
         /** Validate the adjacent mapped piece without assigning its status to this source item. */
@@ -169,19 +175,35 @@ function liftChainAgrees(
   return geometryAgrees(edges, line, nodes);
 }
 
+/** Every mapped edge must be one of the reviewed pieces, in its reviewed direction, and none may be missing. */
+function branchesAgree(
+  edges: GraphEdge[], lines: readonly GeoPoint[][], nodes: ReadonlyMap<string, GraphNode>, download?: boolean,
+): boolean {
+  const up = edges.filter(edge => !edge.isDownload);
+  const down = edges.filter(edge => edge.isDownload);
+  const same = (edge: GraphEdge, line: GeoPoint[]) => haversineM(nodes.get(edge.from)!.point, line[0]) <= TOLERANCE_M
+    && haversineM(nodes.get(edge.to)!.point, line[line.length - 1]) <= TOLERANCE_M && geometryAgrees([edge], line, nodes);
+  return up.length === lines.length && up.every(edge => lines.some(line => same(edge, line)))
+    && lines.every(line => up.some(edge => same(edge, line)))
+    && down.every(edge => up.some(other => other.from === edge.to && other.to === edge.from))
+    && (download === undefined || down.length === (download ? up.length : 0));
+}
+
 function liftEdges(
   mapping: Extract<ReviewedFeature, { kind: 'lift' }>,
   graph: ResortGraph,
   nodes: ReadonlyMap<string, GraphNode>,
 ): GraphEdge[] | null {
   const candidates = graph.edges.filter(edge => !edge.custom && !edge.synthetic
-    && edge.kind === 'lift' && edge.liftName === (mapping.liftName ?? mapping.name) && edge.liftType === mapping.liftType);
+    && edge.kind === 'lift' && (edge.liftName ?? null) === (mapping.liftName === undefined ? mapping.name : mapping.liftName) && edge.liftType === mapping.liftType);
   if (candidates.some(edge => !edgeIsValid(edge, nodes))) return null;
   const line = referenceLine(mapping.line);
+  const lines = [line, ...(mapping.branches ?? []).map(referenceLine)];
   const nearby = components(candidates).filter(group => group.some(edge =>
     edge.geometry.some(point => projectOnPolyline(point, line).dist <= TOLERANCE_M)
     || line.some(point => projectOnPolyline(point, edge.geometry).dist <= TOLERANCE_M)));
-  if (nearby.length !== 1 || !liftChainAgrees(nearby[0], line, nodes, mapping.download)) return null;
+  if (nearby.length !== 1 || !(mapping.branches ? branchesAgree(nearby[0], lines, nodes, mapping.download)
+    : liftChainAgrees(nearby[0], line, nodes, mapping.download))) return null;
 
   const owned = new Set(nearby[0]);
   const serviceNodes = new Set(nearby[0].flatMap(edge => [edge.from, edge.to]));
@@ -232,7 +254,7 @@ function pisteEdges(
   const edges = graph.edges.filter(edge => !edge.custom && edge.srcWayId !== undefined && ways.has(edge.srcWayId));
   if (edges.some(edge => {
     const { pisteRef, pisteName } = edge.sourcePisteLabel ?? edge;
-    return edge.synthetic || edge.area || edge.skeletonArm || edge.spineDuplicate || edge.offPiste
+    return edge.synthetic || edge.area || edge.skeletonArm || edge.spineDuplicate || !!edge.offPiste !== !!mapping.offPiste
       || (edge.kind !== 'piste' && edge.kind !== 'connector')
       || (pisteName ?? null) !== expectedNames.get(edge.srcWayId!)
       || (pisteRef ?? null) !== expectedRefs.get(edge.srcWayId!)

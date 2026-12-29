@@ -372,7 +372,7 @@ test('Spinale Diretta partial-opening note restricts only the way below the Fort
     const fallback = assessMadonnaRouting(changed, graph, NOW);
     assert.deepEqual(fallback.closedEdgeIds, result.reviewedItems[0].edgeIds);
   }
-  assert.deepEqual(assessMadonnaRouting(report([item]), shipped, Date.parse('2026-11-18T23:00:00Z')).closedKeys, []);
+  assert.deepEqual(assessMadonnaRouting(report([item]), shipped, Date.parse('2026-11-20T07:30:00Z')).closedKeys, []);
 });
 
 const NUBE_OPEN = row('2286', { rawStatus: 'Aperto', rawCode: '1' });
@@ -548,7 +548,7 @@ test('Genziana Express can reach open #48 via its reviewed ski-out without enabl
     ...chain[1], id: 'alternate-exit', kind: 'connector' as const, srcWayId: undefined, from: chain[0].from,
   }] };
   assert(assessMadonnaRouting(report([lift, piste, closed]), ambiguous, NOW).closedEdgeIds.includes('e175'));
-  const expired = assessMadonnaRouting(report([lift, piste, closed]), shipped, Date.parse('2026-11-18T23:00:00Z'));
+  const expired = assessMadonnaRouting(report([lift, piste, closed]), shipped, Date.parse('2026-11-20T07:30:00Z'));
   assert.equal(trialOpenEvidence(expired, true).skiOuts.size, 0);
 });
 
@@ -628,7 +628,7 @@ test('the shared start stays restricted on unavailable or partial #76 reports; d
   assert.deepEqual(assessMadonnaRouting(NUBE_REPORT, unlabelled, NOW).closedEdgeIds, [feeder.id, shared.id].sort());
   const brokenContinuation = { ...shipped, edges: shipped.edges.filter(edge => edge.id !== continuation[0].id) };
   assert.deepEqual(assessMadonnaRouting(NUBE_REPORT, brokenContinuation, NOW).closedEdgeIds, [feeder.id, shared.id].sort());
-  assert.deepEqual(assessMadonnaRouting(NUBE_REPORT, shipped, Date.parse('2026-11-18T23:00:00Z')).closedKeys, []);
+  assert.deepEqual(assessMadonnaRouting(NUBE_REPORT, shipped, Date.parse('2026-11-20T07:30:00Z')).closedKeys, []);
 });
 
 test('a planner split inherits the shared section without clearing the upstream closure', () => {
@@ -646,19 +646,20 @@ test('a planner split inherits the shared section without clearing the upstream 
   assert(descendants.every(edge => unavailable.includes(edge.id)));
 });
 
-test('clock policy is delegated unchanged: both pages, oldest retrieval, 08:30 Rome, advice-only 20 minutes, midnight', () => {
+test('clock policy is delegated unchanged: both pages, oldest retrieval, ski-day openings, advice-only 20 minutes', () => {
   const items = [row('2236')];
   for (const [lifts, pistes, now, reason] of [
     [LIFTS_AT, PISTES_AT, NOW, 'ready'],
-    ['2026-11-18T07:29:59.000Z', '2026-11-18T07:30:00.000Z', NOW, 'before-window'],
+    ['2026-11-18T07:29:59.000Z', '2026-11-18T07:30:00.000Z', NOW, 'ready'],
     ['2026-11-18T07:30:00.000Z', '2026-11-18T07:30:01.000Z', NOW, 'ready'],
     [LIFTS_AT, '2026-11-18T10:10:01.000Z', NOW, 'future-time'],
-    ['2026-11-17T23:59:59.000Z', PISTES_AT, NOW, 'before-window'],
-    ['2026-11-17T22:59:59.000Z', PISTES_AT, NOW, 'different-day'],
+    ['2026-11-17T22:59:59.000Z', PISTES_AT, NOW, 'ready'],
+    ['2026-11-16T22:59:59.000Z', PISTES_AT, NOW, 'different-day'],
     [LIFTS_AT, PISTES_AT, Date.parse('2026-11-18T22:59:59.999Z'), 'ready'],
-    [LIFTS_AT, PISTES_AT, Date.parse('2026-11-18T23:00:00Z'), 'different-day'],
+    [LIFTS_AT, PISTES_AT, Date.parse('2026-11-18T23:00:00Z'), 'ready'],
+    [LIFTS_AT, PISTES_AT, Date.parse('2026-11-20T07:30:00Z'), 'different-day'],
     ['2026-07-18T06:30:00.000Z', '2026-07-18T06:31:00.000Z', Date.parse('2026-07-18T21:59:59Z'), 'ready'],
-    ['2026-07-18T06:30:00.000Z', '2026-07-18T06:31:00.000Z', Date.parse('2026-07-18T22:00:00Z'), 'different-day'],
+    ['2026-07-18T06:30:00.000Z', '2026-07-18T06:31:00.000Z', Date.parse('2026-07-20T06:30:00Z'), 'different-day'],
   ] as const) {
     const snapshot = report(items, lifts, pistes);
     const result = assessMadonnaRouting(snapshot, shipped, now);
@@ -677,7 +678,7 @@ test('clock policy is delegated unchanged: both pages, oldest retrieval, 08:30 R
   assert.equal(assessMadonnaRouting(snapshot, shipped, boundary).refreshRecommended, false);
   assert.equal(assessMadonnaRouting(snapshot, shipped, boundary + 1).refreshRecommended, true);
   assert.equal(assessMadonnaRouting(snapshot, shipped, boundary + 1).closedKeys.length, 2);
-  assert.equal(assessMadonnaRouting(snapshot, shipped, NOW).validUntil, Date.parse('2026-11-18T23:00:00Z'));
+  assert.equal(assessMadonnaRouting(snapshot, shipped, NOW).validUntil, Date.parse('2026-11-20T07:30:00Z'));
 });
 
 test('invalid clocks, future clocks and missing report never activate, but review coverage survives bad clocks', () => {

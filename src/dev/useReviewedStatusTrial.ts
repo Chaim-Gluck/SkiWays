@@ -23,28 +23,27 @@ export function useReviewedStatusTrial<T, A extends TrialAssessment>(
   preview: ReturnType<typeof useStatusPreview<T>>,
   spec: ReviewedTrialSpec<T, A> | null, empty: A, optedIn?: boolean,
 ) {
-  const { available, snapshot, error, snapshotBlocked, busy, now, setNow, refresh } = preview;
+  const { available, snapshot, error, busy, now, setNow, refresh, refreshIfOlder } = preview;
   const [enabledFor, setEnabledFor] = useState<string | null>(null);
   const enabled = !!spec && available && (optedIn ?? (import.meta.env.DEV && enabledFor === resortId));
   const presentation: TrialPresentation<A> = spec ?? DISABLED_PRESENTATION;
   useEffect(() => { setEnabledFor(null); }, [resortId]);
-  const activeSnapshot = optedIn !== undefined && snapshotBlocked ? null : snapshot;
   const assessment = useMemo(() => (
-    available && spec ? spec.assess(activeSnapshot, graph, now) : empty
-  ), [available, spec, activeSnapshot, graph, now, empty]);
+    available && spec ? spec.assess(snapshot, graph, now) : empty
+  ), [available, spec, snapshot, graph, now, empty]);
   const usableReport = usableTrialAssessment(assessment, now);
   const decision = useMemo(
     () => trialDecision(assessment, enabled, 'now', now, presentation),
     [assessment, enabled, now, presentation],
   );
   // A fresh assessment at every action is required after tab sleep or a local-day rollover.
-  const current = useCallback((mode: TimingMode = 'now', at = Date.now()) => {
+  const current = useCallback((mode: TimingMode = 'now', at = Date.now(), arriveAt?: number) => {
     if (!available || !enabled || !spec) {
       return trialDecision(empty, false, mode, at, presentation);
     }
     setNow(at);
-    return trialDecision(spec.assess(activeSnapshot, graph, at), true, mode, at, presentation);
-  }, [available, enabled, spec, empty, presentation, activeSnapshot, graph, setNow]);
+    return trialDecision(spec.assess(snapshot, graph, at), true, mode, at, presentation, arriveAt);
+  }, [available, enabled, spec, empty, presentation, snapshot, graph, setNow]);
   const setEnabled = useCallback((value: boolean) => {
     if (!import.meta.env.DEV || !available) return;
     setEnabledFor(value ? resortId : null);
@@ -58,7 +57,7 @@ export function useReviewedStatusTrial<T, A extends TrialAssessment>(
     key: usableReport ? presentation.navKey(assessment.refreshRecommended) : presentation.unverifiedKey,
   };
   return {
-    available, snapshot, error, busy, now, refresh, enabled, setEnabled, assessment, usableReport,
+    available, snapshot, error, busy, now, refresh, refreshIfOlder, enabled, setEnabled, assessment, usableReport,
     current, keys: decision.keys, signature: decision.signature, sourceId: presentation.sourceId,
     eligibilityNotice, navNotice,
   };

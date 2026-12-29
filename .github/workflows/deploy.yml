@@ -55,6 +55,7 @@ jobs:
         env:
           VITE_MADONNA_STATUS: 'true'
           VITE_SELLA_STATUS: 'true'
+          VITE_RESORT_STATUS: 'true'
           VITE_WEB_VERSION: ${{ steps.web_version.outputs.version }}
         run: |
           npm run build

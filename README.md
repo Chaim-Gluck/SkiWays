@@ -133,6 +133,7 @@ PowerShell:
 $env:VITE_ANDROID_WEB_ORIGIN = 'https://your-public-skiways-site.example'
 $env:VITE_MADONNA_STATUS = 'true'
 $env:VITE_SELLA_STATUS = 'true'
+$env:VITE_RESORT_STATUS = 'true'
 npm run android:sync
 Set-Location android
 .\gradlew.bat :app:assembleDebug
@@ -304,11 +305,10 @@ preference on Madonna or selecting Madonna with it already enabled requests a re
 Use **Refresh status** at the top of **Closed today** for another on-demand check. The report lists the items the
 operator returned for Madonna di Campiglio, Pinzolo and Folgarida-Marilleva.
 
-The approved source-specific policy is a **daily observation based on retrieval**.
-Both pages must have been retrieved today at/after 08:30 in Europe/Rome; the observation
-expires at resort-local midnight. After 20 minutes, refreshing is recommended, not a
-validity block. The 08:30 window is our local policy, not a verified Madonna publication
-or forecast convention. **Source update time remains unknown**: neither retrieval time,
+A report counts **from one opening to the next**, based on when it was retrieved. Opening is
+the usual published lift hour, or 08:30 without enough hours. The app then fetches a new
+report; until one arrives, the last one stands in for up to one more ski day. After 20
+minutes, refreshing is recommended, not a validity block. **Source update time remains unknown**: neither retrieval time,
 article metadata nor an opening-period date is relabelled as an operator update.
 
 The list preserves the operator's categories, names, references and opaque row IDs.
@@ -352,7 +352,8 @@ blue approach does not inherit either status.
 
 The same activation and closure composition now serve both local resort trials:
 **Now** planning/all objectives, longest runs, replay, navigation start, map closure marks
-and remaining-route holds. Arrive-by requests never consume today's operator states.
+and remaining-route holds. An arrive-by plan uses the closures if it ends before the resort's
+next opening; for a later arrival it says the status isn't known yet.
 Manual closures retain precedence over source-open. A remaining-route closure pauses
 guidance for explicit review/rerouting and is not silently cleared by report expiry.
 Unresolved identity, extent, grading or activity cases stay visible without automatic
@@ -364,8 +365,8 @@ the compiled resort data.
 
 Each route records its actual source and assessment. Madonna records retrieval time,
 leaving source-update time unknown; Cervinia retains its separate source-clock assumption.
-Crossing 20 minutes changes refresh advice, not the closure set. Midnight is an exclusive
-expiry and is rechecked at use time, including after a suspended tab wakes.
+Crossing 20 minutes changes refresh advice, not the closure set. Expiry is exclusive
+and is rechecked at use time, including after a suspended tab wakes.
 
 The `/__dev/madonna-status` endpoint is development-only.
 The status-pilot probe covers parser, clock, HTTP, routing and server-rendered UI
@@ -375,8 +376,8 @@ behavior without rendering a map.
 
 The existing Azure Static Web App can serve `GET /api/madonna-status`. The function
 fetches the two operator pages on demand, shares concurrent refreshes within the same
-instance, and holds a successful snapshot in memory for up to one minute, never beyond
-resort-local midnight. An outage returns unavailable; it cannot masquerade as an empty
+instance, and holds a successful snapshot in memory for up to one minute, never across the
+resort's opening. An outage returns unavailable; it cannot masquerade as an empty
 report. Memory caching does not enforce a global limit across multiple instances.
 No new storage account, database, separate Function App or scheduled job is required.
 
@@ -386,7 +387,7 @@ the frontend. The deployed endpoint needs no Azure app setting. Confirm operator
 for automated access and public reuse before deploying. The browser preference
 remains off by default. The browser does not request the feed with the preference off or at an
 unsupported resort. Only a usable report suppresses the assumed-open notice and adds
-reviewed closures to **Now** routing. An expired or failed report restores manual-only
+reviewed closures to routing. An expired or failed report restores manual-only
 behavior and its warnings; old results are displayed for reference only. A deployment
 with the feature enabled uses the same reviewed Madonna difficulty floors when
 live status is opted in; the operator feed cannot change those floors.
@@ -401,12 +402,12 @@ known out-of-scope terrain. The report lists provider items; its coverage
 counter shows which are matched to the SkiWays graph. The inventories do not
 count the same things.
 
-Only explicit, reviewed closures affect Now routing. Reported open never
+Only explicit, reviewed closures affect routing (Now, and arrivals before the next opening). Reported open never
 overrides lift hours, routing preferences, or manual closures. A successful
 retrieval is the observation time, not the operator's update time; record
-modification dates are not freshness gates. The report expires for routing
-at resort-local midnight. Failed requests do not advance its observation time,
-and a cooldown does not restore an invalidated report. Unmatched and unknown
+modification dates are not freshness gates. A report counts until the
+resort next opens; the app then fetches a new one. If it cannot, the last known closures
+stay in use for up to one more ski day. Failed requests never advance the retrieval time. Unmatched and unknown
 items do not automatically open or close any route segment. The report shows how
 many of the selected area's lifts and runs are matched. When the operator lists the
 same terrain more than once, a closure applies only if all of its records agree.
@@ -414,8 +415,25 @@ same terrain more than once, a closure applies only if all of its records agree.
 Vite development uses a loopback-only endpoint. The managed app uses
 `GET /api/sella-status` (`VITE_SELLA_STATUS=true` with the server API build;
 Android also requires `VITE_ANDROID_WEB_ORIGIN`). Successful snapshots are
-shared for up to one minute per server instance, never across resort-local
-midnight. The setting remains off by default.
+shared for up to one minute per server instance, never across the
+resort’s opening. The setting remains off by default.
+
+### Managed operator-list live status
+
+**Verbier – 4 Vallées** reads the operator's public live page on demand through
+`GET /api/resort-status/verbier-4vallees`. Production builds need `VITE_RESORT_STATUS=true`
+with the server API build. The report names Téléverbier SA as its source. Explicit, reviewed
+closures affect routing the same way, and "in preparation" is treated as closed until the resort opens it.
+
+**Sölden**, **Ski Arlberg**, **Pontedilegno–Tonale** and **Monterosa Ski** use the same path
+(`/api/resort-status/soelden`, `st-anton-arlberg`, `passo-tonale`, `monterosa-ski`). Their pages state no update
+time, so a report counts from when it was retrieved. Pistes that Monterosa reserves for training
+or races are treated as closed. Matched on 28 December 2026: Sölden 31 of 31 lifts and 49 of 58
+pistes, Tonale 25 of 29 and 44 of 46, Monterosa 25 of 26 and 35 of 39. Ski Arlberg, on 29
+December: 81 of 85 lifts and 193 of 203 pistes.
+
+During live navigation the app checks for a newer report every ten minutes. It interrupts only
+when a check succeeds and something ahead on the route is closed.
 
 > **Contributors / AI agents:** see [`AGENTS.md`](./AGENTS.md) for architecture, data model,
 > domain invariants, gotchas, and conventions.
