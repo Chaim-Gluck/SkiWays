@@ -78,3 +78,6 @@ export function fmtClock(iso: string | undefined): string {
   const d = new Date(iso);
   return isolate(d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }));
 }
+
+/** The map data composes point names as "Name (top) \u00b7 1671 m"; the height is noise in a summary. The name may be bidi-isolated. */
+export const nameWithoutHeight = (label: string) => label.replace(/ \u00b7 -?\d+ m(?=[\u2066-\u2069]*$)/, '');

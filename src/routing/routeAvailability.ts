@@ -61,6 +61,15 @@ export function closedRemainingEdges(route: Route, closed: ReadonlySet<string>, 
   return [...new Set(route.legs.slice(start).filter(leg => closed.has(leg.edgeId)).map(leg => leg.edgeId))];
 }
 
+/** Does a newer report shut something these planned routes use, or withdraw an opening they relied on? */
+export function reportEffect(
+  routes: readonly Route[], closed: ReadonlySet<string>, confirmedOpen: ReadonlySet<string>,
+): 'closed' | 'unconfirmed' | null {
+  if (routes.some(route => closedRemainingEdges(route, closed).length)) return 'closed';
+  return routes.some(route => route.stats.operatingStatus?.liveOpeningEdgeIds?.some(id => !confirmedOpen.has(id)))
+    ? 'unconfirmed' : null;
+}
+
 /** Expiry or a refresh must not silently resume guidance over a previously blocked stretch. */
 export function heldClosureEdges(
   route: Route, previous: readonly string[], blockedNow: readonly string[], firstLeg = 0,

@@ -20,6 +20,7 @@ import { PersonalTerrainActions, TerrainActionRow } from './PersonalTerrainActio
 import { PisteDot } from './PisteColorMix';
 import { PlanChevron, PlanFeature, PlanMetrics, PlanRow, PlanRows } from './PlanSurfaces';
 import { RouteObjectivePills } from './RouteObjectivePills';
+import { RoutePoints } from './RoutePoints';
 import { RouteEstimateNotes, RoutePlanningNotices } from './RoutePlanningNotices';
 
 const ROUTE_COLORS = ['#ff9800', '#3949ab', '#00897b'];
@@ -56,14 +57,15 @@ function Endpoints({ names }: { names: string[] }) {
   return <><bdi>{names[0]}</bdi>{i18n.dir() === 'rtl' ? ' \u2190 ' : ' \u2192 '}<bdi>{names[1]}</bdi></>;
 }
 
-export function RouteComparison({ routes, selectedIndex, expandedIndex, onToggleDetails, expandedDetails, onMap, endpoints, showTitle = true }: {
+export function RouteComparison({ routes, selectedIndex, expandedIndex, onToggleDetails, expandedDetails, onMap, points, onEditPoints, showTitle = true }: {
   routes: Route[];
   selectedIndex: number;
   expandedIndex: number | null;
   onToggleDetails: (index: number) => void;
   expandedDetails: ReactNode;
   onMap: () => void;
-  endpoints: string[];
+  points?: { start: string; finish: string; stops: number };
+  onEditPoints?: () => void;
   showTitle?: boolean;
 }) {
   const { t } = useTranslation();
@@ -72,11 +74,7 @@ export function RouteComparison({ routes, selectedIndex, expandedIndex, onToggle
   return (
     <Box>
       {showTitle && <Typography component="h3" variant="subtitle1" sx={{ fontWeight: 800 }}>{t('app.routes.compare')}</Typography>}
-      {endpoints.length > 0 && (
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 0.75 }}>
-          <Endpoints names={endpoints} />
-        </Typography>
-      )}
+      {points && onEditPoints && <RoutePoints {...points} onEdit={onEditPoints} />}
       <PlanRows>
         {routes.map((route, index) => {
           const labels = optionLabels[index];

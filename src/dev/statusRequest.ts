@@ -17,6 +17,10 @@ export interface DevStatusSource<T> {
   freshUntil?: (snapshot: T) => number | null;
 }
 
+/** A first report that fails is worth one quiet retry before the app says live closures are unavailable. */
+export const retriesQuietly = (code: PilotRequestErrorCode, failures: number, hasReport: boolean) =>
+  !hasReport && failures === 1 && code !== 'unavailable' && code !== 'localOnly';
+
 /** Finish validation/retention before a React state update, where errors cannot be caught. */
 export async function loadDevStatusSnapshot<T>(
   source: DevStatusSource<T>, previous: T | null, signal: AbortSignal,

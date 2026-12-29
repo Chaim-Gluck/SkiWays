@@ -2,11 +2,12 @@ import { Fragment, lazy, Suspense, useCallback, useEffect, useEffectEvent, useId
 import { useTranslation } from 'react-i18next';
 import { useLanguage } from './i18n/language-context';
 import { tr } from './utils/text';
-import { bidiName, fmtClock, fmtDistance, fmtDuration } from './utils/format';
+import { bidiName, fmtClock, fmtDistance, fmtDuration, nameWithoutHeight } from './utils/format';
 import { liftText } from './utils/liftText';
 import { pointNameForNode } from './utils/pointNames';
 import { pointPisteColors } from './utils/pointPisteColors';
 import Button from '@mui/material/Button';
+import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
 import AltRouteIcon from '@mui/icons-material/AltRoute';
 import SearchIcon from '@mui/icons-material/Search';
 import FilterHdrIcon from '@mui/icons-material/FilterHdr';
@@ -29,7 +30,6 @@ import BottomNavigationAction from '@mui/material/BottomNavigationAction';
 import Badge from '@mui/material/Badge';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import MenuIcon from '@mui/icons-material/Menu';
-import CloseIcon from '@mui/icons-material/Close';
 import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
@@ -98,7 +98,7 @@ import { planIconicRoute, planNearestIconicRoute } from './routing/iconicRoute';
 import { descentPlanSections, descentPlanStops, unchangedDescentSections } from './routing/descentPlanStops';
 import { findRouteStart, graphWithRouteStart, type EdgeStart, type StartCandidate, type TapDistancePx } from './routing/routeStart';
 import { planResumedNavigation, resumeFixIssue } from './routing/resumeNavigation';
-import { closedRemainingEdges, heldClosureEdges } from './routing/routeAvailability';
+import { closedRemainingEdges, heldClosureEdges, reportEffect } from './routing/routeAvailability';
 import { mergeCurrentClosures } from './routing/closurePolicy';
 import { useCerviniaRoutingTrial } from './dev/useCerviniaRoutingTrial';
 import { useMadonnaRoutingTrial } from './dev/useMadonnaRoutingTrial';
@@ -135,6 +135,8 @@ import { PanelBackButton, PlanDialog, PlanFeature, PlanMetrics, PlanRow, PlanRow
 import { PanelTaskList } from './components/PanelTaskList';
 import type { ElevationEndpoint } from './utils/resortStats';
 import { PreferencesPanel } from './components/PreferencesPanel';
+import { MapHint } from './components/MapHint';
+import { mapTapHintSeen, rememberMapTapHint } from './state/mapTapHint';
 import { RouteComparison, RouteOptions } from './components/RouteOptions';
 import { CustomLinkPanel, type LinkColor, type LinkDirection } from './components/CustomLinkPanel';
 import { ClosedPanel } from './components/ClosedPanel';
@@ -285,6 +287,8 @@ export default function App() {
   /** Map is showing the whole-of-Europe flags view; only picking a resort leaves it. */
   const [globalView, setGlobalView] = useState(false);
   const [globalViewHintDismissed, setGlobalViewHintDismissed] = useState(false);
+  const [tapHintSeen, setTapHintSeen] = useState(mapTapHintSeen);
+  const finishTapHint = () => { rememberMapTapHint(); setTapHintSeen(true); };
   /** Bumped on every resort selection so the map re-frames even when the id is unchanged. */
   const [resortFrameSeq, setResortFrameSeq] = useState(0);
   const [graph, setGraph] = useState<ResortGraph | null>(null);
@@ -330,7 +334,6 @@ export default function App() {
   const [timingMode, setTimingMode] = useState<'now' | 'arrive_by'>('now');
   const [arriveTime, setArriveTime] = useState<string>(() => nowLocalDatetime());
   const [timingDialog, setTimingDialog] = useState<'mode' | 'arrival' | null>(null);
-  const [clearPlanOpen, setClearPlanOpen] = useState(false);
   const [draftArrival, setDraftArrival] = useState('');
   const [detailedPlan, setDetailedPlan] = useState<PlanResult | null>(null);
   const [compareArrivalPlan, setCompareArrivalPlan] = useState<PlanResult | null>(null);
@@ -565,7 +568,6 @@ export default function App() {
     setPinMode(null);
     setPinMiss(false);
     setTimingDialog(null);
-    setClearPlanOpen(false);
     setCustomEdges(loadCustomEdges(resortId));
     setCustomNodes(loadCustomNodes(resortId));
     setLinkFrom(null);
@@ -669,9 +671,6 @@ export default function App() {
           : name, kind: item.kind, state: item.state };
       })
     : [];
-  // An arrive-by plan past the next opening doesn't use the report, so its signature never moves.
-  const signatureForPlan = useEffectEvent(() => planTimingMode === 'now' ? statusTrial.signature
-    : statusTrial.current('arrive_by', statusTrial.now, planArriveAt.current).signature);
   // Navigation looks for a newer report by itself. A failed check stays silent and keeps the last report.
   const { refreshIfOlder } = statusTrial;
   const refreshesInNavigation = !!navRoute && !previewMode && wantsManagedStatus;
@@ -686,20 +685,6 @@ export default function App() {
       document.removeEventListener('visibilitychange', check);
     };
   }, [refreshesInNavigation, refreshIfOlder]);
-  const previousStatusSignature = useRef(statusTrial.signature);
-  useEffect(() => {
-    if (previousStatusSignature.current === statusTrial.signature) return;
-    previousStatusSignature.current = statusTrial.signature;
-    const invalidatePlan = planStatusSignature.current !== signatureForPlan();
-    const invalidateLongest = longestResult !== null && longestResult.signature !== statusTrial.signature;
-    const hadResults = (invalidatePlan && !!plan) || (invalidateLongest && !!longestResult.runs.length);
-    if (invalidatePlan) {
-      setPlan(null);
-      setSelectedRange(null);
-    }
-    // While navigating, only a closure ahead on the route is worth interrupting for.
-    if (hadResults && !searchPending && !navRoute) notify(t('statusTrial.resultsChanged'), 'warning');
-  }, [navRoute, searchPending, statusTrial.signature, plan, longestResult, notify, t]);
 
   const planningContext = (mode: TimingMode, arriveAt?: number) => {
     const at = Date.now();
@@ -1247,7 +1232,6 @@ export default function App() {
    * tap; this is the other intent — clear the form too, without changing other map highlights.
    */
   const clearPlan = () => {
-    setClearPlanOpen(false);
     setOpenSection('plan');
     descentSections.current.clear();
     setFromNodeId(null);
@@ -1816,7 +1800,8 @@ export default function App() {
     );
   };
 
-  const doPlan = (fromId: string | null = fromNodeId, toId: string | null = toNodeId, stops = viaStops, showResults = true) => {
+  const doPlan = (fromId: string | null = fromNodeId, toId: string | null = toNodeId, stops = viaStops, showResults = true,
+    announceError = !showResults || !!navRoute): PlanResult | undefined => {
     if (selected?.signedCircuit) {
       notify(t('app.resort.iconicUsePreset'), 'info');
       return;
@@ -1878,8 +1863,8 @@ export default function App() {
     }
     setPreviewDismissed(false);
     if (result.error) {
-      if (!showResults || navRoute) notify(tr(t, result.error), 'warning');
-      return;
+      if (announceError) notify(tr(t, result.error), 'warning');
+      return result;
     }
     // Frame the route we're about to show, the way the longest-run finder does. Without this the
     // camera stays wherever the user last left it, which after picking A and B is often nowhere
@@ -1895,7 +1880,45 @@ export default function App() {
         setFitRequest({ coords, seq: fitSeq.current });
       }
     }
+    return result;
   };
+
+  // A report can arrive after its search was answered. Only one that affects the routes on screen
+  // replaces them, and the skier stays where they are.
+  const applyReportToPlan = useEffectEvent(() => {
+    if (!plan || searchPending) return;
+    const context = planningContext(planTimingMode, planArriveAt.current);
+    if (planStatusSignature.current === context.signature) return;
+    const effect = plannerGraph && reportEffect(
+      plan.routes, resolveClosedEdgeIds(plannerGraph, context.closedKeys), context.openEvidence.open);
+    if (plannerGraph && plan.routes.length && !effect) {
+      const next: PlanResult = { ...plan, routes: plan.routes.map(route => ({ ...route, stats: {
+        ...route.stats, operatingStatus: routeStatus(route.legs.map(leg => leg.edgeId), context),
+      } })) };
+      planStatusSignature.current = context.signature;
+      setPlan(next);
+      setDetailedPlan(shown => shown === plan ? next : shown);
+      setCompareArrivalPlan(shown => shown === plan ? next : shown);
+      return;
+    }
+    if (navRoute || !plannerGraph || !fromNodeId || !toNodeId || selected?.signedCircuit) {
+      setPlan(null);
+      setSelectedRange(null);
+      if (!navRoute) notify(t('statusTrial.routeChanged'), 'warning');
+      return;
+    }
+    const hadRoutes = plan.routes.length > 0;
+    // The Options tab explains a missing route itself; elsewhere a message has to.
+    const showsPlan = openSection === 'plan' || openSection === 'routes';
+    const result = doPlan(fromNodeId, toNodeId, viaStops, false, hadRoutes && !showsPlan);
+    if (result?.routes.length) {
+      notify(t(effect === 'closed' ? 'statusTrial.routesReplaced' : 'statusTrial.routesUpdated'), 'info');
+    } else if (hadRoutes && showsPlan) {
+      setOpenSection('routes');
+      setPanelOpen(true);
+    }
+  });
+  useEffect(() => { applyReportToPlan(); }, [statusTrial.signature, searchPending]);
 
   // A search looks for a newer operator report first, but never waits long for one.
   const findRoute = (fromId = fromNodeId, toId = toNodeId) => {
@@ -2626,6 +2649,7 @@ export default function App() {
     if (!canInspectTerrain || !effectiveGraph) return;
     const candidates = terrainCandidates(effectiveGraph.edges, tap);
     if (!candidates.length) { dismissTerrain(); return; }
+    if (!tapHintSeen) finishTapHint();
     setTerrainTap({ point: tap.point, candidates, key: candidates.length === 1 ? candidates[0].key : undefined });
     if (isMobile) setPanelOpen(false);
   };
@@ -2718,10 +2742,10 @@ export default function App() {
   );
   const planSummary =
     fromLabel || toLabel
-      ? `${fromLabel ?? t('app.plan.from')} → ${toLabel ?? t('app.plan.to')}`
+      ? `${nameWithoutHeight(fromLabel ?? t('app.plan.from'))} → ${nameWithoutHeight(toLabel ?? t('app.plan.to'))}`
       : t('app.summary.pickStartEnd');
   const longestSummary = currentLongest
-    ? `${currentLongest.startName} → ${currentLongest.endName}`
+    ? `${nameWithoutHeight(currentLongest.startName)} → ${nameWithoutHeight(currentLongest.endName)}`
     : t('app.summary.findLongest');
   const linkGroupCount = useMemo(
     () => new Set(customEdges.map((e) => e.id.split('-').slice(0, 2).join('-'))).size,
@@ -2746,10 +2770,10 @@ export default function App() {
   const planTab: 'plan' | 'routes' = openSection === 'routes' && hasOptions ? 'routes' : 'plan';
   const canClearPlan = !navRoute && (!!fromNodeId || !!toNodeId || viaStops.length > 0 || timingMode !== 'now' || !!plan);
   const clearPlanAction = canClearPlan && (
-    <Button size="small" color="inherit" aria-haspopup="dialog" onClick={() => setClearPlanOpen(true)}
-      sx={{ color: 'text.secondary', flexShrink: 0, whiteSpace: 'nowrap', minHeight: 36, px: 1 }}>
-      {t('app.plan.clear')}
-    </Button>
+    <IconButton size="small" aria-label={t('app.plan.clear')} title={t('app.plan.clear')} onClick={clearPlan}
+      sx={{ color: 'text.secondary', flexShrink: 0, width: 40, height: 40, marginInlineEnd: isMobile ? 1 : 0 }}>
+      <DeleteOutlinedIcon sx={{ fontSize: 20 }} />
+    </IconButton>
   );
   const arrivalResult = selected?.stats.timingMode === 'arrive_by' && selected.stats.startTime && compareArrivalPlan !== plan
     ? selected : null;
@@ -3182,7 +3206,8 @@ export default function App() {
                   </Stack>
                 ) : (
                   <RouteComparison routes={plan.routes} selectedIndex={selectedRoute} showTitle={false}
-                    endpoints={[fromLabel, toLabel].filter((value): value is string => !!value)}
+                    points={fromLabel && toLabel ? { start: fromLabel, finish: toLabel, stops: viaStops.length } : undefined}
+                    onEditPoints={() => setOpenSection('plan')}
                     expandedIndex={detailedPlan === plan ? selectedRoute : null}
                     onToggleDetails={toggleRouteDetails}
                     expandedDetails={detailedPlan === plan && (
@@ -3525,20 +3550,10 @@ export default function App() {
           {previewMode && <div className="preview-frame" aria-hidden="true" />}
           {globalView && !globalViewHintDismissed && !status && !navRoute && !pinMode && !linkPinMode
             && !pickingPlacePin && !selectingApproachPin && !resumeOffer && (
-            <Paper variant="outlined" dir={dir} data-testid="global-view-hint" sx={{
-              position: 'absolute', top: 12, insetInline: 0, mx: 'auto', zIndex: 4,
-              width: 'fit-content', maxWidth: 'min(360px, calc(100% - 112px))', py: 0.5,
-              paddingInlineStart: 1.25, paddingInlineEnd: 0.5, borderRadius: 2, boxShadow: 3,
-              display: 'flex', alignItems: 'center', gap: 0.5,
-            }}>
-              <Typography component="p" variant="caption" color="text.secondary">
-                {t('app.globalHint')}
-              </Typography>
-              <IconButton size="small" aria-label={t('common.dismiss')} onClick={() => setGlobalViewHintDismissed(true)}
-                sx={{ width: 36, height: 36, flexShrink: 0 }}>
-                <CloseIcon fontSize="small" />
-              </IconButton>
-            </Paper>
+            <MapHint testId="global-view-hint" dir={dir} text={t('app.globalHint')} onDismiss={() => setGlobalViewHintDismissed(true)} />
+          )}
+          {!tapHintSeen && canInspectTerrain && !visibleTerrain && !plan && !status && !statusNotice && !popup && (!isMobile || !panelOpen) && (
+            <MapHint testId="tap-hint" dir={dir} text={t('terrain.tapForDetails')} onDismiss={finishTapHint} />
           )}
           {statusNotice && (
             <LiveStatusNotice key={`${resortId}:${statusNotice.key}`} notice={statusNotice}
@@ -3961,16 +3976,6 @@ export default function App() {
             if (effectiveGraph && currentLongest) planSelectedDescent(currentLongest, effectiveGraph, currentLongest.startNodeId);
           }}>{t('longest.descentOnly')}</Button>
         </DialogContent>
-      </PlanDialog>
-      <PlanDialog open={clearPlanOpen && canClearPlan} onClose={() => setClearPlanOpen(false)}
-        id="clear-plan-title" title={t('app.plan.clearTitle')} descriptionId="clear-plan-description">
-        <DialogContent dividers>
-          <Typography id="clear-plan-description" variant="body2" color="text.secondary">{t('app.plan.clearDescription')}</Typography>
-        </DialogContent>
-        <DialogActions>
-          <Button autoFocus onClick={() => setClearPlanOpen(false)}>{t('common.cancel')}</Button>
-          <Button color="error" variant="contained" onClick={clearPlan}>{t('app.plan.clear')}</Button>
-        </DialogActions>
       </PlanDialog>
       <PlanDialog open={startChoices.length > 0} onClose={() => setStartChoices([])}
         id="route-start-choice" title={t('app.pinRecovery.chooseExact')}>

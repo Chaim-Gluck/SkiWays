@@ -2702,6 +2702,12 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
   `ThemeModeProvider` in `main.tsx`: the RTL emotion cache must wrap MUI's `ThemeProvider` or the
   style plugin never sees MUI's styles.
 - **New English text says "piste", not "run".** Existing "run" wording stays as it is; don't rename it in bulk.
+- **A tap on terrain always does something.** Details open from zoom 11.5, but 16 of 18 resorts open
+  further out on a phone, so the first tap used to be ignored. Below that zoom a tap on a piste or lift
+  zooms in around the finger instead. A one-time hint (`mapTapHint.ts`) stays until details are first
+  opened or it is closed. With a mouse, tappable lines get a pointer and a soft highlight.
+- **Compared routes and longest runs show their ends as pin rows** (`RoutePoints.tsx`), without heights.
+  Stops are only counted there, however few; the Plan tab lists them.
 - **A map card describes one line, never a name's whole network.** 37% of named pistes split or
   rejoin under one name. `lineThrough` follows one way through the tapped piece, staying on its
   colour at a split, and the card measures and highlights exactly that. Same-name branches get a
@@ -3069,7 +3075,10 @@ without `nextOpening` (Cervinia) never affects arrive-by plans.
 
 **A route search uses a report fetched today after 10:00 resort time for three hours without asking.**
 Otherwise it refreshes one last requested over five minutes ago, waiting at most two seconds before
-it plans with the one it has. During
+it plans with the one it has. A report that arrives after that replaces the routes only if it shuts
+something one of them uses (`reportEffect`); otherwise they stay, silently. The search is repeated in
+place, so the skier is never sent back to an empty plan. A first report that fails is retried once
+after 12 seconds before the app says live closures are unavailable, then every five minutes. During
 live navigation (not Preview) it checks every ten minutes while the app is visible. The skier is
 interrupted only when a check succeeds and something ahead on the route is shut; a failed check
 is silent and the last report stays in use.

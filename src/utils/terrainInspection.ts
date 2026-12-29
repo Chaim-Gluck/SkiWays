@@ -27,6 +27,18 @@ export interface TerrainTap {
 
 export const TERRAIN_MIN_ZOOM = 11.5;
 export const TERRAIN_TAP_RADIUS = 13;
+/** Where a tap from too far out lands: names and direction arrows start at 12. */
+export const TERRAIN_TAP_ZOOM = 13;
+
+/** The mapped pistes and lifts among drawn features. App-made and custom lines can't be opened. */
+export function terrainHits(features: readonly { properties: Record<string, unknown> | null }[]): TerrainHit[] {
+  return features.flatMap(({ properties }) => {
+    const { kind, name, ref, synthetic, custom } = properties ?? {};
+    return !synthetic && !custom && (kind === 'piste' || kind === 'lift')
+      ? [{ kind, name: typeof name === 'string' && name ? name : undefined, ref: typeof ref === 'string' && ref ? ref : undefined }]
+      : [];
+  });
+}
 
 function segmentDistance(p: TerrainTap['pixel'], a: TerrainTap['pixel'], b: TerrainTap['pixel']) {
   const dx = b.x - a.x, dy = b.y - a.y;

@@ -21,7 +21,7 @@ import TerrainIcon from '@mui/icons-material/Terrain';
 import SatelliteAltIcon from '@mui/icons-material/SatelliteAlt';
 import { Legend } from './Legend';
 import { mapControlButtonSx } from './panelStyles';
-import { TERRAIN_MIN_ZOOM, TERRAIN_TAP_RADIUS, type TerrainTap, type TerrainHit } from '../utils/terrainInspection';
+import { TERRAIN_MIN_ZOOM, TERRAIN_TAP_ZOOM, terrainHits, TERRAIN_TAP_RADIUS, type TerrainTap, type TerrainHit } from '../utils/terrainInspection';
 import { routeDirectionLines } from '../utils/routeDirection';
 import { openingView } from '../utils/openingView';
 import {
@@ -405,6 +405,11 @@ export interface NavRender {
 /** Below this zoom the map shows one dot+label per resort; at/above it, the selected resort's
  * full slopes/lifts. Keeps the "whole-of-Europe" overview cheap (only centres, always loaded). */
 const RESORT_MARKER_MAXZOOM = 8.5;
+/** Everything drawn under the hovered name. An unnamed line only gets the pointer: it would light up every other one. */
+const hoverFilter = (hit?: TerrainHit): maplibregl.FilterSpecification => hit?.name || hit?.ref ? ['all',
+  ['==', ['get', 'kind'], hit.kind], ['!=', ['get', 'synthetic'], true], ['!=', ['get', 'custom'], true],
+  ['==', ['to-string', ['get', 'name']], hit.name ?? ''], ['==', ['to-string', ['get', 'ref']], hit.ref ?? ''],
+] : ['==', ['get', 'kind'], ''];
 
 /**
  * Global-vs-resort is an explicit MODE, not a proximity guess.
@@ -906,6 +911,11 @@ export function MapView({
           'line-blur': selectionInk.blur,
         },
       }, 'pistes-line');
+      for (const kind of ['piste', 'lift'] as const) map.addLayer({
+        id: `terrain-hover-${kind}`, type: 'line', source: `${kind}s`, filter: hoverFilter(),
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': selectionInk.color, 'line-width': 11, 'line-opacity': 0.35, 'line-blur': 2 },
+      }, 'pistes-line');
       map.addLayer({
         id: 'terrain-selection-point', type: 'circle', source: 'terrain-selection',
         filter: ['==', '$type', 'Point'],
@@ -1159,6 +1169,28 @@ export function MapView({
       setLoaded(true);
     });
 
+    const hitsNear = ({ x, y }: { x: number; y: number }, r: number) => terrainHits(map.queryRenderedFeatures(
+      [[x - r, y - r], [x + r, y + r]], { layers: ['pistes-line', 'pistes-offpiste-line', 'lifts-line'] }));
+    // A mouse can show what is tappable before the click. Touch screens have no hover.
+    if (window.matchMedia('(hover: hover)').matches) {
+      let hovered = '';
+      const hover = (hit?: TerrainHit) => {
+        const next = hit ? JSON.stringify(hit) : '';
+        if (next === hovered) return;
+        hovered = next;
+        map.getCanvas().style.cursor = hit ? 'pointer' : '';
+        for (const kind of ['piste', 'lift'] as const) map.setFilter(`terrain-hover-${kind}`, hoverFilter(hit?.kind === kind ? hit : undefined));
+      };
+      map.on('mousemove', e => {
+        if (!map.getLayer('terrain-hover-lift')) return;
+        if (globalViewRef.current || !inspectCb.current || map.isMoving()) hover();
+        else hover(hitsNear(e.point, 4)[0] ?? hitsNear(e.point, TERRAIN_TAP_RADIUS)[0]);
+      });
+      const leave = () => { if (hovered) hover(); };
+      map.on('mouseout', leave);
+      map.on('movestart', leave);
+    }
+
     // In global view a click means "pick a resort", never "drop a pin" — the flag layer's own
     // handler deals with the former, so swallow everything else rather than placing an A/B point
     // at some arbitrary spot in Europe.
@@ -1167,16 +1199,17 @@ export function MapView({
       const point = { lon: e.lngLat.lng, lat: e.lngLat.lat };
       clickCb.current?.(point,
         point => map.project([point.lon, point.lat]).dist(e.point));
-      if (!inspectCb.current || map.getZoom() < TERRAIN_MIN_ZOOM || !map.getLayer('lifts-line')) return;
-      const r = TERRAIN_TAP_RADIUS;
-      const bounds: [[number, number], [number, number]] = [[e.point.x - r, e.point.y - r], [e.point.x + r, e.point.y + r]];
-      const hits: TerrainHit[] = map.queryRenderedFeatures(bounds, { layers: ['pistes-line', 'pistes-offpiste-line', 'lifts-line'] })
-        .flatMap(feature => {
-          const { kind, name, ref, synthetic, custom } = feature.properties;
-          return !synthetic && !custom && (kind === 'piste' || kind === 'lift')
-            ? [{ kind, name: typeof name === 'string' && name ? name : undefined, ref: typeof ref === 'string' && ref ? ref : undefined }]
-            : [];
-        });
+      if (!inspectCb.current || !map.getLayer('lifts-line')) return;
+      const hits = hitsNear(e.point, TERRAIN_TAP_RADIUS);
+      if (map.getZoom() < TERRAIN_MIN_ZOOM) {
+        // Most resorts open this far out, where neighbouring lines are too close to tell apart.
+        // Going there answers the tap; doing nothing made the map look like a picture. The spot stays
+        // under the finger, so tapping again opens it.
+        if (!hits.length) return;
+        openingPending.current = false;
+        map.easeTo({ around: e.lngLat, zoom: TERRAIN_TAP_ZOOM, duration: 700 });
+        return;
+      }
       inspectCb.current({ hits, point, pixel: e.point, project: p => map.project([p.lon, p.lat]) });
     });
     // Zoom drives BOTH mode transitions. Entering global view is one-way here: only an explicit

@@ -19,6 +19,7 @@ import { PisteColors } from '../src/components/PisteColorMix';
 import { ResortStatsPanel } from '../src/components/ResortStatsPanel';
 import { LongestRunPanel, type LongestRunView } from '../src/components/LongestRunPanel';
 import { LongestPreview } from '../src/components/LongestPreview';
+import { RoutePoints } from '../src/components/RoutePoints';
 import { SharePointPopover } from '../src/components/SharePointPopover';
 import { SharedDestinationCard } from '../src/components/SharedDestinationCard';
 import { IconicRouteDetails } from '../src/components/IconicRouteDetails';
@@ -111,6 +112,9 @@ test('Longest uses the compact mock palette and shows icon-only paging for multi
   assert.match(result, /role="switch"/);
   assert.match(result, />Show on map</);
   assert.doesNotMatch(result, />Find the longest runs<|>Clear<|>Ski this run</);
+  const heights = render('light', [{ ...run, startName: 'Lauze (top) \u00b7 3504 m', endName: '\u2066Mont-de-Lans (bottom) \u00b7 1286 m\u2069' }]);
+  assert.match(heights, /<svg[\s\S]*<bdi>Lauze \(top\)<\/bdi>[\s\S]*<svg[\s\S]*<bdi>\u2066Mont-de-Lans \(bottom\)\u2069<\/bdi>/);
+  assert.doesNotMatch(heights, /3504|1286/);
   const single = render('light', [run]);
   assert.match(single, />Option 1 of 1</);
   assert.doesNotMatch(single, /aria-label="(?:Previous|Next) run"/);
@@ -307,11 +311,19 @@ test('route comparison shows option badges and the departure clock without rende
   const html = renderToStaticMarkup(
     <I18nextProvider i18n={i18n}>
       <RouteComparison routes={[route('one', 'Blue run'), affected]} selectedIndex={0}
-        endpoints={['Mountain', 'Valley']} expandedIndex={null} expandedDetails={null}
+        points={{ start: 'Mountain (top) \u00b7 1671 m', finish: 'Valley', stops: 1 }} onEditPoints={unexpected} expandedIndex={null} expandedDetails={null}
         onToggleDetails={unexpected} onMap={unexpected} />
     </I18nextProvider>,
   );
   assert.match(html, /Compare route options/);
+  // Start, how many stops, and finish, without the heights, and one tap to change them.
+  assert.match(html, /aria-label="Mountain \(top\), 1 stop, Valley\. Change"/);
+  assert.match(html, /<bdi>Mountain \(top\)<\/bdi>[\s\S]*<bdi>1 stop<\/bdi>[\s\S]*<bdi>Valley<\/bdi>/);
+  assert.ok(!html.includes('1671 m') && !html.includes('\u2192'));
+  const points = (stops: number) => renderToStaticMarkup(<I18nextProvider i18n={i18n}>
+    <RoutePoints start="Mountain" finish="Valley" stops={stops} onEdit={unexpected} /></I18nextProvider>);
+  assert.match(points(9), /aria-label="Mountain, 9 stops, Valley\. Change"/);
+  assert.match(points(0), /aria-label="Mountain, Valley\. Change"/);
   assert.match(html, /Fastest/);
   assert.match(html, /Leave \d{2}:\d{2}/);
   assert.match(html, /Show selected route on map/);
@@ -330,7 +342,7 @@ test('route options keep objective pills separate from the duration when details
   const html = renderToStaticMarkup(
     <I18nextProvider i18n={i18n}>
       <RouteComparison routes={routes} selectedIndex={0} expandedIndex={0}
-        expandedDetails={<p>Route step details</p>} endpoints={[]}
+        expandedDetails={<p>Route step details</p>}
         onToggleDetails={unexpected} onMap={unexpected} />
     </I18nextProvider>,
   );
@@ -565,7 +577,7 @@ test('route planning notices are disclosed in Details and the preview keeps only
           onSelect={unexpected} onStepClick={unexpected} onMarkClosed={unexpected} />
         : surface === 'comparison'
           ? <RouteComparison routes={routes} selectedIndex={0} expandedIndex={null} expandedDetails={null}
-            onToggleDetails={unexpected} onMap={unexpected} endpoints={[]} />
+            onToggleDetails={unexpected} onMap={unexpected} />
           : <RoutePreview routes={routes} selectedIndex={0} bottom={24}
             onSelect={unexpected} onStart={unexpected} onDetails={unexpected} onDismiss={unexpected} />
       }</I18nextProvider>,

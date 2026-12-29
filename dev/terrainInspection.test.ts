@@ -5,7 +5,7 @@ import type { GraphEdge, ResortGraph } from '../src/types/domain';
 import { fmtDuration, fmtDurationWithSeconds } from '../src/utils/format';
 import { routeDirectionLines } from '../src/utils/routeDirection';
 import {
-  avoidedTerrainLabels, terrainCandidates, terrainMetrics, terrainName, type TerrainTap,
+  avoidedTerrainLabels, terrainCandidates, terrainHits, terrainMetrics, terrainName, type TerrainTap,
 } from '../src/utils/terrainInspection';
 import { normalizeLift } from '../pipeline/lib/normalize';
 
@@ -102,4 +102,12 @@ test('lift references come from source tags, with the aerialway reference prefer
     id: 1, nodes: [1, 2], geometry: [{ lon: 0, lat: 0 }, { lon: 0.01, lat: 0 }],
     tags: { aerialway: 'gondola', name: 'Summit', ref: '7', 'aerialway:ref': ' G4 ' },
   }).ref, 'G4');
+});
+
+test('only mapped pistes and lifts answer a tap', () => {
+  assert.deepEqual(terrainHits([
+    { properties: { kind: 'piste', name: 'Azzurra', ref: '2' } }, { properties: { kind: 'lift', name: '', ref: null } },
+    { properties: { kind: 'piste', synthetic: true } }, { properties: { kind: 'lift', custom: true } },
+    { properties: { kind: 'connector', name: 'Azzurra' } }, { properties: null },
+  ]), [{ kind: 'piste', name: 'Azzurra', ref: '2' }, { kind: 'lift', name: undefined, ref: undefined }]);
 });

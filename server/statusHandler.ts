@@ -1,6 +1,8 @@
 import { OperatorBackoff } from './madonnaUpstream.ts';
 
 const REFRESH_MS = 60_000;
+/** A first failure is usually a timeout, so the app may ask again soon. Repeated ones wait the full minute. */
+export const FIRST_RETRY_MS = 10_000;
 
 export interface StatusReply { status: number; body: string; headers: Record<string, string> }
 
@@ -19,6 +21,7 @@ export function createStatusHandler<T>({ label, load, freshUntil, now = Date.now
   let latest: { snapshot: T; expiresAt: number } | undefined;
   let inFlight: Promise<T> | undefined;
   let retryAt = -Infinity;
+  let failures = 0;
   const cooldown = () => statusReply(429, { error: 'rateLimited' }, {
     'Retry-After': String(Math.max(1, Math.ceil((retryAt - now()) / 1_000))),
   });
@@ -37,9 +40,11 @@ export function createStatusHandler<T>({ label, load, freshUntil, now = Date.now
           const due = freshUntil(snapshot);
           if (due === null) throw new Error('The report has no usable retrieval time');
           latest = { snapshot, expiresAt: Math.min(finished + REFRESH_MS, due) };
+          failures = 0;
           return snapshot;
         } catch (error) {
           if (error instanceof OperatorBackoff) retryAt = Math.max(retryAt, error.retryAt ?? now() + REFRESH_MS);
+          else if (++failures === 1) retryAt = now() + FIRST_RETRY_MS;
           logError(`[${label}] ${error instanceof Error ? error.message : String(error)}`);
           throw error;
         }

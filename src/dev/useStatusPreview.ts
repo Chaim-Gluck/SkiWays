@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { loadDevStatusSnapshot, PilotRequestError, type DevStatusSource, type PilotRequestErrorCode } from './statusRequest';
+import { loadDevStatusSnapshot, PilotRequestError, retriesQuietly, type DevStatusSource, type PilotRequestErrorCode } from './statusRequest';
 export type { DevStatusSource } from './statusRequest';
 
 const OVERDUE_RETRY_MS = 5 * 60_000;
+/** Just after the server accepts another attempt (`FIRST_RETRY_MS` there). */
+const QUIET_RETRY_MS = 12_000;
 
 /** Callers pass null when the source is disabled for this build. */
 export function useStatusPreview<T>(resortId: string, source: DevStatusSource<T> | null, autoLoad = false) {
@@ -14,6 +16,8 @@ export function useStatusPreview<T>(resortId: string, source: DevStatusSource<T>
   const [now, setNow] = useState(Date.now);
   const pending = useRef<AbortController | null>(null);
   const attemptedAt = useRef(-Infinity);
+  const failures = useRef(0);
+  const [quietRetry, setQuietRetry] = useState(false);
   const activeResort = useRef(resortId);
   const activeSource = useRef(source);
   activeResort.current = resortId;
@@ -24,6 +28,8 @@ export function useStatusPreview<T>(resortId: string, source: DevStatusSource<T>
     pending.current?.abort();
     pending.current = null;
     storedRef.current = null;
+    failures.current = 0;
+    setQuietRetry(false);
     setStored(null);
     setError(null);
     setBusy(false);
@@ -31,7 +37,7 @@ export function useStatusPreview<T>(resortId: string, source: DevStatusSource<T>
   }, [resortId, source]);
   useEffect(() => () => { pending.current?.abort(); }, []);
   useEffect(() => {
-    if (!available || !snapshot) return;
+    if (!available || !(snapshot || autoLoad)) return;
     const update = () => setNow(Date.now());
     const timer = window.setInterval(update, 15_000);
     window.addEventListener('focus', update);
@@ -41,7 +47,7 @@ export function useStatusPreview<T>(resortId: string, source: DevStatusSource<T>
       window.removeEventListener('focus', update);
       document.removeEventListener('visibilitychange', update);
     };
-  }, [available, snapshot]);
+  }, [available, snapshot, autoLoad]);
 
   const refresh = useCallback(async () => {
     if (!available || !source || pending.current) return;
@@ -50,6 +56,7 @@ export function useStatusPreview<T>(resortId: string, source: DevStatusSource<T>
     attemptedAt.current = Date.now();
     setBusy(true);
     setError(null);
+    setQuietRetry(false);
     try {
       const previous = storedRef.current;
       const next = await loadDevStatusSnapshot(
@@ -58,13 +65,16 @@ export function useStatusPreview<T>(resortId: string, source: DevStatusSource<T>
       if (!controller.signal.aborted && activeResort.current === resortId && activeSource.current === source) {
         const result = { resortId, source, snapshot: next };
         storedRef.current = result;
+        failures.current = 0;
         setStored(result);
         setNow(Date.now());
       }
     } catch (error) {
       if (!controller.signal.aborted && activeResort.current === resortId && activeSource.current === source) {
         // The last report stays in use: known closures beat none while a newer one can't be fetched.
-        setError(error instanceof PilotRequestError ? error.code : 'network');
+        const code = error instanceof PilotRequestError ? error.code : 'network';
+        if (autoLoad && retriesQuietly(code, ++failures.current, !!storedRef.current)) setQuietRetry(true);
+        else setError(code);
       }
     } finally {
       if (pending.current === controller) {
@@ -72,8 +82,13 @@ export function useStatusPreview<T>(resortId: string, source: DevStatusSource<T>
         if (!controller.signal.aborted) setBusy(false);
       }
     }
-  }, [available, source, resortId]);
+  }, [available, source, resortId, autoLoad]);
 
+  useEffect(() => {
+    if (!quietRetry) return;
+    const timer = window.setTimeout(() => { void refresh(); }, QUIET_RETRY_MS);
+    return () => window.clearTimeout(timer);
+  }, [quietRetry, refresh]);
   useEffect(() => {
     if (!available || !autoLoad) return;
     // Let Strict Mode clean up its first mount without issuing a duplicate refresh.
@@ -83,10 +98,11 @@ export function useStatusPreview<T>(resortId: string, source: DevStatusSource<T>
 
   const freshUntil = snapshot && source?.freshUntil ? source.freshUntil(snapshot) : null;
   useEffect(() => {
-    if (!autoLoad || freshUntil === null || now < freshUntil || document.visibilityState === 'hidden'
-        || now - attemptedAt.current < OVERDUE_RETRY_MS) return;
+    // Overdue, or none yet because every attempt so far failed.
+    const due = snapshot ? freshUntil !== null && now >= freshUntil : error !== null;
+    if (!autoLoad || !due || document.visibilityState === 'hidden' || now - attemptedAt.current < OVERDUE_RETRY_MS) return;
     void refresh();
-  }, [autoLoad, freshUntil, now, refresh]);
+  }, [autoLoad, snapshot, freshUntil, error, now, refresh]);
 
   /** Starts a refresh unless one was tried within `ms`. True while a newer report is on its way. */
   const refreshIfOlder = useCallback((ms: number) => {

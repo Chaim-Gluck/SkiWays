@@ -9,6 +9,11 @@ import {
 import { PanelBackButton, PlanDialog, PlanRow, PlanRows, PlanRowValue } from './PlanSurfaces';
 import { FilterColorDot, FilterDisclosure, FilterToggleRow, FilterValue } from './FilterControls';
 import { GondolaIcon } from './GondolaIcon';
+import AltRouteIcon from '@mui/icons-material/AltRoute';
+import DownhillSkiingIcon from '@mui/icons-material/DownhillSkiing';
+import InsightsIcon from '@mui/icons-material/Insights';
+import PaletteOutlinedIcon from '@mui/icons-material/PaletteOutlined';
+import SpeedIcon from '@mui/icons-material/Speed';
 
 const ROUTE_TYPES: RouteType[] = ['balanced', 'fastest', 'fewest_lifts', 'preferred', 'longest'];
 const COLORS = ['green', 'blue', 'red', 'black'] as const;
@@ -20,6 +25,7 @@ const groupHeadingSx = {
   '&&': { m: 0, mb: 0.875, fontSize: '0.6875rem' },
   fontWeight: 760, lineHeight: 1.45, color: 'text.secondary',
 } as const;
+const rowIconSx = { fontSize: 18, flexShrink: 0 } as const;
 
 interface Props {
   prefs: Preferences;
@@ -42,6 +48,7 @@ export function PreferencesPanel({ prefs, onChange, titleInShell = false, render
   const speedHelpId = useId();
   const difficulty = COLORS.indexOf(prefs.maxDifficulty as Color);
   const allowedColors = COLORS.slice(0, difficulty === -1 ? COLORS.length : difficulty + 1);
+  const preferredColors = COLORS.filter(c => prefs.preferredColors.includes(c));
   const route = prefs.routeType ?? 'balanced';
   const liftCount = ALL_LIFT_TYPES.filter(type => prefs.allowedLiftTypes.includes(type)).length;
   const formatColors = (colors: readonly PisteColor[]) => new Intl.ListFormat(i18n.resolvedLanguage ?? i18n.language)
@@ -55,10 +62,10 @@ export function PreferencesPanel({ prefs, onChange, titleInShell = false, render
     // preferred every colour allowed so far; a narrower taste stays as it was.
     const likedAll = allowedColors.every(color => prefs.preferredColors.includes(color));
     const last = likedAll && ceiling > difficulty ? ceiling : Math.min(selected[selected.length - 1], ceiling);
-    const preferredColors = selected.length
+    const band = selected.length
       ? COLORS.slice(Math.min(selected[0], ceiling), last + 1)
       : prefs.preferredColors;
-    onChange({ ...prefs, maxDifficulty: max, preferredColors });
+    onChange({ ...prefs, maxDifficulty: max, preferredColors: band });
   };
   const toggleColor = (color: Color) => {
     const index = allowedColors.indexOf(color);
@@ -88,7 +95,6 @@ export function PreferencesPanel({ prefs, onChange, titleInShell = false, render
   const liftSummary = liftCount === ALL_LIFT_TYPES.length ? t('prefs.filters.allLifts')
     : t('prefs.liftTypes', liftTotals);
   const compactLiftSummary = t(liftCount === ALL_LIFT_TYPES.length ? 'prefs.filters.allShort' : 'prefs.filters.liftCount', liftTotals);
-  const compactRouteSummary = t(`prefs.filters.objectiveShort.${route}`);
   const pickerLabel = picker && t({
     difficulty: 'prefs.filters.difficulty', pace: 'prefs.filters.pace', objective: 'prefs.filters.objective',
     preferred: 'prefs.filters.colors',
@@ -122,22 +128,25 @@ export function PreferencesPanel({ prefs, onChange, titleInShell = false, render
           <Box component="section" aria-labelledby={skierHeadingId}>
             <Box id={skierHeadingId} component="h3" sx={groupHeadingSx}>{t('prefs.filters.skier')}</Box>
             <PlanRows>
-              <PlanRow compact label={t('prefs.filters.difficulty')} detail={difficulty === -1 ? undefined : t('prefs.filters.difficultyIncludes', {
-                colors: formatColors(allowedColors).toLocaleLowerCase(i18n.resolvedLanguage ?? i18n.language),
-              })} trailing={<PlanRowValue chevron><Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+              <PlanRow compact leading={<DownhillSkiingIcon aria-hidden sx={rowIconSx} />} label={t('prefs.filters.difficulty')}
+                trailing={<PlanRowValue chevron><Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
                 <FilterColorDot color={prefs.maxDifficulty} />{maxLabel}
               </Box></PlanRowValue>} opensDialog onClick={() => setPicker('difficulty')} />
-              <PlanRow compact label={t('prefs.filters.pace')} trailing={<PlanRowValue chevron>{speedLabel}</PlanRowValue>}
+              <PlanRow compact leading={<SpeedIcon aria-hidden sx={rowIconSx} />} label={t('prefs.filters.pace')} trailing={<PlanRowValue chevron>{speedLabel}</PlanRowValue>}
                 opensDialog onClick={() => setPicker('pace')} />
-              {renderSpeeds && <PlanRow compact label={t('speeds.title')} onClick={() => goTo('speeds')} />}
+              {renderSpeeds && <PlanRow compact leading={<InsightsIcon aria-hidden sx={rowIconSx} />} label={t('speeds.title')} onClick={() => goTo('speeds')} />}
             </PlanRows>
           </Box>
           <Box component="section" aria-labelledby={routingHeadingId}>
             <Box id={routingHeadingId} component="h3" sx={groupHeadingSx}>{t('prefs.filters.routing')}</Box>
             <PlanRows>
-              <PlanRow compact label={t('prefs.filters.routeShort')} trailing={<PlanRowValue chevron>{compactRouteSummary}</PlanRowValue>}
-                onClick={() => goTo('route')} />
-              <PlanRow compact label={t('prefs.filters.liftsShort')} leading={<GondolaIcon sx={{ fontSize: 16 }} />}
+              <PlanRow compact leading={<AltRouteIcon aria-hidden sx={rowIconSx} />} label={t('prefs.filters.routeShort')} onClick={() => goTo('route')} />
+              <PlanRow compact leading={<PaletteOutlinedIcon aria-hidden sx={rowIconSx} />} label={t('prefs.filters.colors')}
+                trailing={<PlanRowValue chevron><Box component="span" role="img" aria-label={formatColors(preferredColors)}
+                  sx={{ display: 'inline-flex', alignItems: 'center', verticalAlign: 'middle', gap: 0.625 }}>
+                  {preferredColors.map(c => <FilterColorDot key={c} color={c} size={12} />)}
+                </Box></PlanRowValue>} opensDialog onClick={() => setPicker('preferred')} />
+              <PlanRow compact label={t('prefs.filters.liftsShort')} leading={<GondolaIcon sx={rowIconSx} />}
                 trailing={<PlanRowValue chevron>{compactLiftSummary}</PlanRowValue>} onClick={() => goTo('lifts')} />
             </PlanRows>
           </Box>
@@ -148,8 +157,6 @@ export function PreferencesPanel({ prefs, onChange, titleInShell = false, render
           <PlanRows>
             <PlanRow label={t('prefs.filters.objective')} detail={`${t(`prefs.routeTypeLabel.${route}`)} · ${t(`prefs.routeTypeHelp.${route}`)}`}
               opensDialog onClick={() => setPicker('objective')} />
-            <PlanRow label={t('prefs.filters.colors')} detail={formatColors(prefs.preferredColors)}
-              opensDialog onClick={() => setPicker('preferred')} />
             <FilterToggleRow toggle label={t('prefs.preferSkiing')} checked={prefs.preferSkiing} onChange={v => change('preferSkiing', v)} />
             <FilterToggleRow toggle label={t('prefs.avoidBridges')} checked={prefs.avoidSyntheticBridges} onChange={v => change('avoidSyntheticBridges', v)} />
             {avoidedTerrain && <PlanRow label={t('terrain.avoidedTitle')} onClick={() => goTo('avoided')} />}
@@ -218,9 +225,6 @@ export function PreferencesPanel({ prefs, onChange, titleInShell = false, render
               {prefs.useMeasuredSpeeds && <Typography variant="caption" color="text.secondary">{t('prefs.usingMeasured')}</Typography>}
             </FilterDisclosure>
           </Box>}
-          {picker === 'preferred' && <Button fullWidth variant="contained" onClick={() => setPicker(null)} sx={{ mt: 1.25 }}>
-            {t('common.done')}
-          </Button>}
         </DialogContent>
       </PlanDialog>
     </Stack>

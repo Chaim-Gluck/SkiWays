@@ -1,5 +1,6 @@
 import { madonnaReportLife, type MadonnaPreview } from '../src/dev/madonnaStatus.ts';
 import { fetchMadonnaStatus, OperatorBackoff } from './madonnaUpstream.ts';
+import { FIRST_RETRY_MS } from './statusHandler.ts';
 
 const REFRESH_MS = 60_000;
 
@@ -29,6 +30,7 @@ export function createMadonnaStatusHandler({
   let latest: { snapshot: MadonnaPreview; expiresAt: number } | undefined;
   let inFlight: Promise<MadonnaPreview> | undefined;
   let retryAt = -Infinity;
+  let failures = 0;
 
   const unavailable = () => reply(503, { error: 'upstream' }, {
     'Retry-After': String(Math.max(1, Math.ceil((retryAt - now()) / 1_000))),
@@ -49,9 +51,11 @@ export function createMadonnaStatusHandler({
           if (!life) throw new Error('Operator pages have no usable retrieval time');
           // Never serve a report from before opening to someone asking after it.
           latest = { snapshot, expiresAt: Math.min(finished + REFRESH_MS, life.freshUntil) };
+          failures = 0;
           return snapshot;
         } catch (error) {
-          if (error instanceof OperatorBackoff && error.retryAt !== null) retryAt = Math.max(retryAt, error.retryAt);
+          if (error instanceof OperatorBackoff) retryAt = Math.max(retryAt, error.retryAt ?? retryAt);
+          else if (++failures === 1) retryAt = now() + FIRST_RETRY_MS;
           logError(`[Madonna status] ${error instanceof Error ? error.message : String(error)}`);
           throw error;
         }

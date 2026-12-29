@@ -1,9 +1,10 @@
 import { useTranslation } from 'react-i18next';
-import { bidiName, fmtDistance } from '../utils/format';
+import { fmtDistance } from '../utils/format';
 import type { LongestRunView } from './LongestRunPanel';
 import Typography from '@mui/material/Typography';
 import { tr } from '../utils/text';
 import { MapOptionCard } from './MapOptionCard';
+import { DescentPoints } from './RoutePoints';
 
 interface Props {
   runs: LongestRunView[];
@@ -36,10 +37,8 @@ export function LongestPreview({ runs, index, onPrev, onNext, onDetails, onDismi
       previousLabel={t('longest.prev')} nextLabel={t('longest.next')}
       onPrev={onPrev} onNext={onNext} onDismiss={onDismiss} onDetails={onDetails}
       primaryLabel={t('longest.skiThisRun')} onPrimary={onSki}>
-      <Typography variant="body2" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>
-        {t('longest.endpoints', { start: bidiName(run.startName), finish: bidiName(run.endName) })}
-      </Typography>
-      <Typography variant="caption" color="text.secondary">
+      <DescentPoints start={run.startName} finish={run.endName} />
+      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
         <bdi>{fmtDistance(run.distanceM)}</bdi> · <bdi>{t('longest.descent', { distance: descent })}</bdi>
       </Typography>
       {run.usesInferred && (

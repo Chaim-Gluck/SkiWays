@@ -8,9 +8,9 @@ const SLOPE_HEX: Record<PisteColor, string> = {
   green: '#2e7d32', blue: '#1565c0', red: '#d32f2f', black: '#222', unknown: '#ff9800',
 };
 
-export function FilterColorDot({ color }: { color: PisteColor }) {
+export function FilterColorDot({ color, size = 9 }: { color: PisteColor; size?: number }) {
   return <Box component="span" aria-hidden sx={{
-    width: 9, height: 9, borderRadius: '50%', bgcolor: SLOPE_HEX[color], border: '1px solid',
+    width: size, height: size, borderRadius: '50%', bgcolor: SLOPE_HEX[color], border: '1px solid',
     borderColor: 'text.secondary', flexShrink: 0,
   }} />;
 }

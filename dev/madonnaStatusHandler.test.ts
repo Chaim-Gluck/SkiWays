@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createMadonnaStatusHandler } from '../server/madonnaStatusHandler.ts';
 import { OperatorBackoff } from '../server/madonnaUpstream.ts';
+import { createStatusHandler } from '../server/statusHandler.ts';
 import madonnaStatus from '../server/swa/madonna-status/index.ts';
 import { MADONNA_LIFTS_URL, MADONNA_STATUS_PATH, requestManagedMadonnaStatus, type MadonnaPreview } from '../src/dev/madonnaStatus.ts';
 import { PilotRequestError } from '../src/dev/statusRequest.ts';
@@ -106,6 +107,32 @@ test('an upstream failure does not return stale data and honors the operator bac
   time++;
   assert.equal((await handler('GET', log)).status, 200);
   assert.equal(loads, 3);
+});
+
+test('a first failure may be retried soon; repeated ones wait the full minute', async () => {
+  for (const create of [
+    (load: () => Promise<MadonnaPreview>, now: () => number) => createMadonnaStatusHandler({ load, now }),
+    (load: () => Promise<MadonnaPreview>, now: () => number) => createStatusHandler({ label: 'Fixture', load, now, freshUntil: () => START + 86_400_000 }),
+  ]) {
+    let time = START;
+    let loads = 0;
+    let working = false;
+    const get = create(async () => {
+      loads++;
+      if (!working) throw new Error('timed out');
+      return snapshot(time);
+    }, () => time);
+    const ask = async (wait: number) => { time += wait; return (await get('GET', () => {})).status; };
+    assert.equal(await ask(0), 503);
+    assert.notEqual(await ask(9_999), 200);
+    assert.equal(loads, 1);
+    assert.equal(await ask(1), 503);
+    await ask(59_999);
+    assert.equal(loads, 2);
+    working = true;
+    assert.equal(await ask(1), 200);
+    assert.equal(loads, 3);
+  }
 });
 
 test('the managed client uses the fixed same-origin GET and handles an unavailable API', async () => {

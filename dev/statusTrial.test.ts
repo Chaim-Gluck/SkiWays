@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import type { ResortGraph, RouteType, TimingMode } from '../src/types/domain';
+import type { ResortGraph, Route, RouteType, TimingMode } from '../src/types/domain';
 import { DEFAULT_PREFERENCES } from '../src/config/defaults';
 import { settledReport } from '../src/dev/reportLife';
+import { retriesQuietly } from '../src/dev/statusRequest';
 import { mergeCurrentClosures } from '../src/routing/closurePolicy';
 import { resolveClosedEdgeIds } from '../src/routing/closures';
 import { findLongestRuns, planRoutes, routeForEdges, routeForNavigation } from '../src/routing/plan';
-import { closedRemainingEdges, heldClosureEdges } from '../src/routing/routeAvailability';
+import { closedRemainingEdges, heldClosureEdges, reportEffect } from '../src/routing/routeAvailability';
 import {
   trialDecision, trialProvenance, usableTrialAssessment, type TrialAssessment, type TrialPresentation,
 } from '../src/dev/statusTrial';
@@ -88,6 +89,27 @@ test('a search trusts a report from after 10:00 for three hours, and only on the
   assert.equal(settledReport(at('23:00'), at('23:00') + 2 * 60 * 60_000), false);
   assert.equal(settledReport(null, at('12:00')), false);
   assert.equal(settledReport(NaN, at('12:00')), false);
+});
+
+test('a late report replaces planned routes only if it affects one of them', () => {
+  const route = (edges: string[], openings?: string[]) => ({
+    legs: edges.map(edgeId => ({ edgeId })), stats: { operatingStatus: openings && { liveOpeningEdgeIds: openings } },
+  }) as unknown as Route;
+  const none = new Set<string>();
+  const routes = [route(['a', 'b']), route(['a', 'c'], ['c'])];
+  assert.equal(reportEffect(routes, new Set(['elsewhere']), new Set(['c'])), null);
+  assert.equal(reportEffect(routes, new Set(['b']), new Set(['c'])), 'closed');
+  assert.equal(reportEffect(routes, none, none), 'unconfirmed');
+  assert.equal(reportEffect([route(['a'])], none, none), null);
+  assert.equal(reportEffect([], new Set(['a']), none), null);
+});
+
+test('only a first report that fails gets a quiet retry', () => {
+  assert.equal(retriesQuietly('upstream', 1, false), true);
+  assert.equal(retriesQuietly('network', 1, false), true);
+  assert.equal(retriesQuietly('upstream', 2, false), false);
+  assert.equal(retriesQuietly('upstream', 1, true), false);
+  assert.equal(retriesQuietly('unavailable', 1, false), false);
 });
 
 test('refresh advice and row ordering do not change effective restrictions, but source ownership does', () => {

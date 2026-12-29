@@ -338,7 +338,7 @@ function htmlResponse(html: string): Response {
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=UTF-8' } });
 }
 
-test('manual endpoint uses only two fixed credential-free requests, records each completion and rate-limits attempts', async () => {
+test('manual endpoint uses only two fixed credential-free requests, records each completion and shares a report for a minute', async () => {
   let clock = Date.parse(FETCHED);
   const urls: unknown[] = [];
   const html = fixture();
@@ -366,10 +366,10 @@ test('manual endpoint uses only two fixed credential-free requests, records each
   const result = readMadonnaPreview(first.body);
   assert.deepEqual(result.pageFetchedAt, { lifts: '2026-11-18T10:04:01.000Z', pistes: '2026-11-18T10:04:02.000Z' });
   const repeated = await call(middleware);
-  assert.equal(repeated.status, 429);
-  assert.equal(repeated.headers['retry-after'], '58');
+  assert.equal(repeated.status, 200);
+  assert.deepEqual(readMadonnaPreview(repeated.body), result);
   assert.equal(urls.length, 2);
-  clock = Date.parse(FETCHED) + 60_000;
+  clock += 60_000;
   assert.equal((await call(middleware)).status, 200);
   assert.equal(urls.length, 4);
   assert((await call(middleware, { url: '/unrelated' })).nextCalled);
@@ -413,7 +413,7 @@ test('IPv4-mapped and IPv6 loopback work, without granting CORS or trusting forw
   }
 });
 
-test('failure of either page is atomic, logged and rate-limited; earlier client snapshot remains unchanged', async () => {
+test('failure of either page is atomic and logged, and the next attempt waits; earlier client snapshot remains unchanged', async () => {
   const html = fixture();
   for (const failUrl of [MADONNA_LIFTS_URL, MADONNA_PISTES_URL]) {
     let clock = Date.parse(FETCHED);
@@ -433,20 +433,20 @@ test('failure of either page is atomic, logged and rate-limited; earlier client 
     fail = true;
     clock += 60_000;
     const failed = await call(middleware);
-    assert.equal(failed.status, 502);
+    assert.equal(failed.status, 503);
     assert.deepEqual(failed.body, { error: 'upstream' });
     assert.equal(errors.length, 1);
     assert(errors[0].includes('503'));
     assert.deepEqual(previous, copy);
     const count = requests;
     const retry = await call(middleware);
-    assert.equal(retry.status, 429);
-    assert.equal(retry.headers['retry-after'], '60');
+    assert.equal(retry.status, 503);
+    assert.equal(retry.headers['Retry-After'] ?? retry.headers['retry-after'], '10');
     assert.equal(requests, count);
   }
 });
 
-test('concurrency remains blocked even if a pending attempt outlasts the minute', async () => {
+test('overlapping requests share one fetch even if it outlasts the minute', async () => {
   let clock = Date.parse(FETCHED);
   let resolve!: (response: Response) => void;
   let requests = 0;
@@ -462,12 +462,11 @@ test('concurrency remains blocked even if a pending attempt outlasts the minute'
   const first = call(middleware);
   assert.equal(requests, 1);
   clock += 120_000;
-  const overlap = await call(middleware);
-  assert.equal(overlap.status, 429);
-  assert.equal(overlap.headers['retry-after'], '1');
+  const overlap = call(middleware);
   assert.equal(requests, 1);
   resolve(htmlResponse(html.lifts));
   assert.equal((await first).status, 200);
+  assert.equal((await overlap).status, 200);
   assert.equal(requests, 2);
 });
 
@@ -497,7 +496,7 @@ test('HTTP/content/encoding/size/parse failures and redirects are explicit error
       now: () => Date.parse(FETCHED), logError: message => errors.push(message),
     });
     const result = await call(middleware);
-    assert.equal(result.status, 502);
+    assert.equal(result.status, 503);
     assert.deepEqual(result.body, { error: 'upstream' });
     assert.equal(errors.length, 1);
     assert(requests <= 2);
@@ -518,7 +517,7 @@ test('oversized streams are cancelled; advertised oversize is rejected without c
       }),
       now: () => Date.parse(FETCHED), logError: () => {},
     });
-    assert.equal((await call(middleware)).status, 502);
+    assert.equal((await call(middleware)).status, 503);
     assert(cancelled);
     assert.equal(pulls, advertised ? 0 : 3);
   }

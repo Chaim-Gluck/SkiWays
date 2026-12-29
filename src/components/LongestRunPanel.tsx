@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { bidiName, fmtDistance } from '../utils/format';
+import { fmtDistance } from '../utils/format';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import Button from '@mui/material/Button';
@@ -11,6 +11,7 @@ import { tr } from '../utils/text';
 import { PisteColorMix } from './PisteColorMix';
 import { PlanFeature, PlanMetrics } from './PlanSurfaces';
 import { OptionPager } from './MapOptionCard';
+import { DescentPoints } from './RoutePoints';
 import { RouteWarningDisclosure } from './RoutePlanningNotices';
 import { optionBPanelPalette } from '../themeStyles';
 
@@ -103,7 +104,7 @@ export function LongestRunPanel({
       <PlanFeature compact
         header={<OptionPager index={index} total={total} previousLabel={t('longest.prev')} nextLabel={t('longest.next')}
           onPrev={onPrev} onNext={onNext} />}
-        title={t('longest.endpoints', { start: bidiName(run.startName), finish: bidiName(run.endName) })}
+        title={<DescentPoints start={run.startName} finish={run.endName} />}
         hint={t('longest.resultIntro')} />
       {poling}
       <PlanMetrics compact readings={[

@@ -44,16 +44,19 @@ test('#63 separates skier settings from routing and exposes direct difficulty an
   const [skier, routing] = html.match(/<section\b[^>]*>[\s\S]*?<\/section>/g) ?? [];
   assert(skier && routing);
   assert.match(skier, /<h3[^>]*>Skier settings<\/h3>/);
-  assert.match(skier, /<button[^>]*aria-haspopup="dialog"[^>]*>(?:(?!<\/button>)[\s\S])*?>Maximum difficulty<[\s\S]*>Can include green and blue<[\s\S]*>Blue</);
+  assert.match(skier, /<button[^>]*aria-haspopup="dialog"[^>]*>(?:(?!<\/button>)[\s\S])*?>Maximum difficulty<[\s\S]*>Blue</);
+  assert.doesNotMatch(skier, /Can include/);
   assert.match(skier, /<button[^>]*aria-haspopup="dialog"[^>]*>(?:(?!<\/button>)[\s\S])*?>Skiing pace<[\s\S]*>Expert</);
   assert.match(skier, />Learned ski speeds</);
   assert.doesNotMatch(skier, /Route preference|Allowed lifts/);
   assert.match(routing, /<h3[^>]*>Routing preferences<\/h3>/);
-  assert.match(routing, />Route preference<[\s\S]*>Balanced<span aria-hidden="true"> ›<\/span>/);
+  assert.match(routing, />Route preference<[\s\S]*aria-haspopup="dialog"[\s\S]*>Preferred piste colors<[\s\S]*role="img" aria-label="Green, Blue, Red, and Black"[\s\S]*>Allowed lifts</);
+  assert.doesNotMatch(routing, /Balanced/);
   assert.match(routing, />Allowed lifts<[\s\S]*0\/10/);
   assert.doesNotMatch(routing, /Maximum difficulty|Skiing pace|Learned ski speeds/);
   const all = await render(<PreferencesPanel prefs={{ ...DEFAULT_PREFERENCES, routeType: 'fewest_lifts' }} onChange={unexpected} />);
-  assert.match(all, />Fewest lifts[\s\S]*>Allowed lifts<[\s\S]*>All</);
+  assert.doesNotMatch(all, /Fewest lifts/);
+  assert.match(all, />Allowed lifts<[\s\S]*>All</);
 });
 
 test('#71 shows learned pace only when eligible and reports applied colors without using example data', async () => {
