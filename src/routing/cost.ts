@@ -57,6 +57,7 @@ function plumbingPenalty(edge: GraphEdge): number {
  */
 const PREFERRED_OFF_COLOR_PENALTY = 1e4; // per metre skied on a non-preferred colour
 const FEWEST_LIFTS_PENALTY = 1e6; // per lift boarded — generates a "fewest lifts" candidate
+const SECTION_PENALTY = 1e5; // per further section of the same ride — only ever breaks a tie
 
 /**
  * Extra seconds charged per vertical metre gained on a traverse.
@@ -104,6 +105,11 @@ export function staysAboard(previous: GraphEdge | undefined, edge: GraphEdge): b
     && ((!!previous.throughRide && previous.throughRide === edge.throughRide)
       || (!previous.isDownload === !edge.isDownload && ((previous.liftWayId !== undefined && previous.liftWayId === edge.liftWayId)
         || (!!previous.liftName && previous.liftName === edge.liftName))));
+}
+
+/** Does staying aboard carry the skier into another named section, as the Pinzolo Express does at Plaza? */
+export function entersNextSection(previous: GraphEdge | undefined, edge: GraphEdge): boolean {
+  return staysAboard(previous, edge) && !!edge.throughRide && previous!.liftWayId !== edge.liftWayId;
 }
 
 /**
@@ -227,7 +233,10 @@ export function edgeCost(
       weight *= edge.isDownload ? 40 : 1.8;
     }
     // In "Fewest lifts" mode, minimise the number of lifts boarded first (then time).
-    if (objective === 'fewest_lifts' && !staysAboard(previous, edge)) weight += FEWEST_LIFTS_PENALTY;
+    if (objective === 'fewest_lifts') {
+      if (!staysAboard(previous, edge)) weight += FEWEST_LIFTS_PENALTY;
+      else if (entersNextSection(previous, edge)) weight += SECTION_PENALTY;
+    }
     return { allowed: true, seconds, distanceM, descentM, ascentM, weight, warnings };
   }
 

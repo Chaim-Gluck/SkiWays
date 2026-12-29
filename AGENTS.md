@@ -775,7 +775,12 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
   Plaza, then up, without getting off). `edgeCost` takes the previous edge, the searches keep an
   "aboard" state so this stays exact, and `liftCount` counts boardings. Before this, the Rasciesa
   funicular's 17 pieces cost 17 waits. A published ride time is for the whole lift, so each piece
-  gets its share by length; 60 lifts used to repeat it on every piece.
+  gets its share by length; 60 lifts used to repeat it on every piece. `liftSections` counts the named
+  sections of a through ride: it breaks ties in lift count and shows as "1 lift · 3 sections".
+- **"Prefer skiing" decides the order, badges stay literal.** With it on, less riding *down* on lifts
+  comes first in Balanced and Preferred, even over colour preference (ability still limits), but only
+  if it costs at most 10 more minutes than the quickest option (`SKIING_FIRST_MAX_EXTRA_MIN`). The
+  quicker ride down is searched too and listed below, so "Fastest" is never false.
 - **…and a basin obviously needing a lift may have had one that was torn down.** The mirror image of
   the case above, and the more common one. A **lifecycle-prefixed** OSM tag — `abandoned:aerialway=*`,
   `disused:aerialway=*`, `razed:`, `demolished:` — is the signature of a dismantled lift. Our Overpass
@@ -1964,7 +1969,8 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
   mis-click - a skier who likes greens and blacks likes everything between - so the selection is
   forced to a run with no gaps; and setting max difficulty to red must **auto-drop black** from
   preferred, because a preference for terrain the same panel has just declared off-limits is a
-  contradiction the router then has to resolve silently. Max ability is the **ceiling** and preferred
+  contradiction the router then has to resolve silently. Raising it adds the new colour
+  only for a skier who already preferred every colour allowed so far (2026-12-29). Max ability is the **ceiling** and preferred
   colours are a taste *within* it, never beside it.
 - **The resort picker has no search box, on purpose.** It was removed at the user's request: on a
   phone, focusing a search field throws up the keyboard and covers the very list you are choosing
@@ -2045,6 +2051,8 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
   bidi isolate stops `09:15` reordering against the surrounding Hebrew. `arrive_by` deliberately does
   **not** force it open - the summary already states the chosen time, and force-expanding would make
   the control uncollapsible in exactly the state where it is longest.
+- **Android shares through `SharePlugin.java`.** WebView has no `navigator.share`, so `shareOnAndroid`
+  opens the system share list; if that fails, the web fallback (copy) still runs. No permission needed.
 - **"Share my location" is a map FAB, not a form field.** It sat as a full-width outlined button at
   the foot of the Plan form, which made it read as a third action of that form (beside Find and
   Clear) when it has nothing to do with planning: it is a safety utility you reach for when you are
@@ -3059,8 +3067,9 @@ piste shut now stays shut until then, so ignoring it sent people to closed lifts
 don't use the report, and the route details say that its status isn't known yet. An assessment
 without `nextOpening` (Cervinia) never affects arrive-by plans.
 
-**A route search refreshes a report last requested over five minutes ago**, waiting at most six
-seconds before it plans with the one it has. During
+**A route search uses a report fetched today after 10:00 resort time for three hours without asking.**
+Otherwise it refreshes one last requested over five minutes ago, waiting at most two seconds before
+it plans with the one it has. During
 live navigation (not Preview) it checks every ten minutes while the app is visible. The skier is
 interrupted only when a check succeeds and something ahead on the route is shut; a failed check
 is silent and the last report stays in use.

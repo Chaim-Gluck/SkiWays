@@ -10,7 +10,7 @@ import type {
   TextRef,
 } from '../types/domain';
 import type { GraphIndex } from './graphIndex';
-import { edgeCost, staysAboard } from './cost';
+import { edgeCost, entersNextSection, staysAboard } from './cost';
 import { liftClosureKey, pisteClosureKey } from './closures';
 import { bidiName } from '../utils/format';
 import { SHIELD_SLOT } from '../utils/text';
@@ -100,6 +100,7 @@ export function buildRoute(
   let descent = 0;
   let ascent = 0;
   let liftCount = 0;
+  let liftSections = 0;
   const liftTypes = new Set<GraphEdge['liftType']>();
   const colorBreakdownM: RouteStats['colorBreakdownM'] = {};
 
@@ -144,7 +145,9 @@ export function buildRoute(
     ascent += cost.ascentM;
 
     if (edge.kind === 'lift') {
-      if (!staysAboard(edges[i - 1], edge)) liftCount += 1;
+      const boards = !staysAboard(edges[i - 1], edge);
+      if (boards) liftCount += 1;
+      if (boards || entersNextSection(edges[i - 1], edge)) liftSections += 1;
       liftTypes.add(edge.liftType);
       currentStreak = 0; // any lift ride (up or download) breaks a skiable streak
     } else {
@@ -165,6 +168,7 @@ export function buildRoute(
     descentM: Math.round(descent),
     ascentM: Math.round(ascent),
     liftCount,
+    liftSections,
     liftTypes: [...liftTypes].filter((t): t is NonNullable<typeof t> => t != null),
     colorBreakdownM,
     longestDownhillStreakM: Math.round(longestStreak),

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { ResortGraph, RouteType, TimingMode } from '../src/types/domain';
 import { DEFAULT_PREFERENCES } from '../src/config/defaults';
+import { settledReport } from '../src/dev/reportLife';
 import { mergeCurrentClosures } from '../src/routing/closurePolicy';
 import { resolveClosedEdgeIds } from '../src/routing/closures';
 import { findLongestRuns, planRoutes, routeForEdges, routeForNavigation } from '../src/routing/plan';
@@ -77,6 +78,16 @@ test('Madonna knows its next opening, before and after a missed refresh', () => 
   assert.equal(context(data, true).assessed.nextOpening, tomorrow);
   assert.equal(context(data, true, 'now', tomorrow).assessed.nextOpening, tomorrow + 24 * 60 * 60_000);
   assert.equal(context(data, true, 'now', tomorrow + 48 * 60 * 60_000).assessed.nextOpening, null);
+});
+
+test('a search trusts a report from after 10:00 for three hours, and only on the same day', () => {
+  const at = (time: string) => Date.parse(`2026-12-29T${time}:00.000+01:00`);
+  for (const [fetched, now, settled] of [
+    ['10:00', '10:01', true], ['10:30', '13:29', true], ['10:30', '13:30', false], ['09:59', '10:01', false], ['08:40', '08:46', false], ['15:00', '17:30', true], ['11:00', '10:59', false],
+  ] as const) assert.equal(settledReport(at(fetched), at(now)), settled, `${fetched} ${now}`);
+  assert.equal(settledReport(at('23:00'), at('23:00') + 2 * 60 * 60_000), false);
+  assert.equal(settledReport(null, at('12:00')), false);
+  assert.equal(settledReport(NaN, at('12:00')), false);
 });
 
 test('refresh advice and row ordering do not change effective restrictions, but source ownership does', () => {

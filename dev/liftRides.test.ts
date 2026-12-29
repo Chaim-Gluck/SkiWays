@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { createInstance } from 'i18next';
 import { DEFAULT_PREFERENCES } from '../src/config/defaults';
 import { GraphIndex } from '../src/routing/graphIndex';
 import { fastestPathsTo, shortestPath } from '../src/routing/dijkstra';
 import { planRoutes, routeForEdges } from '../src/routing/plan';
+import { skiingFirst } from '../src/routing/ranking';
 import { checkEdgeChain } from '../src/routing/routeAvailability';
-import type { GraphEdge, GraphNode, ResortGraph } from '../src/types/domain';
+import type { GraphEdge, GraphNode, PisteColor, Preferences, ResortGraph, Route } from '../src/types/domain';
+import { liftText } from '../src/utils/liftText';
 
 const root = new URL('../public/resorts/', import.meta.url);
 const load = (id: string): ResortGraph => JSON.parse(readFileSync(new URL(`${id}/graph.json`, root), 'utf8'));
@@ -85,6 +88,55 @@ test('staying aboard wins even when another way reaches the middle station soone
   const closing = lift('2', 'b', 'c', { openingHours: 'Mo-Su 00:00-10:08' });
   const late = new Date(2026, 11, 29, 10, 0);
   assert.equal(checkEdgeChain(world([lift('1', 'a', 'b', { rideSeconds: 330 }), closing]), DEFAULT_PREFERENCES, [lift('1', 'a', 'b'), closing], [], late).allowed, true);
+});
+
+test('preferring to ski puts Plaza first even when black is not a preferred colour, and keeps the quicker gondola', () => {
+  const graph = load('madonna-di-campiglio');
+  const first = new Set(graph.edges.filter(edge => edge.liftWayId === 242496883).map(edge => edge.id));
+  const from = graph.edges.find(edge => edge.liftWayId === 242496883 && !edge.isDownload)!.to;
+  const to = graph.edges.find(edge => edge.liftWayId === 223679392 && !edge.isDownload)!.to;
+  const options = (preferSkiing: boolean, preferredColors: PisteColor[], routeType: Preferences['routeType'] = 'balanced') => planRoutes(graph, {
+    resortId: graph.resortId, fromNodeId: from, toNodeId: to, timing: { mode: 'now' }, closedKeys: [],
+    prefs: { ...DEFAULT_PREFERENCES, preferSkiing, preferredColors, routeType },
+  }, START).routes.map(({ legs, labels, stats }) => ({ by: legs.some(leg => first.has(leg.edgeId)) ? 'gondola' : 'plaza', labels, lifts: stats.liftCount, sections: stats.liftSections }));
+  const upToRed: PisteColor[] = ['green', 'blue', 'red'];
+  const all: PisteColor[] = [...upToRed, 'black'];
+  assert.deepEqual(options(true, upToRed), [
+    { by: 'plaza', labels: ['fewest_lifts'], lifts: 1, sections: 2 }, { by: 'gondola', labels: ['fastest', 'preferred'], lifts: 1, sections: 3 }]);
+  assert.deepEqual(options(true, all).map(({ by, labels }) => [by, labels]), [['plaza', ['fewest_lifts']], ['gondola', ['fastest']]]);
+  assert.deepEqual(options(false, upToRed).map(({ by }) => by), ['gondola', 'plaza']);
+  assert.equal(options(true, upToRed, 'preferred')[0].by, 'plaza');
+  assert.equal(options(true, upToRed, 'fastest')[0].by, 'gondola');
+  // Ability is a limit, not a taste: preferring to ski never opens black to a red skier.
+  const red = planRoutes(graph, { resortId: graph.resortId, fromNodeId: from, toNodeId: to, timing: { mode: 'now' }, closedKeys: [],
+    prefs: { ...DEFAULT_PREFERENCES, preferSkiing: true, maxDifficulty: 'red' } }, START).routes;
+  assert(red.length && red.every(({ legs }) => legs.every(leg => leg.color !== 'black')));
+});
+
+test('skiing leads the list only up to ten more minutes, and the other options keep their order', () => {
+  const route = (id: string, minutes: number, rideDownM: number) => ({
+    id, stats: { totalDurationS: minutes * 60 }, legs: [{ kind: 'lift', isDownload: true, distanceM: rideDownM }, { kind: 'lift', isDownload: false, distanceM: 5000 }],
+  }) as unknown as Route;
+  const order = (...routes: Route[]) => skiingFirst(routes).map(({ id }) => id).join();
+  const quick = route('quick', 20, 1300);
+  const middle = route('middle', 24, 1300);
+  assert.equal(order(quick, middle, route('ski', 30, 0)), 'ski,quick,middle');
+  assert.equal(order(quick, middle, route('ski', 31, 0)), 'quick,middle,ski');
+  assert.equal(order(quick, route('slow', 60, 0), route('less', 28, 600)), 'less,quick,slow');
+  assert.equal(order(quick, middle), 'quick,middle');
+  assert.equal(order(route('level', 20, 0), route('other', 25, 40)), 'level,other');
+});
+
+test('sections show on the card only when one ride has more than one', async () => {
+  for (const [language, expected] of [['en', ['1 lift', '1 lift \u00b7 3 sections', '2 lifts \u00b7 3 sections', 'No lifts']],
+    ['he', ['\u05e8\u05db\u05d1\u05dc \u05d0\u05d7\u05d3', null, null, null]]] as const) {
+    const i18n = createInstance();
+    await i18n.init({ lng: language, resources: { [language]: { translation: JSON.parse(readFileSync(new URL(`../src/locales/${language}.json`, import.meta.url), 'utf8')) } } });
+    const shown = [[1, 1], [1, 3], [2, 3], [0, 0]].map(([liftCount, liftSections]) => liftText(i18n.t, { liftCount, liftSections }));
+    expected.forEach((text, i) => { if (text !== null) assert.equal(shown[i], text); });
+    assert.equal(liftText(i18n.t, { liftCount: 1 }), shown[0]);
+    assert(shown.every(text => !text.includes('route.')) && shown[1].startsWith(shown[0]) && shown[1] !== shown[0]);
+  }
 });
 
 test('no route rides a lift away and straight back just to be aboard', () => {

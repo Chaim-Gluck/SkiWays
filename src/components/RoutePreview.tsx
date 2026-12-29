@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { Route } from '../types/domain';
 import { fmtClock, fmtDistance, fmtDuration } from '../utils/format';
+import { liftText } from '../utils/liftText';
 import { routeOptionLabels } from '../utils/routeLabels';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
@@ -57,7 +58,7 @@ export function RoutePreview({ routes, selectedIndex, onSelect, onStart, onDetai
       ]} />
       <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.875 }}>
         <GondolaIcon sx={{ fontSize: 16 }} />
-        {t('route.lifts', { count: s.liftCount })}
+        {liftText(t, s)}
       </Typography>
 
       {colorParts.length > 0 && (

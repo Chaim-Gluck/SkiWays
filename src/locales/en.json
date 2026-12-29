@@ -666,6 +666,8 @@
     "inferredWarning": "Uses an app-added bridge (dotted magenta) - verify it's actually skiable",
     "usesCustom": "Uses one of your custom links (dotted cyan)",
     "descent": "{{distance}} descent",
+    "liftSections_one": "{{count}} section",
+    "liftSections_other": "{{count}} sections",
     "lifts_zero": "No lifts",
     "lifts_one": "{{count}} lift",
     "lifts_other": "{{count}} lifts",

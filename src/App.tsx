@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useLanguage } from './i18n/language-context';
 import { tr } from './utils/text';
 import { bidiName, fmtClock, fmtDistance, fmtDuration } from './utils/format';
+import { liftText } from './utils/liftText';
 import { pointNameForNode } from './utils/pointNames';
 import { pointPisteColors } from './utils/pointPisteColors';
 import Button from '@mui/material/Button';
@@ -102,6 +103,7 @@ import { mergeCurrentClosures } from './routing/closurePolicy';
 import { useCerviniaRoutingTrial } from './dev/useCerviniaRoutingTrial';
 import { useMadonnaRoutingTrial } from './dev/useMadonnaRoutingTrial';
 import { restrictsTerrain, trialOpenEvidence, trialProvenance, type TrialAssessment } from './dev/statusTrial';
+import { settledReport } from './dev/reportLife';
 import { MADONNA_STATUS_RESORT } from './dev/madonnaStatus';
 import { reviewedLocalResort } from './dev/reviewedLocalResort';
 import { buildRoutePath, snapToRoute, sliceAt, remainingStats, nextStep, stepTransitions, type RoutePath } from './routing/navigation';
@@ -111,7 +113,7 @@ import { useLiveLocation, type LivePosition } from './hooks/useLiveLocation';
 import { useMeasuredSkiing } from './hooks/useMeasuredSkiing';
 import { useNavigationVoice } from './hooks/useNavigationVoice';
 import { useAndroidTrip } from './hooks/useAndroidTrip';
-import { AndroidNavigation, AndroidVersion, androidWebOrigin, isAndroidApp, type AndroidAppVersion } from './native/android';
+import { AndroidNavigation, AndroidVersion, androidWebOrigin, isAndroidApp, shareOnAndroid, type AndroidAppVersion } from './native/android';
 import { createLockedTrip } from './native/lockedTrip';
 import { voiceCueAt, type VoiceSample } from './routing/navigationVoice';
 import { NavOverlay, type SimulatedPosition } from './components/NavOverlay';
@@ -174,7 +176,7 @@ const liveStatusResorts = RESORTS.filter(({ id }) =>
   || (LISTED_STATUS_AVAILABLE && !!listedResort(id)));
 const SEARCH_REFRESH_MS = 5 * 60_000;
 const NAV_REFRESH_MS = 10 * 60_000;
-const SEARCH_WAIT_MS = 6_000;
+const SEARCH_WAIT_MS = 2_000;
 const otherStatusResorts = RESORTS.filter(resort => !liveStatusResorts.includes(resort));
 
 /** A custom-link endpoint: an existing graph node, or an arbitrary map point. */
@@ -1897,7 +1899,8 @@ export default function App() {
 
   // A search looks for a newer operator report first, but never waits long for one.
   const findRoute = (fromId = fromNodeId, toId = toNodeId) => {
-    if (wantsManagedStatus && statusTrial.refreshIfOlder(SEARCH_REFRESH_MS)) setSearchPending(resortId);
+    if (wantsManagedStatus && !(statusTrial.usableReport && settledReport(statusTrial.assessment.fetchedAt, Date.now()))
+      && statusTrial.refreshIfOlder(SEARCH_REFRESH_MS)) setSearchPending(resortId);
     else doPlan(fromId, toId);
   };
   const finishSearch = useEffectEvent(() => {
@@ -1924,6 +1927,7 @@ export default function App() {
 
   const shareCoord = async (coord: LonLat, name: string | undefined, message: string) => {
     const url = buildShareUrl(coord, name);
+    if (await shareOnAndroid(`${message}\n${url}`)) return;
     if (navigator.share) {
       try { await navigator.share({ title: 'SkiWays', text: message, url }); }
       catch { /* user cancelled the share sheet */ }
@@ -3134,10 +3138,11 @@ export default function App() {
                 fullWidth
                 onClick={() => findRoute()}
                 loading={searchPending !== null}
+                loadingPosition="start"
                 disabled={!graph || !!navRoute}
                 sx={{ borderRadius: '9px' }}
               >
-                {t('app.plan.find')}
+                {t(searchPending === null ? 'app.plan.find' : 'closed.checkingReport')}
               </Button>
             )}
             </Stack>
@@ -3169,7 +3174,7 @@ export default function App() {
                     <PlanMetrics readings={[
                       [t('app.routes.distance'), fmtDistance(arrivalResult.stats.totalDistanceM)],
                       [t('app.routes.travelTime'), fmtDuration(arrivalResult.stats.totalDurationS)],
-                      [t('app.routes.liftUse'), t('route.lifts', { count: arrivalResult.stats.liftCount })],
+                      [t('app.routes.liftUse'), liftText(t, arrivalResult.stats)],
                     ]} />
                     <Button variant="contained" fullWidth onClick={() => { setCompareArrivalPlan(plan); setDetailedPlan(plan); }}
                       sx={{ borderRadius: '9px' }}>{t('app.routes.reviewSelected')}</Button>

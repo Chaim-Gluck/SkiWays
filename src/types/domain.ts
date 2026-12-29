@@ -459,6 +459,8 @@ export interface RouteStats {
   descentM: number;
   ascentM: number;
   liftCount: number;
+  /** Named sections ridden. More than liftCount when one ride runs through several. */
+  liftSections?: number;
   liftTypes: LiftType[];
   /** Distance skied per color. */
   colorBreakdownM: Partial<Record<PisteColor, number>>;

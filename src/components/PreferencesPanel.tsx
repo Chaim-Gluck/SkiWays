@@ -51,9 +51,12 @@ export function PreferencesPanel({ prefs, onChange, titleInShell = false, render
   const setMaxDifficulty = (max: Color) => {
     const ceiling = COLORS.indexOf(max);
     const selected = COLORS.flatMap((c, i) => prefs.preferredColors.includes(c) ? [i] : []);
-    // Lowering the ceiling clamps the band; raising it never adds a new preferred color.
+    // Lowering the ceiling clamps the band. Raising it extends the band only for a skier who already
+    // preferred every colour allowed so far; a narrower taste stays as it was.
+    const likedAll = allowedColors.every(color => prefs.preferredColors.includes(color));
+    const last = likedAll && ceiling > difficulty ? ceiling : Math.min(selected[selected.length - 1], ceiling);
     const preferredColors = selected.length
-      ? COLORS.slice(Math.min(selected[0], ceiling), Math.min(selected[selected.length - 1], ceiling) + 1)
+      ? COLORS.slice(Math.min(selected[0], ceiling), last + 1)
       : prefs.preferredColors;
     onChange({ ...prefs, maxDifficulty: max, preferredColors });
   };

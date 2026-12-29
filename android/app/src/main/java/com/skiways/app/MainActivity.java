@@ -20,6 +20,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(LockedNavigationPlugin.class);
         registerPlugin(SavedDataPlugin.class);
         registerPlugin(AppVersionPlugin.class);
+        registerPlugin(SharePlugin.class);
         super.onCreate(savedInstanceState);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         getWindow().setBackgroundDrawable(new ColorDrawable(SYSTEM_BAR_BACKGROUND));

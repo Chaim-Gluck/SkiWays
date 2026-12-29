@@ -11,6 +11,9 @@ import type { PisteColor, Preferences, Route, RouteObjective } from '../types/do
  *   Preferred    Preference → Lifts → Skiing → Time
  *   Longest      Skiing → Preference → Lifts → Time
  *
+ * With "Prefer skiing" on, less riding DOWN on lifts comes right after the active objective's own key,
+ * ahead of colour preference: the skier asked for it outright. A badge still only follows its own key.
+ *
  * Each key is compared within a tolerance, so "effectively tied" falls through to the next key.
  * `distance` is appended after all four as an exact last resort: without it two routes that tie on
  * every key are ordered arbitrarily, which is how a 200 m detour once beat the 40 m direct line.
@@ -23,7 +26,7 @@ import type { PisteColor, Preferences, Route, RouteObjective } from '../types/do
  * and "Skiing" (more piste metres) decided. The rule is now: the objective may only call two
  * routes tied when the app displays them as the same value.
  */
-type RankKey = 'preference' | 'lifts' | 'skiing' | 'time' | 'distance';
+type RankKey = 'rideDown' | 'preference' | 'lifts' | 'skiing' | 'time' | 'distance';
 
 const BASE_ORDER: RankKey[] = ['preference', 'lifts', 'skiing', 'time'];
 
@@ -35,14 +38,17 @@ const PROMOTED: Record<RouteObjective, RankKey> = {
 };
 
 /** The full key order for an objective: its key first, then the base order for the rest. */
-export function keyOrderFor(objective: RouteObjective): RankKey[] {
+export function keyOrderFor(objective: RouteObjective, preferSkiing = false): RankKey[] {
   const lead = PROMOTED[objective];
-  return [lead, ...BASE_ORDER.filter((k) => k !== lead), 'distance'];
+  return [lead, ...(preferSkiing ? ['rideDown' as const] : []), ...BASE_ORDER.filter((k) => k !== lead), 'distance'];
 }
 
 interface RouteMetrics {
   timeS: number;
   lifts: number;
+  sections: number;
+  /** Metres ridden down on lifts (less is better). */
+  rideDownM: number;
   /** Metres skied on colours outside the user's preferred set (less is better). */
   offPrefM: number;
   /**
@@ -75,6 +81,8 @@ function metricsOf(route: Route, prefs: Preferences): RouteMetrics {
   return {
     timeS: route.stats.totalDurationS,
     lifts: route.stats.liftCount,
+    sections: route.stats.liftSections ?? route.stats.liftCount,
+    rideDownM: rideDownMetres(route),
     offPrefM,
     skiM,
     distanceM: route.stats.totalDistanceM,
@@ -97,8 +105,10 @@ function compareKey(key: RankKey, a: RouteMetrics, b: RouteMetrics, lead = false
       const tol = Math.max(60, 0.08 * Math.min(a.timeS, b.timeS)); // 60 s or 8%
       return Math.abs(a.timeS - b.timeS) <= tol ? 0 : a.timeS - b.timeS; // less is better
     }
+    case 'rideDown':
+      return Math.round(a.rideDownM / 100) - Math.round(b.rideDownM / 100); // less is better
     case 'lifts':
-      return a.lifts - b.lifts; // exact — one lift always matters
+      return a.lifts - b.lifts || a.sections - b.sections; // exact — one lift always matters, then one section
     case 'preference': {
       if (lead) return Math.round(a.offPrefM / 100) - Math.round(b.offPrefM / 100); // less is better
       const tol = Math.max(30, 0.03 * Math.min(a.offPrefM, b.offPrefM)); // 30 m or 3%
@@ -126,9 +136,34 @@ export function pisteMetres(route: Route): number {
   return m;
 }
 
+/** Metres ridden down on lifts. Riding up to reach a piste never counts. */
+export function rideDownMetres(route: Route): number {
+  let m = 0;
+  for (const leg of route.legs) if (leg.kind === 'lift' && leg.isDownload) m += leg.distanceM;
+  return m;
+}
+
+/** Least riding down first; everything else keeps its place. Use only when the skier prefers skiing. */
+export const byRidingDown = (a: Route, b: Route): number =>
+  Math.round(rideDownMetres(a) / 100) - Math.round(rideDownMetres(b) / 100);
+
+/** Skiing instead of riding down leads the list only while it costs at most this much more time. */
+export const SKIING_FIRST_MAX_EXTRA_MIN = 10;
+
+/**
+ * Put the option with the least riding down first, unless it is too much slower than the quickest.
+ * The others keep their order. Use only when the skier prefers skiing.
+ */
+export function skiingFirst(routes: readonly Route[]): Route[] {
+  const minutes = (route: Route) => Math.round(route.stats.totalDurationS / 60);
+  const quickest = Math.min(...routes.map(minutes));
+  const best = routes.filter((route) => minutes(route) - quickest <= SKIING_FIRST_MAX_EXTRA_MIN).sort(byRidingDown)[0];
+  return best && byRidingDown(best, routes[0]) < 0 ? [best, ...routes.filter((route) => route !== best)] : [...routes];
+}
+
 /** A comparator (usable with Array.sort) that ranks routes best-first for the given objective. */
 export function makeRouteComparator(objective: RouteObjective, prefs: Preferences): (a: Route, b: Route) => number {
-  const order = keyOrderFor(objective);
+  const order = keyOrderFor(objective, prefs.preferSkiing);
   return (ra, rb) => {
     const a = metricsOf(ra, prefs);
     const b = metricsOf(rb, prefs);

@@ -5,7 +5,7 @@ import { alternativeRoutes } from './alternatives';
 import { longestDownhillRuns, longestDownhillPaths, longestDownhillPath } from './longestStreak';
 import { buildRoute } from './buildRoute';
 import { resolveClosedEdgeIds } from './closures';
-import { makeRouteComparator, pisteMetres, skiingTolerance } from './ranking';
+import { byRidingDown, skiingFirst, makeRouteComparator, pisteMetres, skiingTolerance } from './ranking';
 import { checkEdgeChain, checkRouteAvailability } from './routeAvailability';
 
 export interface PlanResult {
@@ -294,8 +294,8 @@ export function planRoutes(graph: ResortGraph, request: RouteRequest, now = new 
     });
   };
 
-  const genAlts = (objective: RouteObjective, k: number): GraphEdge[][] =>
-    alternativeRoutes(index, fromNodeId, toNodeId, prefs, provisionalStart, k, 0.7, closedEdgeIds, objective);
+  const genAlts = (objective: RouteObjective, k: number, searchPrefs = prefs): GraphEdge[][] =>
+    alternativeRoutes(index, fromNodeId, toNodeId, searchPrefs, provisionalStart, k, 0.7, closedEdgeIds, objective);
 
   // Longest is a special lift-free DAG search — handle it on its own.
   if (routeType === 'longest') {
@@ -321,8 +321,13 @@ export function planRoutes(graph: ResortGraph, request: RouteRequest, now = new 
   // One shared candidate pool for fastest / fewest_lifts / preferred (used by Balanced too), so
   // ranking is consistent across modes. It covers each objective's optimum plus preference
   // variants, letting the tolerance tie-break surface a "just-as-good but nicer" route.
+  const candidates = (searchPrefs: Preferences) => [
+    ...genAlts('fastest', 3, searchPrefs), ...genAlts('fewest_lifts', 2, searchPrefs),
+    ...(hasColorPreference(prefs) ? genAlts('preferred', 3, searchPrefs) : []),
+  ];
+  // Preferring to ski must not hide a quicker ride down: it is listed below, so "Fastest" stays true.
   const pool = toRoutes(
-    [...genAlts('fastest', 3), ...genAlts('fewest_lifts', 2), ...(hasColorPreference(prefs) ? genAlts('preferred', 3) : [])],
+    [...candidates(prefs), ...(prefs.preferSkiing ? candidates({ ...prefs, preferSkiing: false }) : [])],
     'fastest',
   );
   if (pool.length === 0) return noRouteResult(closedEdgeIds);
@@ -332,20 +337,25 @@ export function planRoutes(graph: ResortGraph, request: RouteRequest, now = new 
   if (routeType === 'balanced') {
     const longRoutes = toRoutes(longestDownhillPaths(index, fromNodeId, toNodeId, maxRank, 3, 0.7, allowForLongest, prefs.allowPoling), 'longest_ab');
     const byKey = new Map<string, { route: Route; objective: RouteObjective; labels: RouteLabel[]; order: number }>();
-    const consider = (route: Route | undefined, objective: RouteObjective, order: number) => {
+    const consider = (route: Route | undefined, objective: RouteObjective, order: number, label: RouteLabel = objective) => {
       if (!route) return;
       const key = terrainKey(route);
       const existing = byKey.get(key);
       if (existing) {
-        if (!existing.labels.includes(objective)) existing.labels.push(objective);
+        if (!existing.labels.includes(label)) existing.labels.push(label);
       } else {
-        byKey.set(key, { route, objective, labels: [objective], order });
+        byKey.set(key, { route, objective, labels: [label], order });
       }
     };
 
     consider(bestOf(pool, 'fastest'), 'fastest', 0);
     consider(bestOf(pool, 'fewest_lifts'), 'fewest_lifts', 1);
     if (hasColorPreference(prefs)) consider(bestOf(pool, 'preferred'), 'preferred', 2);
+    // The skiing-first option must be on the list even when no other objective picks it.
+    if (prefs.preferSkiing && byKey.size) {
+      const least = pool.slice().sort((a, b) => byRidingDown(a, b) || makeRouteComparator('fewest_lifts', prefs)(a, b))[0];
+      if (!byKey.has(terrainKey(least)) && [...byKey.values()].every(({ route }) => byRidingDown(least, route) < 0)) consider(least, 'fewest_lifts', 4, 'alternative');
+    }
     // A "Longest" option only means something when it actually buys measurably more skiing than
     // the others. Without this gate a 40 m hop with no real descent anywhere still got badged
     // "Longest", which is noise dressed up as a choice.
@@ -380,13 +390,16 @@ export function planRoutes(graph: ResortGraph, request: RouteRequest, now = new 
       }
     }
     reconcileLabels(routes);
-    routes.forEach((r, i) => { r.id = `route-${i + 1}`; });
-    return { routes };
+    const ordered = prefs.preferSkiing ? skiingFirst(routes) : routes;
+    ordered.forEach((r, i) => { r.id = `route-${i + 1}`; });
+    return { routes: ordered };
   }
 
   // Individual fastest / fewest_lifts / preferred: rank the shared pool, take up to 3 distinct.
   const objective: RouteObjective = routeType;
-  const routes = distinctTerrain(pool.slice().sort(makeRouteComparator(objective, prefs)))
+  // "Preferred" is about taste, and so is preferring to ski; the switch the skier turned on decides.
+  const ranked = distinctTerrain(pool.slice().sort(makeRouteComparator(objective, prefs)));
+  const routes = (prefs.preferSkiing && objective === 'preferred' ? skiingFirst(ranked) : ranked)
     .slice(0, 3)
     .map((r, i) => { r.id = `route-${i + 1}`; r.objective = objective; r.labels = [objective]; return r; });
   return { routes };

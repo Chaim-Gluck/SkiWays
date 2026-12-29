@@ -79,6 +79,9 @@ export function makeTheme(mode: ThemeMode, direction: 'ltr' | 'rtl') {
               props: { variant: 'contained', color: 'primary' },
               style: {
                 // Keep the lighter primary blue for text and outlined controls in dark mode.
+                // A busy button counts as disabled, which would leave its spinner almost invisible.
+                '&.MuiButton-loading': { backgroundColor: panelPalette.action, color: '#fff' },
+                '& .MuiButton-loadingIndicator': { color: '#fff' },
                 '&:not(.Mui-disabled)': {
                   backgroundColor: panelPalette.action,
                   color: '#fff',

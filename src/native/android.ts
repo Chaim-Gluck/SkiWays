@@ -16,6 +16,19 @@ export const AndroidVersion = registerPlugin<{
   getVersion(): Promise<AndroidAppVersion>;
 }>('SkiWaysAppVersion');
 
+const AndroidShare = registerPlugin<{ share(options: { title: string; text: string }): Promise<void> }>('SkiWaysShare');
+
+/** Android's WebView has no navigator.share. False when the share list couldn't open, so the caller can copy instead. */
+export async function shareOnAndroid(text: string): Promise<boolean> {
+  if (!isAndroidApp) return false;
+  try {
+    await AndroidShare.share({ title: 'SkiWays', text });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export interface AndroidVoice {
   id: string;
   lang: string;

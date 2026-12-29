@@ -2,6 +2,7 @@ import { Fragment, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Route, RouteLabel } from '../types/domain';
 import { fmtClock, fmtDistance, fmtDuration } from '../utils/format';
+import { liftText } from '../utils/liftText';
 import { routeOptionLabels } from '../utils/routeLabels';
 import { tr } from '../utils/text';
 import Box from '@mui/material/Box';
@@ -93,7 +94,7 @@ export function RouteComparison({ routes, selectedIndex, expandedIndex, onToggle
                   <Box component="strong" sx={{ color: 'text.primary', whiteSpace: 'nowrap' }}>
                     <bdi>{fmtDuration(route.stats.totalDurationS)}</bdi>
                   </Box>
-                  {' \u00b7 '}{[fmtDistance(route.stats.totalDistanceM), t('route.lifts', { count: route.stats.liftCount }), clock]
+                  {' \u00b7 '}{[fmtDistance(route.stats.totalDistanceM), liftText(t, route.stats), clock]
                     .filter(Boolean).join(' \u00b7 ')}
                 </Box>}
                 trailing={<Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0, color: 'text.secondary' }}>
@@ -188,7 +189,7 @@ function RouteCard({
       {!inlineDetail && <RouteObjectivePills labels={labels} />}
       {!inlineDetail && <PlanMetrics readings={[
         [t('app.routes.distance'), fmtDistance(s.totalDistanceM)],
-        [t('app.routes.liftUse'), t('route.lifts', { count: s.liftCount })],
+        [t('app.routes.liftUse'), liftText(t, s)],
         ...(clock ? [[t(leaveBy ? 'route.leaveBy' : 'app.routes.eta'), fmtClock(clock)] as const] : []),
       ]} />}
 

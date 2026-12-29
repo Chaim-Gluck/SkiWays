@@ -1,4 +1,4 @@
-import { resolveRomeTime, wallAt, type WallTime } from './statusClock.ts';
+import { resolveRomeTime, sameDay, wallAt, type WallTime } from './statusClock.ts';
 
 /**
  * How long an operator report counts. A ski day runs from one opening to the next, not midnight to
@@ -30,6 +30,19 @@ export function reportLife(observedAt: number, opening: OpeningTime = DEFAULT_OP
   const freshUntil = openingOn(day, first, opening);
   const validUntil = openingOn(day, first + 1, opening);
   return freshUntil === null || validUntil === null ? null : { freshUntil, validUntil };
+}
+
+const SETTLED_HOUR = 10;
+const SETTLED_FOR_MS = 3 * 60 * 60_000;
+
+/**
+ * May a route search use this report without asking for a newer one? By 10:00 the morning's openings
+ * are settled, so a later report from today serves for hours. Starting navigation checks again anyway.
+ */
+export function settledReport(fetchedAt: number | null, now: number): boolean {
+  if (fetchedAt === null || !Number.isFinite(fetchedAt) || fetchedAt > now || now - fetchedAt >= SETTLED_FOR_MS) return false;
+  const fetched = wallAt(fetchedAt);
+  return fetched.hour >= SETTLED_HOUR && sameDay(fetched, wallAt(now));
 }
 
 /** The first opening after now. Until then today's closures hold; what opens after it isn't known yet. */
