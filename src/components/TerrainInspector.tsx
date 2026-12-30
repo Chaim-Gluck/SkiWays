@@ -1,7 +1,8 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Box, Chip, IconButton, Paper, Stack, Typography } from '@mui/material';
+import { Box, ButtonBase, Chip, IconButton, Paper, Stack, Typography } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
+import OutlinedFlagIcon from '@mui/icons-material/OutlinedFlag';
 import { terrainMetrics, terrainName, type TerrainSelection } from '../utils/terrainInspection';
 import { fmtDistance, fmtDurationWithSeconds, fmtRoughDuration } from '../utils/format';
 import { GondolaIcon } from './GondolaIcon';
@@ -26,12 +27,13 @@ interface Props {
   timeZone?: string;
   onAvoid: () => void;
   onCloseToday: () => void;
+  onReport: () => void;
   mobile: boolean;
   dir: 'ltr' | 'rtl';
 }
 
 export function TerrainInspector({ candidates, selected, onSelect, onDismiss, avoided, manualClosed, reported, part, opening, reason, retrievedAt, timeZone,
-  onAvoid, onCloseToday, mobile, dir }: Props) {
+  onAvoid, onCloseToday, onReport, mobile, dir }: Props) {
   const { t, i18n } = useTranslation();
   const titleId = useId();
   const elevation = (n: number) => t('units.m', { value: new Intl.NumberFormat(i18n.resolvedLanguage, { maximumFractionDigits: 0 }).format(n) });
@@ -119,6 +121,13 @@ export function TerrainInspector({ candidates, selected, onSelect, onDismiss, av
           <PersonalTerrainActionsDisclosure key={selected.key} avoided={avoided} closed={manualClosed}
             onAvoid={onAvoid} onToggleClosure={onCloseToday} opening={opening}
             part={part && { closed: part.closed, length: fmtDistance(part.lengthM), onToggle: part.onToggle }} />
+          <ButtonBase onClick={onReport} aria-haspopup="dialog" sx={{
+            '&&': { mt: 0 }, minHeight: 40, justifyContent: 'flex-start', gap: 0.75, borderTop: 1, borderColor: 'divider', color: 'text.secondary',
+            '&:hover': { color: 'text.primary' }, '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: -2 },
+          }}>
+            <OutlinedFlagIcon aria-hidden sx={{ fontSize: 16 }} />
+            <Typography component="span" variant="caption" sx={{ fontWeight: 600 }}>{t('report.fromCard')}</Typography>
+          </ButtonBase>
         </>}
       </Stack>
     </Paper>

@@ -2055,6 +2055,8 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
   bidi isolate stops `09:15` reordering against the surrounding Hebrew. `arrive_by` deliberately does
   **not** force it open - the summary already states the chosen time, and force-expanding would make
   the control uncollapsible in exactly the state where it is longest.
+- **Problem reports are plain email** (`problemReport.ts`): the window shows every line it adds and the reader's own mail app
+  sends it. From a piste or lift card it includes the tapped point, never the skier's position.
 - **Shared links open in the Android app** (App Links, from 1.9.0). `public/.well-known/assetlinks.json` lists every Play
   signing key, and the manifest takes the host from `VITE_ANDROID_WEB_ORIGIN`, so a new address needs both a deploy
   and an app release. Only `/` is claimed. A link never interrupts a trip: it opens once navigation ends.

@@ -259,6 +259,16 @@
       "not-reviewed": "Not used for routing: this source item has not yet been reviewed."
     }
   },
+  "report": {
+    "title": "Report a problem",
+    "help": "Tell us what went wrong. If you can, attach a screenshot to the email.",
+    "added": "Added to your email:",
+    "copy": "Copy the details",
+    "copied": "Copied",
+    "write": "Write the email",
+    "prompt": "What happened?",
+    "fromCard": "Something wrong here?"
+  },
   "closureReason": {
     "training": "for training", "race": "for a race",
     "closed": "Closed {{reason}}", "closedLower": "Lower part closed {{reason}}", "closedUpper": "Upper part closed {{reason}}",

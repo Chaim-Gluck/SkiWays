@@ -116,6 +116,8 @@ import type { PreviewCommand } from './routing/lockedPreview';
 import { useLiveLocation, type LivePosition } from './hooks/useLiveLocation';
 import { useAppConfig } from './hooks/useAppConfig';
 import { PLAY_STORE_URL } from './state/appConfig';
+import { ReportProblemDialog } from './components/ReportProblemDialog';
+import { browserLabel, reportDetails, type ReportSubject } from './utils/problemReport';
 import { useMeasuredSkiing } from './hooks/useMeasuredSkiing';
 import { useNavigationVoice } from './hooks/useNavigationVoice';
 import { useAndroidTrip } from './hooks/useAndroidTrip';
@@ -362,9 +364,11 @@ export default function App() {
   // dialogs rather than each claiming a panel card and a bottom-nav slot.
   const [linksOpen, setLinksOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [reportSubject, setReportSubject] = useState<ReportSubject | null>(null);
+  const needsAppVersion = aboutOpen || reportSubject !== null;
   const [androidVersion, setAndroidVersion] = useState<AndroidAppVersion | null>();
   useEffect(() => {
-    if (!isAndroidApp || !aboutOpen) return;
+    if (!isAndroidApp || !needsAppVersion) return;
     let closed = false;
     AndroidVersion.getVersion().then(version => {
       if (!closed) setAndroidVersion(version);
@@ -373,7 +377,7 @@ export default function App() {
       if (!closed) setAndroidVersion(null);
     });
     return () => { closed = true; };
-  }, [aboutOpen]);
+  }, [needsAppVersion]);
   const [savedDataOpen, setSavedDataOpen] = useState(false);
   const [placesMode, setPlacesMode] = useState<PointTarget | 'manage' | 'create' | null>(null);
   const [places, setPlaces] = useState<SavedPlace[] | null>(() => {
@@ -1705,6 +1709,7 @@ export default function App() {
       case 'liveStatus': setLiveStatusSettingsOpen(true); break;
       case 'links': setLinksOpen(true); break;
       case 'backup': setSavedDataOpen(true); break;
+      case 'report': setReportSubject({}); break;
       case 'about': setAboutOpen(true); break;
     }
     setMoreDialog({ target, anchor });
@@ -3623,6 +3628,13 @@ export default function App() {
                 if (!inspectedTerrain) return;
                 if (closedKeys.includes(inspectedTerrain.key)) reopenClosure(inspectedTerrain.key);
                 else markClosed(inspectedTerrain.key);
+              }}
+              onReport={() => {
+                if (!inspectedTerrain) return;
+                const { edge } = inspectedTerrain;
+                setReportSubject({
+                  terrain: `${edge.kind === 'lift' ? 'Lift' : 'Piste'} ${terrainName(edge) ?? 'without a name'}`, point: visibleTerrain.point,
+                });
               }} mobile={isMobile} dir={dir} />
           )}
           {shownSharedDestination && (
@@ -4178,6 +4190,11 @@ export default function App() {
       <AboutDialog open={aboutOpen} onClose={() => closeMoreDialog('about', () => setAboutOpen(false))}
         back={moreBack('about', () => setAboutOpen(false))} dir={dir} centerOnMap={!isMobile}
         version={isAndroidApp ? { platform: 'android', info: androidVersion } : { platform: 'web', value: import.meta.env.VITE_WEB_VERSION }} />
+      {reportSubject && <ReportProblemDialog onClose={() => closeMoreDialog('report', () => setReportSubject(null))}
+        back={moreBack('report', () => setReportSubject(null))} dir={dir} centerOnMap={!isMobile}
+        details={reportDetails(reportSubject, resortEntry?.name,
+          isAndroidApp ? androidVersion ? `${androidVersion.name} (${androidVersion.code})` : '' : import.meta.env.VITE_WEB_VERSION ?? 'dev',
+          isAndroidApp ? androidVersion?.system ?? 'Android' : browserLabel(navigator.userAgent))} />}
       {savedDataOpen && <SavedDataDialog onClose={() => closeMoreDialog('backup', () => setSavedDataOpen(false))}
         back={moreBack('backup', () => setSavedDataOpen(false))} centerOnMap={!isMobile}
         canChange={!navRoute && !androidState?.active && !androidState?.starting} />}

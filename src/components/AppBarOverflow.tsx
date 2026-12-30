@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import IconButton from '@mui/material/IconButton';
+import OutlinedFlagIcon from '@mui/icons-material/OutlinedFlag';
 import BookmarkBorderIcon from '@mui/icons-material/BookmarkBorder';
 import DarkModeIcon from '@mui/icons-material/DarkMode';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
@@ -17,7 +18,7 @@ import { useThemeMode } from '../theme-context';
 import { useLanguageChoices } from './useLanguageChoices';
 import { MorePopover, type MoreChoice } from './MorePopover';
 
-export type MoreDialog = 'liveStatus' | 'links' | 'places' | 'backup' | 'about';
+export type MoreDialog = 'liveStatus' | 'links' | 'places' | 'backup' | 'report' | 'about';
 
 interface Props {
   compact: boolean;
@@ -85,6 +86,8 @@ export function AppBarOverflow({
       opens: 'dialog', onClick: dialogAction('places') },
     { id: 'backup', label: t('savedData.title'), icon: <SaveOutlinedIcon fontSize="small" />,
       opens: 'dialog', onClick: dialogAction('backup') },
+    { id: 'report', label: t('report.title'), icon: <OutlinedFlagIcon fontSize="small" />,
+      opens: 'dialog', onClick: dialogAction('report') },
     { id: 'about', label: t('app.about.heading'), icon: <InfoOutlinedIcon fontSize="small" />,
       opens: 'dialog', onClick: dialogAction('about') },
   ];

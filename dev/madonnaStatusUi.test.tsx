@@ -145,7 +145,7 @@ test('terrain cards distinguish reported statuses with outlined pills and keep u
     const render = (status?: 'open' | 'partial' | 'preparation' | 'closed' | 'unknown', manualClosed = false) => renderToStaticMarkup(
       <I18nextProvider i18n={i18n}><ThemeProvider theme={createTheme({ palette: { mode } })}>
         <TerrainInspector candidates={[selected]} selected={selected} reported={status} manualClosed={manualClosed}
-          avoided={false} mobile dir={dir} onSelect={() => {}} onDismiss={() => {}} onAvoid={() => {}} onCloseToday={() => {}} />
+          avoided={false} mobile dir={dir} onSelect={() => {}} onDismiss={() => {}} onAvoid={() => {}} onCloseToday={() => {}} onReport={() => {}} />
       </ThemeProvider></I18nextProvider>,
     );
     for (const [status, color] of [['open', 'Success'], ['partial', 'Warning'], ['preparation', 'Warning'], ['closed', 'Error']] as const) {

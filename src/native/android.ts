@@ -11,6 +11,8 @@ export const androidWebOrigin = isAndroidApp && typeof configuredOrigin === 'str
 export interface AndroidAppVersion {
   name: string;
   code: number;
+  /** The phone's Android version and model, for problem reports. */
+  system?: string;
 }
 
 export const AndroidVersion = registerPlugin<{
