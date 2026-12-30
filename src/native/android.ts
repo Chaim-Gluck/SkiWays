@@ -1,6 +1,7 @@
 import { Capacitor, CapacitorHttp, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import type { LockedReading, LockedTrip } from '../routing/lockedNavigation';
 import type { PreviewCommand } from '../routing/lockedPreview';
+import { sharedLinkQuery } from '../utils/sharedLink';
 
 export const isAndroidApp = Capacitor.getPlatform() === 'android';
 const configuredOrigin = import.meta.env?.VITE_ANDROID_WEB_ORIGIN;
@@ -29,6 +30,32 @@ export async function shareOnAndroid(text: string): Promise<boolean> {
   }
 }
 
+const SharedLinks = registerPlugin<{
+  take(): Promise<{ url?: string }>;
+  addListener(event: 'link', listener: (link: { url: string }) => void): Promise<PluginListenerHandle>;
+}>('SkiWaysSharedLinks');
+
+/** When a shared link started the app, put its query in the address, where the web app looks for it too. */
+export async function openLaunchLink(): Promise<void> {
+  if (!androidWebOrigin) return;
+  try {
+    const query = sharedLinkQuery((await SharedLinks.take()).url, androidWebOrigin);
+    if (query) window.history.replaceState(null, '', `/${query}`);
+  } catch (error) {
+    console.warn('Could not read the link that opened the app.', error);
+  }
+}
+
+/** Shared links tapped while the app is already open. */
+export function onSharedLink(listener: (query: string) => void): () => void {
+  if (!androidWebOrigin) return () => {};
+  const handle = SharedLinks.addListener('link', ({ url }) => {
+    const query = sharedLinkQuery(url, androidWebOrigin);
+    if (query) listener(query);
+  });
+  return () => { void handle.then(item => item.remove()); };
+}
+
 export interface AndroidVoice {
   id: string;
   lang: string;
@@ -53,10 +80,10 @@ export const AndroidNavigation = registerPlugin<{
   addListener(event: 'state', listener: (state: AndroidNavigationState) => void): Promise<PluginListenerHandle>;
 }>('SkiWaysLockedNavigation');
 
-/** Restrict the native HTTPS bridge to known public status endpoints. */
+/** Restrict the native HTTPS bridge to known public endpoints. */
 export async function fetchAndroidResortStatus(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   if (!androidWebOrigin || typeof input !== 'string'
-      || !/^\/api\/(madonna-status|sella-status|resort-status\/[a-z0-9-]{1,40})$/.test(input) || init?.method !== 'GET') {
+      || !/^\/api\/(app-config|madonna-status|sella-status|resort-status\/[a-z0-9-]{1,40})$/.test(input) || init?.method !== 'GET') {
     throw new Error('Android live status endpoint is not configured');
   }
   init?.signal?.throwIfAborted();

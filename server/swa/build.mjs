@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 
 const out = new URL('../../dist-api/', import.meta.url);
-for (const name of ['madonna-status', 'sella-status', 'resort-status']) {
+for (const name of ['madonna-status', 'sella-status', 'resort-status', 'app-config']) {
   await build({
     configFile: false,
     envDir: false,

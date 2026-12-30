@@ -1,0 +1,16 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.skiways.app",
+      "sha256_cert_fingerprints": [
+        "E0:0C:84:31:3A:2C:08:37:42:8F:AF:AB:75:20:89:3B:61:52:9D:CA:F7:9C:7C:5D:6D:A1:7E:C9:D2:47:73:77",
+        "50:9B:52:AD:2D:EE:5E:9E:1D:ED:F6:0B:2B:BE:89:E9:31:18:34:FB:86:5A:85:33:59:27:77:6F:75:D1:79:DB",
+        "73:88:9F:D5:36:24:1F:19:73:81:82:D6:8B:51:64:7F:CA:BB:D2:F2:46:04:A7:01:15:B2:88:05:14:EF:8D:4D"
+      ]
+    }
+  }
+]

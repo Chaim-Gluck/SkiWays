@@ -278,8 +278,18 @@ test('a shared destination offers a separate map action alongside navigation', a
     </I18nextProvider>,
   );
   assert.match(html, /<section[^>]*aria-labelledby=/);
-  assert.match(html, /<button[^>]*>(?:(?!<\/button>)[\s\S])*<bdi>Pradalago valley station<\/bdi>(?:(?!<\/button>)[\s\S])*>Show on map<.*?<\/button>/);
+  assert.match(html, /<h2[^>]*>(?:(?!<\/h2>)[\s\S])*<bdi>Pradalago valley station<\/bdi>/);
+  assert.match(html, /<button[^>]*>Show on map<.*?<\/button>/);
   assert.match(html, />Navigate here</);
+  assert.doesNotMatch(html, /play\.google/);
+  const offer = renderToStaticMarkup(
+    <I18nextProvider i18n={i18n}>
+      <SharedDestinationCard name="Pradalago valley station" dir="ltr" isMobile androidApp={{ url: 'https://play.google.com/x', watch: false }}
+        onShowOnMap={unexpected} onNavigate={unexpected} onDismiss={unexpected} />
+    </I18nextProvider>,
+  );
+  assert.match(offer, /aria-expanded="false"[\s\S]*href="https:\/\/play\.google\.com\/x"/);
+  assert.doesNotMatch(offer, /Wear OS/);
   assert.match(html, /aria-label="Dismiss"/);
   assert.doesNotMatch(html, /role="alert"|A location was shared with you/);
 });

@@ -67,6 +67,7 @@ export function AboutDialog({ open, onClose, back, dir, version, centerOnMap }: 
       ) : (
         <Stack spacing={1.25}>
           <Typography variant="body2">{t('app.about.what')}</Typography>
+          <Typography variant="body2">{t('app.about.live')}</Typography>
           <Typography variant="body2" color="text.secondary">{t('app.about.data')}</Typography>
           <Typography variant="body2" color="text.secondary">
             {credit[0]}

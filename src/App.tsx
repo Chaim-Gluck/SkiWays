@@ -114,10 +114,12 @@ import { buildRoutePath, snapToRoute, sliceAt, remainingStats, nextStep, stepTra
 import { previewPace } from './routing/previewPlayback';
 import type { PreviewCommand } from './routing/lockedPreview';
 import { useLiveLocation, type LivePosition } from './hooks/useLiveLocation';
+import { useAppConfig } from './hooks/useAppConfig';
+import { PLAY_STORE_URL } from './state/appConfig';
 import { useMeasuredSkiing } from './hooks/useMeasuredSkiing';
 import { useNavigationVoice } from './hooks/useNavigationVoice';
 import { useAndroidTrip } from './hooks/useAndroidTrip';
-import { AndroidNavigation, AndroidVersion, androidWebOrigin, isAndroidApp, shareOnAndroid, type AndroidAppVersion } from './native/android';
+import { AndroidNavigation, AndroidVersion, androidWebOrigin, isAndroidApp, onSharedLink, shareOnAndroid, type AndroidAppVersion } from './native/android';
 import { createLockedTrip } from './native/lockedTrip';
 import { voiceCueAt, type VoiceSample } from './routing/navigationVoice';
 import { NavOverlay, type SimulatedPosition } from './components/NavOverlay';
@@ -183,7 +185,7 @@ const liveStatusResorts = RESORTS.filter(({ id }) =>
 const SEARCH_REFRESH_MS = 5 * 60_000;
 const NAV_REFRESH_MS = 10 * 60_000;
 const SEARCH_WAIT_MS = 2_000;
-const otherStatusResorts = RESORTS.filter(resort => !liveStatusResorts.includes(resort));
+const OFFERS_ANDROID_APP = !isAndroidApp && /Android/i.test(navigator.userAgent);
 
 /** A custom-link endpoint: an existing graph node, or an arbitrary map point. */
 type ExistingPointTarget = 'from' | 'to' | `via-${number}`;
@@ -348,10 +350,13 @@ export default function App() {
   const [featuredIconicId, setFeaturedIconicId] = useState<string>();
   const [statsFocus, setStatsFocus] = useState<(ElevationEndpoint & { end: 'highest' | 'lowest' }) | null>(null);
   const showStatusPilot = resortId === 'cervinia-zermatt' && import.meta.env.DEV;
-  const wantsLiveStatus = prefs.useLiveStatus && MADONNA_STATUS_AVAILABLE && resortId === MADONNA_STATUS_RESORT;
-  const wantsSellaStatus = prefs.useLiveStatus && SELLA_STATUS_AVAILABLE && resortId === SELLA_RESORT;
+  const appConfig = useAppConfig();
+  const wantsStatusHere = prefs.useLiveStatus && !appConfig.liveOff.includes(resortId);
+  const wantsLiveStatus = wantsStatusHere && MADONNA_STATUS_AVAILABLE && resortId === MADONNA_STATUS_RESORT;
+  const wantsSellaStatus = wantsStatusHere && SELLA_STATUS_AVAILABLE && resortId === SELLA_RESORT;
   const listed = LISTED_STATUS_AVAILABLE ? listedResort(resortId) : undefined;
-  const wantsListedStatus = prefs.useLiveStatus && !!listed;
+  const wantsListedStatus = wantsStatusHere && !!listed;
+  const reportingResorts = liveStatusResorts.filter(({ id }) => !appConfig.liveOff.includes(id));
   const visibleResortTab = resortTab === 'statusPilot' && !showStatusPilot ? 'overview' : resortTab;
   // Custom links and About are once-a-session actions, so they live in the AppBar overflow menu as
   // dialogs rather than each claiming a panel card and a bottom-nav slot.
@@ -1979,6 +1984,11 @@ export default function App() {
     }
   };
 
+  const sharePlace = (coord: LonLat, place: string) => {
+    setShareOpen(false);
+    void shareCoord(coord, place, t('app.share.msgHere', { place }));
+  };
+
   const shareMyLocation = () => {
     setShareOpen(false);
     const msg = t('app.share.msgMe');
@@ -1991,6 +2001,17 @@ export default function App() {
       { timeout: 5000 },
     );
   };
+
+  // A link tapped while the app is open starts it afresh there, but never in the middle of a trip.
+  const [openedLink, setOpenedLink] = useState<string | null>(null);
+  const linkMustWait = !!navRoute || !!androidState?.active || !!androidState?.starting;
+  useEffect(() => onSharedLink(setOpenedLink), []);
+  const explainWaitingLink = useEffectEvent(() => notify(t('app.notice.sharedAfterTrip'), 'info'));
+  useEffect(() => {
+    if (openedLink === null) return;
+    if (linkMustWait) explainWaitingLink();
+    else window.location.replace(`/${openedLink}`);
+  }, [openedLink, linkMustWait]);
 
   // Recipient side: once the graph for the shared resort is ready, snap the shared point to the
   // nearest routable node and prefill it as the destination, then prompt the recipient. Getting
@@ -3581,6 +3602,7 @@ export default function App() {
             navHeadingUp
             resorts={index ?? []}
             selectedResortId={resortId}
+            satelliteAllowed={appConfig.satellite}
             onSelectResort={selectResort}
             globalView={globalView}
             onEnterGlobalView={handleEnterGlobalView}
@@ -3611,6 +3633,7 @@ export default function App() {
                 setSharePrompt({ ...shownSharedDestination, inspectionPoint: { ...shownSharedDestination.point } });
               }}
               onDismiss={() => setSharePrompt(null)} onNavigate={() => navigateToShared(shownSharedDestination.nodeId)}
+              androidApp={OFFERS_ANDROID_APP && appConfig.androidApp ? { url: PLAY_STORE_URL, watch: appConfig.watchApp } : undefined}
             />
           )}
           {status && !navRoute && !resumeOffer && !pinMode && !linkPinMode && !pickingPlacePin && !selectingApproachPin && (
@@ -3772,12 +3795,15 @@ export default function App() {
             <SharePointPopover id={sharePopoverId} open={shareOpen} anchorEl={() => mapActionColumn.current}
               dir={dir} destination={toLabel} onClose={() => setShareOpen(false)} onShareLocation={shareMyLocation}
               onShareDestination={toNodeId ? () => {
-                  setShareOpen(false);
                   const coord = pointFor(toNodeId);
-                  if (!coord) { notify(t('app.notice.shareNoDest'), 'warning'); return; }
-                  const place = toLabel ?? t('app.share.thisSpot');
-                  void shareCoord(coord, place, t('app.share.msgHere', { place }));
+                  if (coord) sharePlace(coord, toLabel ?? t('app.share.thisSpot'));
+                  else { setShareOpen(false); notify(t('app.notice.shareNoDest'), 'warning'); }
                 } : undefined}
+              places={places?.filter(place => place.resortId === resortId)}
+              onSharePlace={id => {
+                const place = places?.find(item => item.id === id);
+                if (place) sharePlace(place.point, place.name);
+              }}
             />
             {!isMobile && (
               <Tooltip title={t('app.plan.title')} placement="left">
@@ -4144,7 +4170,7 @@ export default function App() {
 
       {LIVE_STATUS_AVAILABLE && (
         <LiveStatusSettingsDialog open={liveStatusSettingsOpen} useLiveStatus={prefs.useLiveStatus}
-          supported={liveStatusResorts} unsupported={otherStatusResorts}
+          supported={reportingResorts} unsupported={RESORTS.filter(resort => !reportingResorts.includes(resort))}
           onClose={() => closeMoreDialog('liveStatus', () => setLiveStatusSettingsOpen(false))}
           back={moreBack('liveStatus', () => setLiveStatusSettingsOpen(false))}
           onChange={useLiveStatus => setPrefs(p => ({ ...p, useLiveStatus }))} />

@@ -862,6 +862,7 @@
     "backToMore": "Back to More",
     "backTo": "Back to {{screen}}",
     "notice": {
+      "sharedAfterTrip": "The shared place will open when you end navigation.",
       "followingOn": "Showing your location - following you. Tap the button again to stop.",
       "followingRecentered": "Recentered - following you again. Tap the button again to stop.",
       "followingOff": "Stopped following your location.",
@@ -1083,8 +1084,9 @@
       "back": "Back to About",
       "title": "About",
       "privacy": "Privacy Policy",
-      "what": "SkiWays plans a route from A to B across a ski resort, combining pistes and lifts and respecting your level, your slope preferences and lift opening hours. It also finds the longest lift-free descent on the mountain.",
-      "data": "Terrain data comes from OpenStreetMap and is compiled offline, so routing runs entirely in your browser. Times and distances are estimates: always follow the signs on the mountain.",
+      "what": "SkiWays plans your way around a ski resort, from one point to another or through several stops in the order you choose. It combines pistes and lifts to match your level and preferences, and guides you as you ski. It can also find the longest descent without a lift, and in many resorts it shows you iconic routes such as the Sella Ronda.",
+      "live": "Some resorts have live reports of closed lifts and pistes, and routes avoid the closures we can match to our map. Reports can be late or incomplete, and other resorts have none, so you can also mark closures yourself.",
+      "data": "Maps come from OpenStreetMap, and routes are calculated on your device. Times and distances are estimates. Always follow the signs on the mountain.",
       "credit": "Built by {{name}}, 2026"
     },
     "closed": {
@@ -1191,6 +1193,7 @@
     "share": {
       "menuTitle": "Share a point",
       "singlePoint": "Share a single point",
+      "savedPlace": "A saved place",
       "button": "Share a location",
       "thisSpot": "this spot",
       "msgHere": "📍 Meet me at {{place}} - open this SkiWays link to navigate there:",
@@ -1199,7 +1202,14 @@
     "sharePrompt": {
       "title": "Shared destination",
       "unnamed": "Shared location",
-      "navigate": "Navigate here"
+      "navigate": "Navigate here",
+      "androidApp": "SkiWays works better in the app",
+      "androidGet": "Get it free on Google Play",
+      "androidReasons": {
+        "voice": "Speaks the directions while your phone is locked in your pocket",
+        "offline": "Plans routes even without signal",
+        "watch": "With the watch app: the next turn on your Wear OS watch"
+      }
     },
     "notes": {
       "title": "Route warnings",

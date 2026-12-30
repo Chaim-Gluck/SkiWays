@@ -1,9 +1,10 @@
 import './index.css';
+import { openLaunchLink } from './native/android';
 import { initializeSavedStorage } from './state/savedStorage';
 
 async function start() {
   try {
-    await initializeSavedStorage();
+    await Promise.all([initializeSavedStorage(), openLaunchLink()]);
     await import('./mountApp');
   } catch (error) {
     console.error('Could not start SkiWays.', error);

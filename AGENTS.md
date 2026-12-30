@@ -2055,6 +2055,9 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
   bidi isolate stops `09:15` reordering against the surrounding Hebrew. `arrive_by` deliberately does
   **not** force it open - the summary already states the chosen time, and force-expanding would make
   the control uncollapsible in exactly the state where it is longest.
+- **Shared links open in the Android app** (App Links, from 1.9.0). `public/.well-known/assetlinks.json` lists every Play
+  signing key, and the manifest takes the host from `VITE_ANDROID_WEB_ORIGIN`, so a new address needs both a deploy
+  and an app release. Only `/` is claimed. A link never interrupts a trip: it opens once navigation ends.
 - **Android shares through `SharePlugin.java`.** WebView has no `navigator.share`, so `shareOnAndroid`
   opens the system share list; if that fails, the web fallback (copy) still runs. No permission needed.
 - **"Share my location" is a map FAB, not a form field.** It sat as a full-width outlined button at
@@ -2254,6 +2257,11 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
     therefore **contradict** our own layer by advertising a lift that was torn down. Terrain context
     is ours too (`dem` + `hillshade`), so the base map's real job is narrow - roads, buildings, place
     names, land cover.
+- **Three switches need no release.** They are settings on the static web app, sent by `/api/app-config` and
+  followed by `useAppConfig` at start and on return: `SATELLITE=off` hides the photos (Esri's terms want an account;
+  see the backlog), `LIVE_OFF=soelden,monterosa-ski` stops those reports, and `ANDROID_APP=on` (`on, watch`
+  once the watch app is out) offers Google Play on the shared-place card in Android browsers. The status functions refuse a stopped resort too, so older apps
+  stop as well. The last answer holds while the server can't be reached. Adding a live resort still needs a release.
 - **ODbL attribution must follow OUR DATA, not whichever base map happens to credit OSM.** Our
   pistes, lifts and areas are compiled from OpenStreetMap and require attribution independently of
   the base. Until the `pistes` GeoJSON source carried an `attribution`, the credit rode entirely on

@@ -53,7 +53,7 @@ const BASE_STYLE: StyleSpecification = {
       ],
       tileSize: 256,
       maxzoom: 17,
-      attribution: '© OpenTopoMap (CC-BY-SA), © OpenStreetMap contributors',
+      attribution: 'Map data: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, SRTM | Map style: © <a href="https://opentopomap.org" target="_blank" rel="noopener">OpenTopoMap</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC-BY-SA</a>)',
     },
     satellite: {
       type: 'raster',
@@ -600,6 +600,8 @@ interface MapViewProps {
   navHeadingUp: boolean;
   resorts?: ResortIndexEntry[];
   selectedResortId?: string;
+  /** Our server can switch the satellite photos off without an app update. */
+  satelliteAllowed: boolean;
   onSelectResort?: (id: string) => void;
   /** True while the map is in global (flags-only) view. Owned by App so the picker can leave it. */
   globalView?: boolean;
@@ -630,7 +632,7 @@ export function MapView({
   center, zoom, geo, routeFC, selectedRange, from, to, waypoints, iconicWaypoints,
   linkFrom, linkTo, focusGeometry, closedGeometry, openedGeometry, fitRequest, inspectionPoint, onMapClick, previewSkipBoundary,
   terrainSelection, onInspectTerrain, onInspectionZoomOut, avoidedLabels,
-  userPosition, following, navigationActive, nav, navLabel, navHeadingUp, resorts, selectedResortId, onSelectResort, positionSimulated = false,
+  userPosition, following, navigationActive, nav, navLabel, navHeadingUp, resorts, selectedResortId, satelliteAllowed, onSelectResort, positionSimulated = false,
   globalView = false, onEnterGlobalView, resortFrameSeq = 0, opening, allowOffPiste = false,
 }: MapViewProps) {
   const { t } = useTranslation();
@@ -647,7 +649,8 @@ export function MapView({
   const linkToMarker = useRef<maplibregl.Marker | null>(null);
   const lastPreviewSkip = useRef<number | undefined>(undefined);
 
-  const [base, setBase] = useState<BaseMap>('standard');
+  const [chosenBase, setBase] = useState<BaseMap>('standard');
+  const base = chosenBase === 'satellite' && !satelliteAllowed ? 'standard' : chosenBase;
   const [is3D, setIs3D] = useState(false);
   // Bumped when the map settles after a terrain change, so the follow camera can re-frame once the
   // DEM has actually raised the ground under it.
@@ -1839,7 +1842,7 @@ export function MapView({
             </Box>
             <Box role="group" aria-label={t('layers.groups.base')} sx={{ bgcolor: 'action.hover', borderRadius: 1.5, p: 0.5 }}>
               <Typography component="h3" variant="caption" sx={{ px: 0.5, fontWeight: 800 }}>{t('layers.groups.base')}</Typography>
-              {BASE_CHOICES.map(([id, Glyph]) => (
+              {BASE_CHOICES.filter(([id]) => id !== 'satellite' || satelliteAllowed).map(([id, Glyph]) => (
                 <ButtonBase key={id} aria-pressed={base === id} onClick={() => setBase(id)} sx={{
                   width: '100%', justifyContent: 'flex-start', gap: 0.75, minHeight: 36, px: 0.75, borderRadius: 1,
                   bgcolor: base === id ? 'action.selected' : 'transparent',
