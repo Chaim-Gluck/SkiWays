@@ -891,7 +891,6 @@
     "backToMore": "חזרה לתפריט עוד",
     "backTo": "חזרה אל {{screen}}",
     "notice": {
-      "sharedAfterTrip": "המקום המשותף ייפתח בסיום הניווט.",
       "followingOn": "מציג את המיקום שלך - עוקב אחריך. לחץ שוב על הכפתור כדי להפסיק.",
       "followingRecentered": "המפה מומרכזה מחדש - עוקב אחריך שוב. לחץ שוב על הכפתור כדי להפסיק.",
       "followingOff": "הפסקנו לעקוב אחר המיקום שלך.",
@@ -1236,6 +1235,12 @@
     "sharePrompt": {
       "title": "יעד משותף",
       "unnamed": "מיקום משותף",
+      "whileNavigating": "הניווט פעיל. מה לעשות?",
+      "stopAndOpen": "עצור ופתח",
+      "saveForLater": "שמור לאחר כך",
+      "saved": "נשמר:",
+      "savedWhere": "אפשר למצוא אותו תחת מקומות שמורים.",
+      "locationAt": "מיקום משותף {{time}}",
       "navigate": "נווט לכאן",
       "androidApp": "SkiWays עובד טוב יותר באפליקציה",
       "androidGet": "הורד בחינם מ־Google Play",

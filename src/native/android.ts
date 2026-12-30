@@ -50,6 +50,12 @@ export async function openLaunchLink(): Promise<void> {
 
 /** Shared links tapped while the app is already open. */
 export function onSharedLink(listener: (query: string) => void): () => void {
+  if (import.meta.env?.DEV) {
+    // Lets the card be tried in a desktop browser, where a real link opens a tab of its own.
+    const simulate = (event: Event) => listener((event as CustomEvent<string>).detail);
+    window.addEventListener('skiways:shared-link', simulate);
+    return () => window.removeEventListener('skiways:shared-link', simulate);
+  }
   if (!androidWebOrigin) return () => {};
   const handle = SharedLinks.addListener('link', ({ url }) => {
     const query = sharedLinkQuery(url, androidWebOrigin);

@@ -38,6 +38,9 @@ import { PanelShell } from './components/PanelShell';
 import { ResortPicker } from './components/ResortPicker';
 import { SharePointPopover } from './components/SharePointPopover';
 import { SharedDestinationCard } from './components/SharedDestinationCard';
+import { SharedPlaceWaitingCard } from './components/SharedPlaceWaitingCard';
+import { parseMapLink, type MapLink } from './utils/sharedLink';
+import { LANGUAGES } from './i18n/config';
 import LightModeIcon from '@mui/icons-material/LightMode';
 import DarkModeIcon from '@mui/icons-material/DarkMode';
 import Box from '@mui/material/Box';
@@ -72,7 +75,7 @@ import { loadVoiceGuidance, saveVoiceGuidance } from './state/voiceGuidance';
 import { SavedDataDialog } from './components/SavedDataDialog';
 import { SavedPlacesDialog } from './components/SavedPlacesDialog';
 import { UtilityMapPickHint } from './components/UtilityMapPickHint';
-import { loadSavedPlaces, MAX_SAVED_PLACES, savePlaces, type SavedPlace, type SavedPlaceAnchor, type PlaceToSave } from './state/savedPlaces';
+import { loadSavedPlaces, MAX_PLACE_NAME, MAX_SAVED_PLACES, savePlaces, type SavedPlace, type SavedPlaceAnchor, type PlaceToSave } from './state/savedPlaces';
 import { insertItineraryPoint, type InsertionTarget, type OrderedPoint } from './utils/itineraryPoints';
 import { SAVED_KEYS } from './state/savedStorage';
 import { matchSavedPlacePin, resolveSavedPlace, savedPlaceAnchorForPoint } from './routing/savedPlace';
@@ -215,51 +218,6 @@ function nowLocalDatetime(offsetMinutes = 60): string {
 }
 
 /**
- * Optional map deep-link from the URL, e.g. `?resort=cervinia-zermatt&at=45.897,7.658&z=18`.
- * `at` is "lat,lon". Used to jump the map straight to a spot (e.g. to verify a slope's arrow).
- *
- * A shared-location link additionally carries `to=lat,lon` (a destination to navigate to) and an
- * optional `name` label, e.g. `?resort=cervinia-zermatt&to=45.897,7.658&name=Meet%20here`.
- */
-function parseDeepLink(): {
-  resortId?: string;
-  lon?: number;
-  lat?: number;
-  zoom?: number;
-  toLat?: number;
-  toLon?: number;
-  toName?: string;
-} {
-  const parseLatLon = (v: string | null): [number, number] | undefined => {
-    if (!v) return undefined;
-    const [a, b] = v.split(',').map((s) => parseFloat(s.trim()));
-    return Number.isFinite(a) && Number.isFinite(b) ? [a, b] : undefined;
-  };
-  try {
-    const q = new URLSearchParams(window.location.search);
-    const resortId = q.get('resort') ?? undefined;
-    let lon: number | undefined;
-    let lat: number | undefined;
-    const at = parseLatLon(q.get('at'));
-    if (at) [lat, lon] = at;
-    let toLat: number | undefined;
-    let toLon: number | undefined;
-    const to = parseLatLon(q.get('to'));
-    if (to) {
-      [toLat, toLon] = to;
-      // A shared destination also centres the map there when no explicit `at` was given.
-      if (lat == null) [lat, lon] = to;
-    }
-    const toName = q.get('name') ?? undefined;
-    const z = q.get('z');
-    const zoom = z != null && Number.isFinite(parseFloat(z)) ? parseFloat(z) : undefined;
-    return { resortId, lon, lat, zoom, toLat, toLon, toName };
-  } catch {
-    return {};
-  }
-}
-
-/**
  * A transient bottom notice, or a resort-specific closure reminder translated at render.
  * `severity` is carried explicitly — it used to be sniffed by regex-matching English words in
  * `text`, which silently degrades to "info" the moment the copy is translated.
@@ -279,11 +237,15 @@ export default function App() {
   // the document direction back explicitly.
   const { rtl, language } = useLanguage();
   const dir = rtl ? 'rtl' : 'ltr';
-  const [deepLink] = useState(parseDeepLink);
-  const [resumeOffer, setResumeOffer] = useState(() => {
-    const saved = loadSavedNavigation();
-    return deepLink.resortId && deepLink.resortId !== saved?.resortId ? null : saved;
+  // A shared place never displaces an interrupted trip: the trip is offered first and the place waits.
+  const [start] = useState(() => {
+    const trip = loadSavedNavigation();
+    const link = parseMapLink(window.location.search);
+    if (trip && link.toLat != null) return { trip, link: {}, waiting: window.location.search } as const;
+    return { trip: link.resortId && link.resortId !== trip?.resortId ? null : trip, link, waiting: null };
   });
+  const deepLink: MapLink = start.link;
+  const [resumeOffer, setResumeOffer] = useState(start.trip);
   const [resumeRequestedAt, setResumeRequestedAt] = useState<number | null>(null);
   const [resumeError, setResumeError] = useState<string | null>(null);
   const recovery = useRef<{ trip: SavedNavigation; route: Route; offset: number; stored: boolean } | null>(null);
@@ -2008,15 +1970,39 @@ export default function App() {
   };
 
   // A link tapped while the app is open starts it afresh there, but never in the middle of a trip.
-  const [openedLink, setOpenedLink] = useState<string | null>(null);
-  const linkMustWait = !!navRoute || !!androidState?.active || !!androidState?.starting;
+  const [openedLink, setOpenedLink] = useState<string | null>(start.waiting);
+  const linkMustWait = !!navRoute || !!resumeOffer || !!androidState?.active || !!androidState?.starting;
   useEffect(() => onSharedLink(setOpenedLink), []);
-  const explainWaitingLink = useEffectEvent(() => notify(t('app.notice.sharedAfterTrip'), 'info'));
   useEffect(() => {
-    if (openedLink === null) return;
-    if (linkMustWait) explainWaitingLink();
-    else window.location.replace(`/${openedLink}`);
+    if (openedLink !== null && !linkMustWait) window.location.replace(`/${openedLink}`);
   }, [openedLink, linkMustWait]);
+  // Once a trip starts, the address must not offer the place it began with again after a reload.
+  const dropAddressLink = () => window.history.replaceState(null, '', window.location.pathname);
+  useEffect(() => {
+    if (navRoute && deepLink.toLat != null) dropAddressLink();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [navRoute]);
+  /** The sender's "My location" would read as the reader's own. */
+  const sharedName = (name?: string) => (Object.keys(LANGUAGES).some(lng => t('app.point.myLocation', { lng }) === name)
+    ? undefined : name?.trim() || undefined);
+  const waitingPlace = openedLink !== null && navRoute ? parseMapLink(openedLink) : null;
+  const closeWaitingPlace = () => { setOpenedLink(null); dropAddressLink(); };
+  const saveWaitingPlace = async ({ resortId: placeResort, toLat, toLon, toName }: MapLink): Promise<string | null> => {
+    if (!placeResort || toLat == null || toLon == null || !places) return null;
+    const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+    const name = (sharedName(toName) ?? t('app.sharePrompt.locationAt', { time })).slice(0, MAX_PLACE_NAME).trim();
+    const point = { lon: toLon, lat: toLat };
+    if (places.length >= MAX_SAVED_PLACES) {
+      notify(t('savedPlaces.limit', { max: MAX_SAVED_PLACES }), 'warning');
+      return null;
+    }
+    // Attached to the map now, as the regular card does, so it can be used as a destination later.
+    const map = effectiveGraph?.resortId === placeResort ? effectiveGraph : await loadResortGraph(placeResort).catch(() => null);
+    const near = map && nearestNode(map, toLon, toLat);
+    const anchor = (map && matchSavedPlacePin(map, point)) ?? (near ? { point: near.point, nodeId: near.id } : { point });
+    const known = places.some(place => place.resortId === placeResort && place.name === name && haversineM({ ...place.point, ele: null }, { ...anchor.point, ele: null }) <= 12);
+    return known || await savePlaceList([...places, { ...anchor, id: crypto.randomUUID(), name, resortId: placeResort }]) ? name : null;
+  };
 
   // Recipient side: once the graph for the shared resort is ready, snap the shared point to the
   // nearest routable node and prefill it as the destination, then prompt the recipient. Getting
@@ -2030,10 +2016,11 @@ export default function App() {
     const dest = nearestNode(effectiveGraph, deepLink.toLon, deepLink.toLat);
     if (!dest) { notify(t('app.notice.sharePlaceFailed'), 'warning'); return; }
     setToNodeId(dest.id);
-    setToCustom(deepLink.toName ? `📍 ${deepLink.toName}` : '📍 Shared location');
+    const name = sharedName(deepLink.toName);
+    setToCustom(`📍 ${name ?? t('app.sharePrompt.unnamed')}`);
     setOpenSection('plan');
     setSharePrompt({
-      resortId, nodeId: dest.id, name: deepLink.toName?.trim() || undefined,
+      resortId, nodeId: dest.id, name,
       point: { lon: deepLink.toLon, lat: deepLink.toLat },
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3637,6 +3624,13 @@ export default function App() {
                 });
               }} mobile={isMobile} dir={dir} />
           )}
+          {waitingPlace && (
+            <SharedPlaceWaitingCard key={openedLink} dir={dir}
+              name={sharedName(waitingPlace.toName) ?? t('app.sharePrompt.unnamed')}
+              resort={waitingPlace.resortId !== resortId ? getResort(waitingPlace.resortId ?? '')?.name : undefined}
+              onSave={waitingPlace.toLat != null && places && getResort(waitingPlace.resortId ?? '') ? () => saveWaitingPlace(waitingPlace) : undefined}
+              onOpen={exitNav} onDone={closeWaitingPlace} />
+          )}
           {shownSharedDestination && (
             <SharedDestinationCard
               name={shownSharedDestination.name ?? t('app.sharePrompt.unnamed')} dir={dir} isMobile={isMobile}
@@ -3962,7 +3956,7 @@ export default function App() {
       {popup && (typeof popup === 'object' && 'assumedOpenResortId' in popup ? (
         <Snackbar
           key={popup.assumedOpenResortId}
-          open={!shownSharedDestination && !status && !offline && !pinMode && !linkPinMode && !pickingPlacePin && !selectingApproachPin}
+          open={!shownSharedDestination && !waitingPlace && !status && !offline && !pinMode && !linkPinMode && !pickingPlacePin && !selectingApproachPin}
           autoHideDuration={15000}
           onClose={(_, reason) => { if (reason !== 'clickaway') setPopup(null); }}
           anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
@@ -3982,7 +3976,7 @@ export default function App() {
           autoHideDuration={7000}
           onClose={(_, reason) => { if (reason !== 'clickaway') setPopup(null); }}
           anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-          sx={mapCenteredSx(isMobile)}
+          sx={{ ...mapCenteredSx(isMobile), ...(waitingPlace && { '&&': { bottom: 'calc(212px + env(safe-area-inset-bottom, 0px))' } }) }}
         >
           <Alert
             onClose={() => setPopup(null)}

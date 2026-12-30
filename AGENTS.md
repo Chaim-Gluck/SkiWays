@@ -2059,7 +2059,8 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
   sends it. From a piste or lift card it includes the tapped point, never the skier's position.
 - **Shared links open in the Android app** (App Links, from 1.9.0). `public/.well-known/assetlinks.json` lists every Play
   signing key, and the manifest takes the host from `VITE_ANDROID_WEB_ORIGIN`, so a new address needs both a deploy
-  and an app release. Only `/` is claimed. A link never interrupts a trip: it opens once navigation ends.
+  and an app release. Only `/` is claimed. A link never interrupts a trip: `SharedPlaceWaitingCard`
+  asks whether to save it or stop and open it. The same card follows a resumed trip when a link replaced the page (home-screen web app).
 - **Android shares through `SharePlugin.java`.** WebView has no `navigator.share`, so `shareOnAndroid`
   opens the system share list; if that fails, the web fallback (copy) still runs. No permission needed.
 - **"Share my location" is a map FAB, not a form field.** It sat as a full-width outlined button at

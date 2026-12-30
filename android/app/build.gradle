@@ -8,8 +8,8 @@ android {
         applicationId "com.skiways.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 29
-        versionName "1.9.1"
+        versionCode 30
+        versionName "1.9.2"
         // The same address the web code is built with; a build without one opens no links.
         manifestPlaceholders = [webHost: (System.getenv('VITE_ANDROID_WEB_ORIGIN') ?: 'https://skiways.invalid').replaceFirst('^https://', '')]
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"

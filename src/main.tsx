@@ -1,4 +1,3 @@
-import './index.css';
 import { openLaunchLink } from './native/android';
 import { initializeSavedStorage } from './state/savedStorage';
 

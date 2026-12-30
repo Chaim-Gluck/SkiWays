@@ -872,7 +872,6 @@
     "backToMore": "Back to More",
     "backTo": "Back to {{screen}}",
     "notice": {
-      "sharedAfterTrip": "The shared place will open when you end navigation.",
       "followingOn": "Showing your location - following you. Tap the button again to stop.",
       "followingRecentered": "Recentered - following you again. Tap the button again to stop.",
       "followingOff": "Stopped following your location.",
@@ -1212,6 +1211,12 @@
     "sharePrompt": {
       "title": "Shared destination",
       "unnamed": "Shared location",
+      "whileNavigating": "You're navigating. What would you like to do?",
+      "stopAndOpen": "Stop and open",
+      "saveForLater": "Save for later",
+      "saved": "Saved:",
+      "savedWhere": "You'll find it under Saved places.",
+      "locationAt": "Shared location {{time}}",
       "navigate": "Navigate here",
       "androidApp": "SkiWays works better in the app",
       "androidGet": "Get it free on Google Play",
