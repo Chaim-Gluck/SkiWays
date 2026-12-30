@@ -184,11 +184,12 @@ export interface GraphEdge {
   /** Raw OSM opening_hours string when present. */
   openingHours?: string;
   /**
-   * Published ride time in seconds, from OSM `aerialway:duration`. Present ONLY when the tag
-   * exists — never a value we derived — so the router can tell a measured fact from its own
-   * estimate and fall back to length/speed when it's absent.
+   * Ride time in seconds, from OSM `aerialway:duration` or a reviewed `liftRideTimes` override.
+   * Absent otherwise, so the router falls back to length/speed.
    */
   rideSeconds?: number;
+  /** The reviewed ride time is itself an estimate, from similar lifts nearby. Shown with "~". */
+  rideEstimated?: boolean;
 
   // Connector-only
   connectorKind?: ConnectorKind;

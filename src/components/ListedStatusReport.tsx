@@ -27,6 +27,7 @@ export function ListedStatusReport({ resort, trial }: {
     tone: row.status === 'preparation' || shared.has(row.id) ? 'partial' : row.status,
     status: t(shared.has(row.id) ? 'statusReport.partlyClosed' : (previous || overdue) && row.status !== 'unknown' ? `statusReport.previous.${row.status}`
       : row.status === 'preparation' ? 'statusReport.preparation' : `statusPilot.state.${row.status}`),
+    closure: row.status === 'closed' ? 'now' : row.status === 'preparation' && !previous && !overdue ? 'preparing' : undefined,
     notApplied: (row.status === 'closed' || (row.status === 'preparation' && !overdue)) && !previous && !reviewed.has(row.id),
     details: <>
       {row.category && <span>{row.category}</span>}
@@ -39,7 +40,7 @@ export function ListedStatusReport({ resort, trial }: {
     </>,
   }));
 
-  const info = (area: string) => {
+  const info = (area: string | null) => {
     const coverage = (kind: 'lift' | 'piste') => {
       const listed = visible?.rows.filter(row => row.area === area && row.kind === kind) ?? [];
       return { mapped: listed.filter(row => reviewed.has(row.id)).length, total: listed.length };
@@ -52,7 +53,7 @@ export function ListedStatusReport({ resort, trial }: {
       <span>{t(trial.usableReport ? 'listedStatus.scope' : 'listedStatus.displayOnly')}</span>
       {visible?.rows.some(row => row.status === 'preparation') && <span>{t('listedStatus.preparation')}</span>}
       {visible && !previous && <>
-        <span>{t('sellaStatus.areaCoverage', { lifts: lifts.mapped, liftTotal: lifts.total, runs: runs.mapped, runTotal: runs.total })}</span>
+        {area && <span>{t('sellaStatus.areaCoverage', { lifts: lifts.mapped, liftTotal: lifts.total, runs: runs.mapped, runTotal: runs.total })}</span>}
         <span>{t('sellaStatus.coverage', { mapped: reviewed.size, total: visible.rows.length })}</span>
       </>}
     </>;

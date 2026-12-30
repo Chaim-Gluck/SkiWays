@@ -113,6 +113,16 @@ export function entersNextSection(previous: GraphEdge | undefined, edge: GraphEd
 }
 
 /**
+ * How long a lift takes to ride. A known time (OSM `aerialway:duration`, or a reviewed override) beats
+ * our per-type speed: it is measured, and already includes the slow crawl through the stations.
+ */
+export function liftRide(edge: GraphEdge, speeds: Preferences['speeds']): { seconds: number; estimated: boolean } {
+  if (edge.rideSeconds && edge.rideSeconds > 0) return { seconds: edge.rideSeconds, estimated: !!edge.rideEstimated };
+  const speed = (edge.liftType && speeds.liftSpeedByType[edge.liftType]) ?? speeds.fallbackLiftSpeed;
+  return { seconds: edge.lengthM / speed, estimated: true };
+}
+
+/**
  * Compute the traversal cost of an edge, honoring the user's max difficulty,
  * preferred colors, allowed lift types, and lift opening hours at `arrival`. `previous` is the edge just travelled: staying on a lift costs no second wait.
  */
@@ -206,9 +216,6 @@ export function edgeCost(
         });
       }
     }
-    const speed = edge.liftType
-      ? prefs.speeds.liftSpeedByType[edge.liftType] ?? prefs.speeds.fallbackLiftSpeed
-      : prefs.speeds.fallbackLiftSpeed;
     const waitCfg = edge.liftType ? prefs.speeds.liftWaitByType[edge.liftType] : undefined;
     const aboard = !!edge.routeStartParentId || staysAboard(previous, edge);
     const wait = aboard ? 0 : (waitCfg ?? prefs.speeds.fallbackLiftWait);
@@ -220,12 +227,7 @@ export function edgeCost(
           : { key: 'warn.defaultWait' },
       });
     }
-    // Prefer the operator's published ride time (OSM `aerialway:duration`) over our per-type speed
-    // estimate: it is a measured fact and already includes the terminal acceleration/deceleration
-    // that a flat line-speed misses. 86% of the chairs and gondolas in our resorts carry it, so the
-    // per-type speeds below are really only a fallback for the remaining ~14%.
-    const rideSeconds = edge.rideSeconds && edge.rideSeconds > 0 ? edge.rideSeconds : distanceM / speed;
-    const seconds = rideSeconds + wait;
+    const seconds = liftRide(edge, prefs.speeds).seconds + wait;
     // Prefer-skiing: make riding a lift downhill a last resort, and nudge away from
     // unnecessary up-lifts, so a ski-only route wins whenever one exists.
     let weight = seconds;

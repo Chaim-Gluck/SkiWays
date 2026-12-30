@@ -67,6 +67,13 @@ export function fmtDurationWithSeconds(seconds: number): string {
   return isolate(minutes > 0 ? `${minutes}\u00a0${units.minute} ${remaining}` : remaining);
 }
 
+/** For an estimate: marked "~" and rounded to half a minute, because more would claim more than we know. */
+export function fmtRoughDuration(seconds: number): string {
+  const total = Math.max(1, Math.round(seconds / 30)) * 30;
+  const minutes = Math.floor(total / 60);
+  return isolate(`~${[minutes && `${minutes}\u00a0${units.minute}`, total % 60 && `${total % 60}\u00a0${units.second}`].filter(Boolean).join(' ')}`);
+}
+
 export function fmtDistance(meters: number): string {
   if (meters >= 1000) return isolate(`${(meters / 1000).toFixed(1)} ${units.km}`);
   return isolate(`${Math.round(meters)} ${units.metre}`);

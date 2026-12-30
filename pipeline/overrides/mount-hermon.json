@@ -45,6 +45,17 @@
       "kind": "skiable_down"
     }
   ],
+  "liftRideTimes": [
+    {"liftName":"שיאון","seconds":570,"why":"Timed on the lift by a local skier, received 2026-12-30."},
+    {"liftName":"רכבל 2","seconds":210,"why":"Timed on the lift by a local skier, received 2026-12-30."},
+    {"liftName":"רכבל חדש","seconds":770,"why":"Timed on the lift by a local skier, received 2026-12-30."},
+    {"liftName":"רכבל 7","seconds":730,"why":"Timed on the lift by a local skier, received 2026-12-30."},
+    {"liftName":"טי-בר שיאון","seconds":140,"why":"Timed on the lift by a local skier, received 2026-12-30."},
+    {"liftName":"טי-בר","seconds":150,"why":"Timed on the lift by a local skier, received 2026-12-30."},
+    {"liftName":"טי-בר בית הספר 1","seconds":110,"why":"Timed on the lift by a local skier, received 2026-12-30."},
+    {"liftName":"טי-בר בית הספר 2","seconds":240,"why":"Timed on the lift by a local skier, received 2026-12-30."},
+    {"liftName":"טי-בר ערער","seconds":215,"estimated":true,"why":"Never timed. The average speed of the three timed T-bars here, 8 km/h."}
+  ],
   "removeLifts": [
     {
       "liftName": "רכבל מבקרים"

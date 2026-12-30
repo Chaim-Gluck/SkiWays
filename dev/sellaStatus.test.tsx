@@ -113,7 +113,7 @@ test('Sella report distinguishes retrieval, prior reports, and closure coverage 
     assert(current.includes('Example Lift'));
     assert(current.includes(escape(translation.sellaStatus.displayOnly)));
     assert(current.includes(escape(translation.statusPilot.state.closed)));
-    assert(current.includes(escape(i18n.t('sellaStatus.areaCoverage', { lifts: 0, liftTotal: 1, runs: 0, runTotal: 0 }))));
+    assert(current.includes(escape(i18n.t('sellaStatus.coverage', { mapped: 0, total: 1 }))));
     assert(current.includes(escape(i18n.t('statusReport.notApplied'))));
     const previous = render(true, true);
     assert(previous.includes(escape(translation.sellaStatus.previousNotice)));

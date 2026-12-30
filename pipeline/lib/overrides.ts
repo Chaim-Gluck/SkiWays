@@ -62,6 +62,11 @@ export interface Overrides {
    * junctions do too. Trace only from evidence we may use, never from an operator's drawing.
    */
   reviewedPisteLines?: { wayId: number; line: [lon: number, lat: number][]; why: string }[];
+  /**
+   * Reviewed ride times for lifts the source gives none, by exact `liftName`: timed on the lift, or
+   * published by the operator. `estimated` marks our own figure from similar lifts in the same resort.
+   */
+  liftRideTimes?: { liftName: string; seconds: number; estimated?: boolean; why: string }[];
   /** Differently named lifts that skiers ride through without getting off, in order of travel. */
   throughRides?: { wayIds: number[]; why: string }[];
   /** Preserve manual closures for a renamed lift or piste with an exact source way and current key. */
@@ -138,6 +143,23 @@ export function loadOverrides(resortId: string, dir: string): Overrides | null {
   return JSON.parse(fs.readFileSync(file, 'utf8')) as Overrides;
 }
 
+export function applyLiftRideTimes(edges: GraphEdge[], times: NonNullable<Overrides['liftRideTimes']>): GraphEdge[] {
+  const whole = new Map(times.map(time => [time.liftName, 0]));
+  for (const e of edges) {
+    if (e.kind === 'lift' && !e.isDownload && e.liftName && whole.has(e.liftName)) whole.set(e.liftName, whole.get(e.liftName)! + e.lengthM);
+  }
+  for (const [name, lengthM] of whole) if (!lengthM) throw new Error(`liftRideTimes: no lift named "${name}"`);
+  const byName = new Map(times.map(time => [time.liftName, time]));
+  return edges.map(e => {
+    const time = e.kind === 'lift' && e.liftName ? byName.get(e.liftName) : undefined;
+    // The time is for the whole lift, so each piece gets its share.
+    return time ? {
+      ...e, rideSeconds: Math.round(time.seconds * e.lengthM / whole.get(time.liftName)! * 10) / 10,
+      ...(time.estimated && { rideEstimated: true }),
+    } : e;
+  });
+}
+
 export function applyOverrides(graph: ResortGraph, ov: Overrides): ResortGraph {
   let nodes = graph.nodes;
   let edges = graph.edges;
@@ -176,6 +198,8 @@ export function applyOverrides(graph: ResortGraph, ov: Overrides): ResortGraph {
     const deadLifts = new Set(ov.removeLifts.map((r) => r.liftName));
     edges = edges.filter((e) => !(e.kind === 'lift' && e.liftName != null && deadLifts.has(e.liftName)));
   }
+
+  if (ov.liftRideTimes?.length) edges = applyLiftRideTimes(edges, ov.liftRideTimes);
 
   // 2a. Remove non-skiable pistes (roads/paths/mapping bugs) by name and/or bbox.
   if (ov.removePistes?.length) {

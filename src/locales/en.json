@@ -259,7 +259,23 @@
       "not-reviewed": "Not used for routing: this source item has not yet been reviewed."
     }
   },
+  "closureReason": {
+    "training": "for training", "race": "for a race",
+    "closed": "Closed {{reason}}", "closedLower": "Lower part closed {{reason}}", "closedUpper": "Upper part closed {{reason}}",
+    "closesAt": "Closes at {{time}} {{reason}}", "closesAtLower": "Lower part closes at {{time}} {{reason}}", "closesAtUpper": "Upper part closes at {{time}} {{reason}}",
+    "allDay": "all day", "until": "until {{time}}", "tomorrow": "tomorrow", "tomorrowAt": "tomorrow {{start}}–{{end}}"
+  },
   "statusReport": {
+    "show": "Show",
+    "viewClosed": "Closed",
+    "viewAll": "All",
+    "allAreas": "All areas",
+    "nothingClosedHere": "Nothing here is reported closed.",
+    "preparingCount_one": "{{count}} more is in preparation and not open yet. To see it, set Show to All.",
+    "preparingCount_other": "{{count}} more are in preparation and not open yet. To see them, set Show to All.",
+    "comingUp": "Coming up",
+    "nothingClosed": "Nothing is reported closed.",
+    "markOpenHint": "To mark a closed piste open, tap it on the map.",
     "partlyClosed": "Partly closed",
     "preparation": "In preparation",
     "pistes": "Pistes",
@@ -274,7 +290,7 @@
       "partial": "Last reported partly open"
     },
     "area": "Area",
-    "terrain": "Terrain",
+    "terrain": "Type",
     "noRows": "No items reported for this selection. That does not mean the terrain is open.",
     "noReport": "No operator report yet. Use Refresh status to request one.",
     "notApplied": "Not applied to routes",
@@ -763,7 +779,6 @@
     "manualTab": "My changes",
     "searchLifts": "Search lifts",
     "searchRuns": "Search pistes",
-    "pickerHelp": "Tick or untick several items here. Changes apply immediately to your routing.",
     "manualEmpty": "You haven’t changed anything. This does not confirm that terrain is open.",
     "manualTip": "Mark a lift or run closed here, or select its step in a route and choose Close today.",
     "intro": "Pick a lift or run below to exclude it from your routes for today.",

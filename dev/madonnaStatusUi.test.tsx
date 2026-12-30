@@ -87,16 +87,14 @@ test('Closed today puts live refresh before the closure lists and hides it when 
   assert(busyButton, 'The refresh button remains visible while loading');
   assert.match(busyButton, /disabled=""/);
   const inline = renderClosed(false, true);
-  assert.equal(inline.match(/Applied operator closures \(1\)/g)?.length, 1);
+  assert.doesNotMatch(inline, /Applied operator closures/, 'the report itself opens on what is closed');
   assert(inline.includes(escaped(en.liveStatus.reportTab)));
   assert.match(inline, /<button(?=[^>]*role="tab")(?=[^>]*aria-selected="true")(?=[^>]*id="[^"]+-report")/);
   assert.match(inline, /<button(?=[^>]*role="tab")(?=[^>]*aria-selected="false")(?=[^>]*id="[^"]+-manual")/);
   assert.match(inline, /<div(?=[^>]*role="tabpanel")(?=[^>]*id="[^"]+-manual-panel")[^>]*hidden=""/);
-  assert(inline.indexOf('Sample operator report row') < inline.indexOf('Applied operator closures (1)'));
   assert(!inline.includes(escaped(en.liveStatus.operatorReport)));
   assert(!inline.includes('role="dialog"'));
   assert(!inline.includes('View operator report'));
-  assert(!renderClosed(false, true, false).includes('Applied operator closures (1)'));
 });
 
 test('live status is opt-in and its settings show one immediate switch without a save button', async () => {
@@ -264,14 +262,15 @@ test('both resort reports share one layout: filters, collapsed information, then
   const sella = renderToStaticMarkup(<I18nextProvider i18n={i18n}><SellaStatusReport routingAvailable preview={{
     available: true, busy: false, refreshIfOlder: () => false, error: null, now: Date.parse(at), refresh: async () => {}, setNow: () => {},
     snapshot: { retrievedAt: at, omitted: 0, rows: [{ id: 'urn:odhactivitypoi:dss:lift:3_1', sector: '3/3', kind: 'lift', name: 'Example',
-      ref: '1', status: 'open', recordChangedAt: null }] },
+      ref: '1', status: 'closed', recordChangedAt: null }] },
   }} /></I18nextProvider>).replace(/<style\b[^>]*>[\s\S]*?<\/style>/g, '');
   const outline = (html: string) => {
     const info = html.match(/<button[^>]*aria-expanded="false"[^>]*aria-controls="([^"]+-info)"[^>]*>/);
     assert(info);
     const panel = html.indexOf(`id="${info[1]}"`);
     const firstRow = html.indexOf('aria-haspopup="dialog"');
-    assert(html.indexOf(en.statusReport.area) < info.index! && info.index! < panel && panel < firstRow);
+    const filters = html.indexOf(`>${en.statusReport.viewClosed}<`);
+    assert(info.index! < panel && panel < filters && filters < firstRow);
     assert.match(html.slice(html.lastIndexOf('<', panel), html.indexOf('>', panel)), /MuiCollapse-hidden/);
     assert(!html.includes('role="alert"'));
     return html.slice(panel, firstRow);
@@ -283,7 +282,7 @@ test('both resort reports share one layout: filters, collapsed information, then
 test('warnings stay in view while the rest of the report information is collapsed', async () => {
   const { html, rows } = await render(fixture(), OUTDATED, 'en', null, true);
   assert.match(html, /role="alert"/);
-  assert(html.indexOf(escaped(en.madonnaPilot.reason['different-day'])) < html.indexOf(en.statusReport.area));
+  assert(html.indexOf(escaped(en.madonnaPilot.reason['different-day'])) < html.indexOf(`>${en.statusReport.viewClosed}<`));
   assert(rows.every(row => row.tone === 'unknown' || row.status.startsWith('Last reported')));
   assert(!html.includes(escaped(en.madonnaTrial.active)));
 });
@@ -307,7 +306,8 @@ test('Madonna colors the reported state independently of whether a report is usa
     .map(name => { const { tone, status } = reported(rows, name); return [tone, status]; });
   const initial = await render(snapshot, NOON);
   assert.deepEqual(states(initial), [['open', 'Reported open'], ['closed', 'Reported closed'], ['unknown', 'Unknown']]);
-  assert.match(initial.html, /MuiChip-filled[^"]*MuiChip-colorError/);
+  assert.match(initial.html, /Family Park Daolasa[\s\S]*Reported closed/);
+  assert(!initial.html.includes('Graffer'), 'an open lift is not in the closed view');
   const failed = await render(snapshot, NOON, 'en', 'upstream');
   assert.deepEqual(states(failed), states(initial));
   assert(failed.html.includes('Still using the last report'));
@@ -365,8 +365,10 @@ test('Madonna retains failure and missing-item explanations, escapes source text
   assert(html.includes('Still using the last report'));
   assert(reported(rows, 'Skiweg Brenzi').text.includes(escaped(en.statusPilot.issue.missing)));
   assert(reported(rows, '<img src="source-marker">').text.includes('Unfamiliar status'));
-  assert(html.includes('&lt;img'));
-  assert(!html.includes('<img src="source-marker">'));
+  snapshot.items.at(-1)!.rawStatus = 'Chiuso';
+  const { html: closed } = await render(snapshot, NOON);
+  assert(closed.includes('&lt;img'));
+  assert(!closed.includes('<img src="source-marker">'));
   assert(html.includes('5 lift/service entries and 3 piste/activity entries'));
   assert.equal(snapshot.sourceUpdatedAt, null);
 });

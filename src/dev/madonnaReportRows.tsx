@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next';
 import type { StatusReportRow } from '../components/ResortStatusReport';
 import { bidiName, fmtDistance } from '../utils/format';
 import { madonnaReadingAt, type MadonnaPreview } from './madonnaStatus';
+import { trainingText } from './madonnaTraining';
 import type { MadonnaRoutingTrial } from './useMadonnaRoutingTrial';
 
 /** Every reported entry, with its explanation kept in the row's details. */
@@ -16,6 +17,7 @@ export function madonnaReportRows(
     const review = ready && trial?.enabled ? reviewedRows.get(row.id) : undefined;
     const inferredSkiOut = !!review?.inferredSkiOutEdgeIds?.length;
     const partlyClosed = reading.state === 'closed' && !!review?.inferredPisteAccessEdgeIds?.length;
+    const training = trainingText(row, now, snapshot.pageFetchedAt.pistes, t);
     const restricted = reading.state === 'closed' || reading.state === 'partial';
     const lines = [
       reading.issue && t(`statusPilot.issue.${reading.issue}`, {
@@ -41,6 +43,8 @@ export function madonnaReportRows(
         : review?.skiOutNeedsReview ? 'madonnaPilot.skiOutUnverified'
           : partlyClosed ? 'statusReport.partlyClosed' : !ready && reading.state !== 'unknown' ? `statusReport.previous.${reading.state}`
             : reading.state === 'partial' ? 'madonnaPilot.partialOpen' : `statusPilot.state.${reading.state}`),
+      closure: restricted ? 'now' : training && !training.active ? 'later' : undefined,
+      reason: training?.text,
       notApplied: restricted && ready && !!trial?.enabled && trial.usableReport && !review,
       details: lines.map(line => <span key={line}>{line}</span>),
     };

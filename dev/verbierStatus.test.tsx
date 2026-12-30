@@ -151,10 +151,12 @@ test('the Verbier report credits the operator and separates in preparation from 
     }} /></I18nextProvider>);
     const html = render(NOW);
     assert(html.includes('T\u00e9l\u00e9verbier SA'));
-    assert(html.includes(translation.statusReport.preparation));
+    assert(html.includes(i18n.t('statusReport.preparingCount', { count: 1 })));
+    assert(html.includes(`>${i18n.t('statusReport.viewClosed')}<`));
     assert.equal(html.split(translation.statusReport.notApplied).length - 1, 1);
     assert(!html.includes('listedStatus.') && !html.includes('statusReport.'));
     const old = render(Date.parse('2026-12-30T12:00:00Z'));
-    assert(old.includes(translation.statusReport.previous.preparation) && old.includes('role="alert"'));
+    assert(old.includes(translation.statusReport.previous.closed) && old.includes('role="alert"'));
+    assert(!old.includes(i18n.t('statusReport.preparingCount', { count: 1 })), 'an old report says nothing about preparation now');
   }
 });

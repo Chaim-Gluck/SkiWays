@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Box, Chip, IconButton, Paper, Stack, Typography } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import { terrainMetrics, terrainName, type TerrainSelection } from '../utils/terrainInspection';
-import { fmtDistance, fmtDurationWithSeconds } from '../utils/format';
+import { fmtDistance, fmtDurationWithSeconds, fmtRoughDuration } from '../utils/format';
 import { GondolaIcon } from './GondolaIcon';
 import { PersonalTerrainActionsDisclosure, type TerrainOpening } from './PersonalTerrainActions';
 import { PisteDot } from './PisteColorMix';
@@ -20,6 +20,8 @@ interface Props {
   reported?: 'closed' | 'preparation' | 'open' | 'partial' | 'unknown' | 'shared';
   part?: { closed: boolean; lengthM: number; onToggle: () => void };
   opening?: TerrainOpening;
+  /** Why and when the operator closes it, where it says so. */
+  reason?: string;
   retrievedAt?: string;
   timeZone?: string;
   onAvoid: () => void;
@@ -28,7 +30,7 @@ interface Props {
   dir: 'ltr' | 'rtl';
 }
 
-export function TerrainInspector({ candidates, selected, onSelect, onDismiss, avoided, manualClosed, reported, part, opening, retrievedAt, timeZone,
+export function TerrainInspector({ candidates, selected, onSelect, onDismiss, avoided, manualClosed, reported, part, opening, reason, retrievedAt, timeZone,
   onAvoid, onCloseToday, mobile, dir }: Props) {
   const { t, i18n } = useTranslation();
   const titleId = useId();
@@ -82,9 +84,10 @@ export function TerrainInspector({ candidates, selected, onSelect, onDismiss, av
               onClick={() => onSelect(item.key)} />
           ))}</PlanRows>
         ) : metrics && <>
-          <PlanMetrics compact readings={[
-            [lift && metrics.rideSeconds != null ? t('terrain.rideTime') : t('app.routes.distance'),
-              <bdi key="distance">{lift && metrics.rideSeconds != null ? fmtDurationWithSeconds(metrics.rideSeconds) : fmtDistance(metrics.lengthM)}</bdi>],
+          <PlanMetrics compact wideFirst={lift} readings={[
+            ...(metrics.ride ? [[t('terrain.rideTime'), <bdi key="time">{metrics.ride.estimated
+              ? fmtRoughDuration(metrics.ride.seconds) : fmtDurationWithSeconds(metrics.ride.seconds)}</bdi>] as const] : []),
+            [t('app.routes.distance'), <bdi key="distance">{fmtDistance(metrics.lengthM)}</bdi>],
             ...(vertical !== null && vertical >= 0 ? [[t(lift ? 'terrain.rise' : 'iconicDetails.descent'), <bdi key="vertical">{elevation(vertical)}</bdi>] as const] : []),
           ]} />
           {metrics.start != null && metrics.finish != null && (
@@ -108,6 +111,7 @@ export function TerrainInspector({ candidates, selected, onSelect, onDismiss, av
           {!operatorState && (
             <Typography variant="caption" color="text.secondary">{t('terrain.reported.unknown')}</Typography>
           )}
+          {reason && <Typography variant="body2" sx={{ fontWeight: 600 }}>{reason}</Typography>}
           {operatorState && reportedTime && (
             <Typography variant="caption" color="text.secondary">{t('terrain.retrievedAt', { time: reportedTime })}</Typography>
           )}

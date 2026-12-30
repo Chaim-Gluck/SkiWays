@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import type { GraphEdge, ResortGraph } from '../src/types/domain';
-import { fmtDuration, fmtDurationWithSeconds } from '../src/utils/format';
+import { fmtDuration, fmtDurationWithSeconds, fmtRoughDuration } from '../src/utils/format';
 import { routeDirectionLines } from '../src/utils/routeDirection';
 import {
   avoidedTerrainLabels, terrainCandidates, terrainHits, terrainMetrics, terrainName, type TerrainTap,
 } from '../src/utils/terrainInspection';
 import { normalizeLift } from '../pipeline/lib/normalize';
+import { applyLiftRideTimes, loadOverrides } from '../pipeline/lib/overrides';
 
 const edge = (id: string, from: string, to: string, a: [number, number], b: [number, number], extra: Partial<GraphEdge> = {}): GraphEdge => ({
   id, from, to, kind: 'piste', pisteName: 'Meadow', pisteRef: '18',
@@ -27,6 +28,7 @@ test('lift ride time keeps seconds without changing whole-minute route formattin
   assert.equal(fmtDurationWithSeconds(59), '59\u00a0sec');
   assert.equal(fmtDurationWithSeconds(360), '6\u00a0min 0\u00a0sec');
   assert.equal(fmtDuration(534), '9 min');
+  assert.deepEqual([10, 90, 215, 240].map(fmtRoughDuration), ['~30\u00a0sec', '~1\u00a0min 30\u00a0sec', '~3\u00a0min 30\u00a0sec', '~4\u00a0min']);
 });
 
 test('a mid-piste or mid-lift tap selects the mapped feature without treating crossing lines as one', () => {
@@ -36,8 +38,9 @@ test('a mid-piste or mid-lift tap selects the mapped feature without treating cr
   assert.deepEqual(crossing.map(item => item.key), ['piste:18~Meadow', 'lift:Summit']);
   assert.deepEqual(crossing[0].edges, [upper, lower]);
   assert.deepEqual(crossing[0].line, [upper, lower]);
-  assert.deepEqual(terrainMetrics(crossing[0]), { colors: [], branches: false, lengthM: 240, start: 2000, finish: 1900, rideSeconds: undefined });
-  assert.equal(terrainMetrics(crossing[1]).rideSeconds, 360);
+  assert.deepEqual(terrainMetrics(crossing[0]), { colors: [], branches: false, lengthM: 240, start: 2000, finish: 1900, ride: undefined });
+  assert.deepEqual(terrainMetrics(crossing[1]).ride, { seconds: 360, estimated: false });
+  assert.deepEqual(terrainMetrics({ ...crossing[1], line: [{ ...lift, rideSeconds: undefined, liftType: 'chair_lift', lengthM: 430 }] }).ride, { seconds: 100, estimated: true });
   assert.equal(terrainName(lift), 'G4 · Summit');
   assert.equal(terrainName({ ...lift, liftName: 'G4' }), 'G4');
   assert.deepEqual(terrainCandidates(edges, tap([hits[0]], 50, 14)), []);
@@ -110,4 +113,18 @@ test('only mapped pistes and lifts answer a tap', () => {
     { properties: { kind: 'piste', synthetic: true } }, { properties: { kind: 'lift', custom: true } },
     { properties: { kind: 'connector', name: 'Azzurra' } }, { properties: null },
   ]), [{ kind: 'piste', name: 'Azzurra', ref: '2' }, { kind: 'lift', name: undefined, ref: undefined }]);
+});
+
+test('Mount Hermon ships the timed rides, and a time covers the whole lift', () => {
+  const graph = JSON.parse(readFileSync(new URL('../public/resorts/mount-hermon/graph.json', import.meta.url), 'utf8')) as ResortGraph;
+  const times = loadOverrides('mount-hermon', 'pipeline/overrides')!.liftRideTimes!;
+  const lifts = graph.edges.filter(item => item.kind === 'lift');
+  assert.equal(times.length, lifts.length);
+  for (const time of times) {
+    const shipped = lifts.filter(item => item.liftName === time.liftName);
+    assert.deepEqual(shipped.map(item => [item.rideSeconds, !!item.rideEstimated]), [[time.seconds, !!time.estimated]], time.liftName);
+  }
+  const pieces = applyLiftRideTimes([{ ...lift, lengthM: 100 }, { ...lift, id: '4', lengthM: 300 }], [{ liftName: 'Summit', seconds: 400, why: '' }]);
+  assert.deepEqual(pieces.map(item => item.rideSeconds), [100, 300]);
+  assert.throws(() => applyLiftRideTimes([lift], [{ liftName: 'Gone', seconds: 1, why: '' }]), /Gone/);
 });

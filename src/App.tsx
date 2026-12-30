@@ -107,6 +107,7 @@ import { useCerviniaRoutingTrial } from './dev/useCerviniaRoutingTrial';
 import { useMadonnaRoutingTrial } from './dev/useMadonnaRoutingTrial';
 import { restrictsTerrain, trialOpenEvidence, trialProvenance, type TrialAssessment } from './dev/statusTrial';
 import { settledReport } from './dev/reportLife';
+import { trainingText } from './dev/madonnaTraining';
 import { MADONNA_STATUS_RESORT } from './dev/madonnaStatus';
 import { reviewedLocalResort } from './dev/reviewedLocalResort';
 import { buildRoutePath, snapToRoute, sliceAt, remainingStats, nextStep, stepTransitions, type RoutePath } from './routing/navigation';
@@ -2768,6 +2769,12 @@ export default function App() {
     inspectedTerrain.edge.kind === 'lift' ? 'lifts' : 'pistes'
     ] : undefined;
 
+  const inspectedRows = wantsLiveStatus && inspectedItem
+    ? madonnaTrial.assessment.reviewedItems.find(item => item.sourceId === inspectedItem.sourceId)?.rowIds : undefined;
+  const inspectedReason = inspectedRows && madonnaTrial.snapshot
+    ? madonnaTrial.snapshot.items.filter(row => inspectedRows.includes(row.id))
+      .map(row => trainingText(row, statusTrial.now, madonnaTrial.snapshot!.pageFetchedAt.pistes, t)?.text).find(Boolean) : undefined;
+
   const locateClosure = (keys: readonly string[]) => {
     if (!effectiveGraph) return;
     const coords = keys.flatMap(key => geometryForClosure(effectiveGraph, key));
@@ -2876,6 +2883,7 @@ export default function App() {
   const hasOptions = !!plan && (!!plan.error || plan.routes.length > 0);
   const planTab: 'plan' | 'routes' = openSection === 'routes' && hasOptions ? 'routes' : 'plan';
   const canClearPlan = !navRoute && (!!fromNodeId || !!toNodeId || viaStops.length > 0 || timingMode !== 'now' || !!plan);
+  const [reportInfoSlot, setReportInfoSlot] = useState<HTMLElement | null>(null);
   const clearPlanAction = canClearPlan && (
     <IconButton size="small" aria-label={t('app.plan.clear')} title={t('app.plan.clear')} onClick={clearPlan}
       sx={{ color: 'text.secondary', flexShrink: 0, width: 40, height: 40, marginInlineEnd: isMobile ? 1 : 0 }}>
@@ -3139,7 +3147,7 @@ export default function App() {
               onClick={() => selectResortTab('overview')}>
               {t('app.resort.backToResort')}
             </Button>
-          ) : undefined}
+          ) : mobileTab === 'closed' ? <Box ref={setReportInfoSlot} sx={{ display: 'flex' }} /> : undefined}
         >
           {showSec('plan') && (
           <AccordionSection
@@ -3374,7 +3382,7 @@ export default function App() {
                 ]} />
               </Box>
             ) : showResortSwitcher && (
-              <Box sx={isMobile ? { position: 'sticky', top: 0, zIndex: 1, bgcolor: 'background.paper', pb: 0.75, mb: 0.75 } : undefined}>
+              <Box sx={isMobile ? { position: 'sticky', top: '-10px', mt: '-10px', pt: '10px', zIndex: 1, bgcolor: 'background.paper', pb: 0.75, mb: 0.75 } : undefined}>
                 {!isMobile && <Button size="small" onClick={() => selectResortTab('overview')} sx={{ mb: 0.5 }}>
                   {t('app.resort.explore')}
                 </Button>}
@@ -3480,6 +3488,7 @@ export default function App() {
             reportedClosures={reportedClosures}
             liveStatusApplied={statusTrial.enabled && statusTrial.usableReport}
             waitingForLiveStatus={waitingForLiveStatus}
+            infoSlot={isMobile ? reportInfoSlot : undefined}
             operatorReport={wantsManagedStatus && (
               <ErrorBoundary fallback={(retry) => (
                 <Alert severity="warning" action={<Button color="inherit" size="small" onClick={retry}>{t('liveStatus.retryDisplay')}</Button>}>
@@ -3586,7 +3595,7 @@ export default function App() {
               part={inspectedPart && { closed: partClosed, lengthM: inspectedPart.lengthM, onToggle: togglePart }}
               opening={inspectedOpen && { tappedShut: inspectedOpen.tappedShut, tappedOpen: inspectedOpen.tappedOpen,
                 wholeOpen: inspectedOpen.whole.open, partOpen: inspectedOpen.part?.open, onToggle: toggleOpened }}
-              retrievedAt={inspectedRetrieval} timeZone={getResort(resortId)?.timezone}
+              reason={inspectedReason} retrievedAt={inspectedRetrieval} timeZone={getResort(resortId)?.timezone}
               onAvoid={() => { if (inspectedTerrain) toggleAvoided(inspectedTerrain.key); }}
               onCloseToday={() => {
                 if (!inspectedTerrain) return;

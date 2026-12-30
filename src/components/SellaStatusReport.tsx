@@ -28,13 +28,14 @@ export function SellaStatusReport({ preview, routingAvailable = false, reviewedI
     id: row.id, area: row.sector, kind: row.kind === 'lift' ? 'lift' : 'piste', ref: row.ref, name: row.name,
     tone: shared.has(row.id) && !previous ? 'partial' : row.status,
     status: t(shared.has(row.id) && !previous ? 'statusReport.partlyClosed' : previous && row.status !== 'unknown' ? `statusReport.previous.${row.status}` : `statusPilot.state.${row.status}`),
+    closure: row.status === 'closed' ? 'now' : undefined,
     notApplied: row.status === 'closed' && !previous && !reviewed.has(row.id),
     details: <span>{t(previous ? 'sellaStatus.previousNotice' : !routingAvailable ? 'sellaStatus.displayOnly'
       : shared.has(row.id) ? 'madonnaPilot.inferredPisteAccessDetail' : reviewed.has(row.id) ? 'statusReport.matched'
         : disagreeing.has(row.id) ? 'sellaStatus.disagreeingClosure' : 'sellaStatus.unmatchedClosure')}</span>,
   }));
 
-  const info = (area: string) => {
+  const info = (area: string | null) => {
     const coverage = (kind: 'lift' | 'slope') => {
       const reported = visible?.rows.filter(row => row.sector === area && row.kind === kind) ?? [];
       return { mapped: reported.filter(row => reviewed.has(row.id)).length, total: reported.length };
@@ -45,7 +46,7 @@ export function SellaStatusReport({ preview, routingAvailable = false, reviewedI
       {retrieved && <span>{t('sellaStatus.retrieved', { value: retrieved })}</span>}
       <span>{t(routingAvailable ? 'sellaStatus.scope' : 'sellaStatus.displayOnly')}</span>
       {visible && !previous && <>
-        <span>{t('sellaStatus.areaCoverage', { lifts: lifts.mapped, liftTotal: lifts.total, runs: runs.mapped, runTotal: runs.total })}</span>
+        {area && <span>{t('sellaStatus.areaCoverage', { lifts: lifts.mapped, liftTotal: lifts.total, runs: runs.mapped, runTotal: runs.total })}</span>}
         <span>{t('sellaStatus.coverage', { mapped: reviewed.size, total: visible.rows.length })}</span>
       </>}
       <Link href={SELLA_SOURCE_PAGE} target="_blank" rel="noopener noreferrer">{t('sellaStatus.source')}</Link>

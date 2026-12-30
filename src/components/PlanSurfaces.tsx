@@ -161,9 +161,10 @@ export function PlanRow({ label, detail, leading, trailing, tools, edit, disable
   );
 }
 
-export function PlanMetrics({ readings, compact }: { readings: readonly (readonly [string, ReactNode])[]; compact?: boolean }) {
+export function PlanMetrics({ readings, compact, wideFirst }: { readings: readonly (readonly [string, ReactNode])[]; compact?: boolean; wideFirst?: boolean }) {
   return (
-    <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: `repeat(${readings.length}, minmax(0, 1fr))`, gap: 0.75 }}>
+    <Box component="dl" sx={{ m: 0, display: 'grid', gap: 0.75,
+      gridTemplateColumns: wideFirst ? `minmax(0, 1.4fr) repeat(${readings.length - 1}, minmax(0, 1fr))` : `repeat(${readings.length}, minmax(0, 1fr))` }}>
       {readings.map(([label, value]) => (
         <Box key={label} sx={{ p: compact ? 0.75 : 0.875, borderRadius: '8px', overflowWrap: 'anywhere', display: 'flex', flexDirection: 'column',
           bgcolor: theme => compact ? optionBPanelPalette[theme.palette.mode].soft : 'var(--panel2)' }}>

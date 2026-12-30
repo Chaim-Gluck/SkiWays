@@ -1,4 +1,6 @@
 import type { GraphEdge, GeoPoint } from '../types/domain';
+import { DEFAULT_PREFERENCES } from '../config/defaults';
+import { liftRide } from '../routing/cost';
 import { edgeClosureKeys, liftClosureKey, pisteClosureKey } from '../routing/closures';
 import { haversineM } from './geo';
 
@@ -184,14 +186,14 @@ export function terrainMetrics(selection: TerrainSelection) {
   for (const { color, kind, lengthM } of edges) {
     if (kind === 'piste' && color && color !== 'unknown' && color !== colors.at(-1) && lengthM >= CROSSING_M / 2) colors.push(color);
   }
+  const rides = selection.edge.kind === 'lift' ? edges.map(edge => liftRide(edge, DEFAULT_PREFERENCES.speeds)) : undefined;
   return {
     colors: colors.length || !selection.edge.color ? colors : [selection.edge.color],
     branches: selection.edges.filter(edge => !covered.has(edge)).reduce((sum, edge) => sum + edge.lengthM, 0) >= BRANCH_M,
     lengthM: edges.reduce((sum, edge) => sum + edge.lengthM, 0),
     start: edges[0].geometry[0]?.ele,
     finish: edges.at(-1)?.geometry.at(-1)?.ele,
-    rideSeconds: edges.every(edge => edge.rideSeconds != null)
-      ? edges.reduce((sum, edge) => sum + (edge.rideSeconds ?? 0), 0) : undefined,
+    ride: rides && { seconds: rides.reduce((sum, ride) => sum + ride.seconds, 0), estimated: rides.some(ride => ride.estimated) },
   };
 }
 

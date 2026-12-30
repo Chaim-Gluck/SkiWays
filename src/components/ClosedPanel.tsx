@@ -7,7 +7,6 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import Button from '@mui/material/Button';
 import Collapse from '@mui/material/Collapse';
-import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import IconButton from '@mui/material/IconButton';
@@ -28,7 +27,8 @@ import DownhillSkiingIcon from '@mui/icons-material/DownhillSkiing';
 import { bidiName } from '../utils/format';
 import type { ReactNode } from 'react';
 import { PisteDot } from './PisteColorMix';
-import { ClosureSign } from './ClosureSign';
+import { ClosureLeading } from './ClosureSign';
+import { ReportInfoSlot } from './reportInfoSlot';
 import { PlanDialog, PlanFeature, PlanRow, PlanRows } from './PlanSurfaces';
 import { optionBPanelPalette } from '../themeStyles';
 import { panelTabsSx } from './panelStyles';
@@ -57,6 +57,8 @@ interface Props {
   onLocate: (keys: readonly string[]) => void;
   liveStatusRefresh?: { refresh: () => void; busy: boolean };
   operatorReport?: ReactNode;
+  /** The phone's card header, for the report's (i). Without it the (i) sits in the tab row. */
+  infoSlot?: HTMLElement | null;
   reportedClosures?: readonly { id: string; name: string; kind: 'lift' | 'piste'; state?: string }[];
   localStatusTrial?: boolean;
   liveStatusApplied?: boolean;
@@ -93,13 +95,12 @@ function ClosurePickerDialog({
 }) {
   const { t, i18n } = useTranslation();
   const titleId = useId();
-  const helpId = useId();
   const [search, setSearch] = useState('');
   const normalize = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase(i18n.resolvedLanguage);
   const terms = normalize(search).trim().split(/\s+/);
   const matching = items.filter(item => terms.every(term => normalize(item.label).includes(term)));
   return (
-    <PlanDialog open id={titleId} title={t(kind === 'lift' ? 'closed.addLift' : 'closed.addRun')} onClose={onDone} descriptionId={helpId}>
+    <PlanDialog open id={titleId} title={t(kind === 'lift' ? 'closed.addLift' : 'closed.addRun')} onClose={onDone}>
       <Box sx={{ px: 1.75, pb: 1, pt: 0.5 }}>
         <TextField size="small" fullWidth type="search" autoComplete="off" value={search}
           onChange={event => setSearch(event.target.value)} label={kind === 'lift'
@@ -121,12 +122,6 @@ function ClosurePickerDialog({
           </List>
         ) : <Typography role="status" variant="body2" sx={{ py: 1.5 }}>{t('closed.noneLeft')}</Typography>}
       </DialogContent>
-      <DialogActions disableSpacing sx={{ display: 'grid', px: 1.75, gap: 0.75 }}>
-        <Typography id={helpId} variant="caption" color="text.secondary">
-          {t('closed.pickerHelp')}
-        </Typography>
-        <Button variant="contained" fullWidth onClick={onDone}>{t('common.done')}</Button>
-      </DialogActions>
     </PlanDialog>
   );
 }
@@ -141,7 +136,7 @@ function groupOf(key: string): 'lift' | 'piste' | 'other' {
 /** Switches between the resort report and the user's manual closures when live status is enabled. */
 export function ClosedPanel({
   closedKeys, resortName, closable, parts = NO_PARTS, openedKeys = NO_KEYS, openedParts = NO_PARTS, partlyOpened, onRemoveOpened, onClose, onReopen, onReopenAll, onLocate,
-  liveStatusRefresh, operatorReport,
+  liveStatusRefresh, operatorReport, infoSlot,
   reportedClosures = [], localStatusTrial = false, liveStatusApplied = false, waitingForLiveStatus = false,
 }: Props) {
   const { t, i18n } = useTranslation();
@@ -151,10 +146,11 @@ export function ClosedPanel({
   const operatorSummaryId = useId();
   const tabsId = useId();
   const tabsStart = useRef<HTMLDivElement>(null);
+  const [rowSlot, setRowSlot] = useState<HTMLElement | null>(null);
   const manualActive = !operatorReport || view === 'manual';
   const manualPanelId = `${tabsId}-manual-panel`;
   const reportPanelId = `${tabsId}-report-panel`;
-  const collapsibleOperatorSummary = !!(operatorReport || liveStatusRefresh) && reportedClosures.length > 0;
+  const collapsibleOperatorSummary = !!liveStatusRefresh && reportedClosures.length > 0;
   const closed = useMemo(() => new Set(closedKeys), [closedKeys]);
   const lifts = useMemo(() => closable.filter((i) => i.kind === 'lift'), [closable]);
   const runs = useMemo(() => closable.filter((i) => i.kind === 'piste'), [closable]);
@@ -194,7 +190,8 @@ export function ClosedPanel({
     return [...openedRows.map(({ key, keys, part }) => ({ key, keys, item: part, part: !!part && !!partlyOpened?.has(part.key), opened: true })), ...closures];
   }, [rows, openedRows, itemsByKey, partlyOpened]);
   const manualTotal = changes.length.toLocaleString(i18n.resolvedLanguage);
-  const appliedClosures = localStatusTrial && !waitingForLiveStatus && (!operatorReport || liveStatusApplied) && (
+  // The resort's own report already opens on what is closed.
+  const appliedClosures = localStatusTrial && !waitingForLiveStatus && !operatorReport && (
         <Box sx={{ mb: 0.75 }}>
           {collapsibleOperatorSummary ? (
             <Button
@@ -226,6 +223,8 @@ export function ClosedPanel({
           <div ref={tabsStart} />
           <Box sx={{
             position: 'sticky', top: 0, zIndex: 1, bgcolor: 'background.paper', pb: 0.75,
+            // The mobile sheet pads its scroller, and rows would show in that gap above the strip.
+            '@media (max-width: 820px)': { top: '-10px', mt: '-10px', pt: '10px' },
             display: 'flex', alignItems: 'center', gap: 0.5,
           }}>
             <Tabs aria-label={t('app.closed.title')} value={view} variant="fullWidth"
@@ -245,10 +244,11 @@ export function ClosedPanel({
                 {liveStatusRefresh.busy ? <CircularProgress size={16} color="inherit" aria-hidden /> : <RefreshIcon fontSize="small" />}
               </IconButton>
             )}
+            {/* Keeps its width on the other tab, so the tabs don't move. */}
+            {infoSlot === undefined && <Box ref={setRowSlot} sx={{ width: 44, flexShrink: 0 }} />}
           </Box>
           <Box id={reportPanelId} role="tabpanel" aria-labelledby={`${tabsId}-report`} hidden={manualActive} tabIndex={0}>
-            {operatorReport}
-            {appliedClosures}
+            <ReportInfoSlot value={manualActive ? null : infoSlot === undefined ? rowSlot : infoSlot}>{operatorReport}</ReportInfoSlot>
             <Typography variant="caption" sx={{ display: 'block', color: 'text.secondary', mt: 0.5 }}>
               {t('liveStatus.reportReadOnly')}
             </Typography>
@@ -296,7 +296,7 @@ export function ClosedPanel({
             const kind = !item ? undefined : item.kind === 'piste' ? t(`color.${item.color ?? 'unknown'}`)
               : item.liftType ? t(`liftType.${item.liftType}`) : t('closed.groupLifts');
             return (
-              <PlanRow compact key={key} leading={<ClosureSign opened={opened} />} label={<bdi>{name}</bdi>} trailing={false}
+              <PlanRow compact key={key} leading={<ClosureLeading kind={(item?.kind ?? groupOf(key)) === 'lift' ? 'lift' : 'piste'} sign={opened ? 'opened' : 'closed'} />} label={<bdi>{name}</bdi>} trailing={false}
                 detail={[t(opened ? 'closed.stateOpened' : 'closed.stateClosed'), part && t('closed.partOnly'), kind].filter(Boolean).join(' \u00b7 ')}
                 onClick={() => onLocate(keys)}
                 tools={<Button size="small" sx={[textActionSx, { minHeight: 44, me: 0.5, flexShrink: 0 }]}

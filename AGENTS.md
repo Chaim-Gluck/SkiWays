@@ -1918,6 +1918,10 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
   the *tagged* value is ever emitted — never a derived one, because baking our own estimate into
   `graph.json` would freeze it and silently override the speed settings. Our estimates were worth
   replacing: real÷estimated ride time ran median 0.82×, p10 0.50×, p90 2.16×.
+- **`liftRideTimes` in a resort override adds a reviewed time where OSM has none.** Mount Hermon's were timed
+  by a local skier (2026-12-30): its chairs run at 4 to 6 km/h, a third of our Alpine average. `estimated` marks
+  a figure taken from similar lifts there. Lift cards always show time, distance and rise; anything not
+  measured reads "~", to the nearest half minute, from the same `liftRide` the router uses.
 - **Per-type lift speeds are measured, not guessed; per-type waits are the opposite.** The speeds in
   `DEFAULT_SPEEDS.liftSpeedByType` are medians derived from those duration tags — re-derive them any
   time with `npm run probe:liftspeed`. Chairs were long set to 2.5 m/s, which is the **fixed-grip**
@@ -2988,12 +2992,15 @@ source behavior. The full source list never silently becomes a closure registry:
 explicitly reviewed identities can restrict, only with the separate switch enabled.
 Operator note rows attach by source ID within their own table and are not status items.
 Every managed resort report uses `src/components/ResortStatusReport.tsx`; a resort adapter
-supplies rows and text only, never its own layout. It has Area and Terrain pickers, then
-rows. Policy, retrieval time and coverage sit behind the (i), collapsed by default, while
+supplies rows and text only, never its own layout. It opens on **Closed**: lifts, then pistes, then what is
+announced for later, with the operator's reason (`madonnaTraining.ts`). **All** has the full list. Both keep
+the filters, because no rule can say when a list is too long; Closed starts with every area. Show, Area and Type
+share one row, then come the rows. Policy, retrieval time and coverage sit behind the (i), collapsed by default,
+in the card header on a phone and the tab row on a desktop (`reportInfoSlot.ts`), while
 errors and previous-report warnings always stay visible. Tapping a row opens its details.
 A reported closure that routes ignore says so on the row, with the reason in the details.
-Rows sort by lift or piste number, then by name; refreshes can change the upstream order. Keep the separate list of applied operator
-closures collapsed by default so the full report's item details are easy to find on first load.
+Rows sort by lift or piste number, then by name; refreshes can change the upstream order. Terrain "in
+preparation" is only counted in Closed: before opening it can be a whole resort.
 For partial openings, only a reviewed note plus a guarded graph boundary qualifies for
 a section-specific restriction; otherwise the local trial avoids the matched feature.
 Map a reported final-section opening only with a reviewed open feeder at a guarded

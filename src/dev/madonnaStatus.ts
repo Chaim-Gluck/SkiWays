@@ -167,10 +167,10 @@ export function madonnaReading(row: MadonnaRow): {
 }
 
 const TRAINING_NOTE = new RegExp(String.raw`^(\d{1,2})/(\d{1,2})(?:\s+(\d{1,2})[.:](\d{2})\s*[-\u2013]\s*(\d{1,2})[.:](\d{2}))?`
-  + String.raw`\s+(?:(?:parte|tratto)\s+(alta|iniziale|bassa|finale)\s+)?chius[oa]\s+per\s+(?:allenament[oi]|gar[ae])$`, 'i');
+  + String.raw`\s+(?:(?:parte|tratto)\s+(alta|iniziale|bassa|finale)\s+)?chius[oa]\s+per\s+(allenament[oi]|gar[ae])$`, 'i');
 
 /** "30/12 7.30-13.30 PARTE BASSA CHIUSA PER ALLENAMENTO": the day may be ahead, and no hours means all day. */
-function trainingNote(row: MadonnaRow, retrievedAt: string) {
+export function trainingNote(row: MadonnaRow, retrievedAt: string) {
   if (row.kind !== 'piste' || !row.note || row.missing) return null;
   const match = TRAINING_NOTE.exec(row.note.trim());
   const retrieved = fetchedTimestamp(retrievedAt);
@@ -189,7 +189,7 @@ function trainingNote(row: MadonnaRow, retrievedAt: string) {
   const end = allDay ? at(nearest, 23, 59, 59) : at(nearest, Number(match[5]), Number(match[6]));
   if (start === null || end === null || start >= end) return null;
   const part = match[7]?.toLowerCase();
-  return { start, end, part: !part ? null : part === 'alta' || part === 'iniziale' ? 'upper' as const : 'lower' as const };
+  return { start, end, allDay, race: /^gar/i.test(match[8]), part: !part ? null : part === 'alta' || part === 'iniziale' ? 'upper' as const : 'lower' as const };
 }
 
 /** The row as it stands now. Outside its hours a training note says nothing; inside them it is a closure. */
