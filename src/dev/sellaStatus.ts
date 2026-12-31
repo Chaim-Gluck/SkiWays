@@ -23,6 +23,8 @@ export interface SellaRow {
   ref: string | null;
   status: 'open' | 'closed' | 'unknown';
   recordChangedAt: string | null;
+  /** Lifts only: today's hours in the published season timetable. */
+  hours: string | null;
 }
 
 export interface SellaPreview {
@@ -70,16 +72,18 @@ export function readSellaPreview(value: unknown): SellaPreview {
     const kind = row?.kind;
     const status = row?.status;
     const recordChangedAt = sellaTimestamp(row?.recordChangedAt);
+    // A server from before hours were read leaves them out.
+    const hours = row?.hours == null ? null : sellaText(row.hours, 40);
     if (typeof id !== 'string' || !sector || !name || seen.has(id)
         || (kind !== 'lift' && kind !== 'slope')
         || !new RegExp(`^urn:odhactivitypoi:dss:${kind}:${sector[0]}_[0-9]{1,16}$`).test(id)
-        || (row?.ref !== null && !ref)
+        || (row?.ref !== null && !ref) || (row?.hours != null && !hours)
         || (status !== 'open' && status !== 'closed' && status !== 'unknown')
         || (row?.recordChangedAt !== null && (!recordChangedAt || recordChangedAt > retrievedAt))) {
       throw new SellaDataError('Invalid Sella status row');
     }
     seen.add(id);
-    return { id, sector, name, ref, kind, status, recordChangedAt };
+    return { id, sector, name, ref, kind, status, recordChangedAt, hours };
   });
   return { rows, retrievedAt, omitted };
 }

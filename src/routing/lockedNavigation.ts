@@ -3,6 +3,7 @@ import type { PisteColor, Route, TextRef } from '../types/domain';
 import { haversineM } from '../utils/geo';
 import { nextStep, remainingStats, snapToRoute, type RoutePath, type Snap } from './navigation';
 import { isUsableVoiceSample, maneuverLeadM, MAX_VOICE_FIX_AGE_MS, plainStepName, stepAction, voiceCueAt } from './navigationVoice';
+import { closingCue, upcomingClosing, type ClosingStop } from './closingAhead';
 import type { LockedPreviewOptions, PreviewProgress } from './lockedPreview';
 
 export type LockedReason = 'waiting' | 'guiding' | 'offRoute' | 'needsReview' | 'arrived';
@@ -19,6 +20,8 @@ export interface LockedTrip {
   voice: boolean;
   blocked: boolean;
   expiresAt: number | null;
+  /** Lifts with known hours, so a tight one is also announced with the screen off. */
+  closings?: readonly ClosingStop[];
   preview?: LockedPreviewOptions;
   text: Record<string, string>;
 }
@@ -131,6 +134,7 @@ export function createLockedNavigator(trip: LockedTrip) {
   let lastSnap: Snap | null = null;
   let lastSnapAt = 0;
   let arrived = false;
+  const announced = new Set<number>();
   return (position: LivePosition | null, now: number, blocked: boolean, expiresAt: number | null): LockedReading => {
     const report = (reason: LockedReason, snap: Snap | null, message?: TextRef): LockedReading => {
       if (!message && reason !== lastReason && (reason === 'offRoute' || reason === 'needsReview' || reason === 'waiting')) {
@@ -172,7 +176,14 @@ export function createLockedNavigator(trip: LockedTrip) {
       return report('guiding', snap, { key: 'nav.android.waypointReached', params: { name: stop.name } });
     }
     const cue = voiceCueAt(sample, lastCue);
-    if (!cue) return report('guiding', snap);
+    if (!cue) {
+      const ahead = trip.closings && trip.legs && upcomingClosing(trip.closings, trip.legs, snap.leg,
+        remainingStats({ legs: trip.legs }, trip.path, snap).timeS, now);
+      const message = ahead && !announced.has(ahead.stop.leg) ? closingCue(ahead) : null;
+      if (!ahead || !message) return report('guiding', snap);
+      announced.add(ahead.stop.leg);
+      return report('guiding', snap, message);
+    }
     if (cue.atLeg === Infinity && stop) return report('guiding', snap);
     lastCue = cue.atLeg;
     arrived = cue.atLeg === Infinity;

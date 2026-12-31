@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
+import type { TextRef } from '../types/domain';
 import type { RoutePath } from '../routing/navigation';
 import {
   chooseLocalVoice, isUsableVoiceSample, MAX_VOICE_FIX_AGE_MS, voiceCueAt, type VoiceSample,
@@ -23,7 +24,10 @@ export function useNavigationVoice(
   language: string,
   t: TFunction,
   notify: (text: string, severity: 'warning') => void,
+  /** Something to say once, in a gap between directions. */
+  announcement: { id: string; message: TextRef } | null = null,
 ) {
+  const announced = useRef(new Set<string>());
   const [armed, setArmed] = useState<{ mode: typeof mode; language: string; voice: VoiceChoice } | null>(null);
   const active = !!path;
   const voice = active && preferred && armed?.mode === mode && armed.language === language ? armed.voice : null;
@@ -224,11 +228,14 @@ export function useNavigationVoice(
       mode === 'preview' ? 'preview-progress' : 'progress');
     if (cue) {
       speak(tr(t, cue.message), voice, cue.atLeg);
+    } else if (announcement && !speech.current && !announced.current.has(announcement.id)) {
+      announced.current.add(announcement.id);
+      speak(tr(t, announcement.message), voice);
     }
     const untilStale = sample.position.ts + MAX_VOICE_FIX_AGE_MS - now;
     const timer = window.setTimeout(cancel, untilStale);
     return () => window.clearTimeout(timer);
-  }, [path, sample, mode, voice, ready, pageVisible, finishedJumps, cancel, confirm, speak, t]);
+  }, [path, sample, mode, voice, ready, pageVisible, finishedJumps, cancel, confirm, speak, t, announcement]);
 
   const status: NavigationVoiceStatus = !preferred ? 'off' : !voice ? 'retry' : ready ? 'ready' : 'starting';
   return { status, activate, disable, restartPreview };

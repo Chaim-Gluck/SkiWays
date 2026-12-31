@@ -34,6 +34,8 @@ export interface StatusReportRow {
   reason?: string;
   /** A reported restriction that routes ignore. Shown on the row; the reason belongs in the details. */
   notApplied?: boolean;
+  /** How many entries of the report this row stands for, when more than one. */
+  times?: number;
   details: ReactNode;
 }
 
@@ -124,7 +126,7 @@ export function ResortStatusReport({ areas, rows, busy, warning, placeholder, in
   const shown = view === 'all' ? rows?.filter(row => row.area === area && row.kind === kind).sort(byReportOrder) : undefined;
   const closures = rows?.filter(row => row.closure && (area === ANY || row.area === area) && (kind === ANY || row.kind === kind)).sort(byReportOrder);
   const detail = rows?.find(row => row.id === detailId);
-  const label = (row: StatusReportRow) => [row.ref, row.name].filter(Boolean).join(' \u00b7 ');
+  const label = (row: StatusReportRow) => [row.ref, row.name].filter(Boolean).join(' \u00b7 ') + (row.times ? ` \u00d7${row.times}` : '');
   const closeDetail = () => setDetailId(null);
   const infoSlot = useContext(ReportInfoSlot);
   const infoPanel = useRef<HTMLDivElement>(null);
@@ -197,7 +199,7 @@ export function ResortStatusReport({ areas, rows, busy, warning, placeholder, in
               {detail.reason && <PlanRow label={detail.reason} />}
               {updated && <PlanRow label={updated} />}
             </PlanRows>
-            <Box sx={{ display: 'grid', gap: 0.5, fontSize: '0.75rem', lineHeight: 1.45, color: 'text.secondary' }}>{detail.details}</Box>
+            <Box sx={{ display: 'grid', gap: 0.5, fontSize: '0.75rem', lineHeight: 1.45, color: 'text.secondary' }}>{detail.details}{detail.times && <span>{t('statusReport.times', { count: detail.times })}</span>}</Box>
           </DialogContent>
         </PlanDialog>
       )}

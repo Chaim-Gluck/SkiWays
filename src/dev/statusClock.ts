@@ -10,15 +10,17 @@ export interface WallTime {
 }
 
 // Keep Intl lazy so DEV-only consumers can disappear from production.
-let romeClock: Intl.DateTimeFormat | undefined;
+const clocks = new Map<string, Intl.DateTimeFormat>();
 
-export function wallAt(ms: number): WallTime {
-  romeClock ??= new Intl.DateTimeFormat('en-GB', {
-    timeZone: ROME_TIME_ZONE,
+/** The clock on the wall at the resort. Rome's serves the whole Alps. */
+export function wallAt(ms: number, timeZone = ROME_TIME_ZONE): WallTime {
+  const clock = clocks.get(timeZone) ?? new Intl.DateTimeFormat('en-GB', {
+    timeZone,
     year: 'numeric', month: '2-digit', day: '2-digit',
     hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
   });
-  const parts = Object.fromEntries(romeClock.formatToParts(ms).map(part => [part.type, part.value]));
+  clocks.set(timeZone, clock);
+  const parts = Object.fromEntries(clock.formatToParts(ms).map(part => [part.type, part.value]));
   return {
     year: Number(parts.year), month: Number(parts.month), day: Number(parts.day),
     hour: Number(parts.hour), minute: Number(parts.minute), second: Number(parts.second),
@@ -33,7 +35,7 @@ export function sameDay(a: WallTime, b: WallTime): boolean {
   return a.year === b.year && a.month === b.month && a.day === b.day;
 }
 
-export function resolveRomeTime(time: WallTime): number | null {
+export function resolveWallTime(time: WallTime, timeZone = ROME_TIME_ZONE): number | null {
   const naive = wallAsUTC(time);
   const date = new Date(naive);
   if (!Number.isFinite(naive) || date.getUTCFullYear() !== time.year
@@ -44,16 +46,16 @@ export function resolveRomeTime(time: WallTime): number | null {
   // Round-trip both sides of DST: neither a spring gap nor an autumn fold is guessed.
   const offsets = new Set([-36, 0, 36].map(hours => {
     const sample = naive + hours * 3_600_000;
-    return wallAsUTC(wallAt(sample)) - sample;
+    return wallAsUTC(wallAt(sample, timeZone)) - sample;
   }));
   const candidates = [...offsets].map(offset => naive - offset)
-    .filter(candidate => wallAsUTC(wallAt(candidate)) === naive);
+    .filter(candidate => wallAsUTC(wallAt(candidate, timeZone)) === naive);
   return candidates.length === 1 ? candidates[0] : null;
 }
 
 export function romeDayEnd(day: WallTime): number | null {
   const next = new Date(Date.UTC(day.year, day.month - 1, day.day + 1));
-  return resolveRomeTime({
+  return resolveWallTime({
     year: next.getUTCFullYear(), month: next.getUTCMonth() + 1, day: next.getUTCDate(),
     hour: 0, minute: 0, second: 0,
   });

@@ -15,6 +15,8 @@ export interface ListedResort {
   resortId: string;
   sourceId: string;
   areas: ListedAreas;
+  /** Only for a resort outside the Alps' time. */
+  timeZone?: string;
   /** Named in the report wherever the operator's terms require it. */
   credit: string;
   sourcePage: string;
@@ -42,7 +44,7 @@ export function createListedAssessor(resort: ListedResort) {
   return (snapshot: ListedPreview | null, graph: ResortGraph | null, now: number): ListedAssessment => {
     if (!snapshot) return EMPTY_LISTED_ASSESSMENT;
     const fetchedAt = fetchedTimestamp(snapshot.retrievedAt);
-    const life = listedReportLife(snapshot);
+    const life = listedReportLife(snapshot, resort.timeZone);
     const validUntil = life?.validUntil ?? null;
     const reason = fetchedAt === null || !life || !Number.isFinite(now) ? 'invalid-time' : fetchedAt > now ? 'future-time'
       : now >= life.validUntil ? 'different-day' : 'ready';

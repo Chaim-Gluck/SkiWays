@@ -20,13 +20,13 @@ const now = Date.parse(retrieved);
 const review = (suffix: string, status: SellaRow['status'] = 'closed'): SellaRow => {
   const entry = SELLA_REVIEWED.find(row => row.source.id.endsWith(`:${suffix}`));
   assert(entry, suffix);
-  return { ...entry.source, status, recordChangedAt: null };
+  return { ...entry.source, status, recordChangedAt: null, hours: null };
 };
 const report = (rows: SellaRow[], retrievedAt = retrieved): SellaPreview => ({ retrievedAt, rows, omitted: 0 });
 const resolve = (rows: SellaRow[], terrain = graph) => assessSellaRouting(report(rows), terrain, now);
 
 test('all reviewed extents resolve, and only records for the same terrain share edges', () => {
-  const rows = SELLA_REVIEWED.map(entry => ({ ...entry.source, status: 'closed' as const, recordChangedAt: null }));
+  const rows = SELLA_REVIEWED.map(entry => ({ ...entry.source, status: 'closed' as const, recordChangedAt: null, hours: null }));
   assert.equal(new Set(rows.map(row => row.id)).size, rows.length);
   const summary = resolve(rows);
   assert.equal(summary.reason, 'ready');
@@ -151,7 +151,7 @@ test('the two Bamby chairs can report opposite status without sharing edges', ()
 test('unreviewed, conflicting and changed source rows do not create closures or open evidence', () => {
   const unreviewed: SellaRow = {
     id: 'urn:odhactivitypoi:dss:lift:4_28366637', sector: '4/4a', kind: 'lift', name: 'Piz Seteur 2',
-    ref: '46', status: 'closed', recordChangedAt: null,
+    ref: '46', status: 'closed', recordChangedAt: null, hours: null,
   };
   const signed = review('4_185959');
   const conflict = review('4_397');

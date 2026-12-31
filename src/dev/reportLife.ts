@@ -1,4 +1,4 @@
-import { resolveRomeTime, sameDay, wallAt, type WallTime } from './statusClock.ts';
+import { resolveWallTime, ROME_TIME_ZONE, sameDay, wallAt, type WallTime } from './statusClock.ts';
 
 /**
  * How long an operator report counts. A ski day runs from one opening to the next, not midnight to
@@ -14,21 +14,21 @@ export interface ReportLife {
 export interface OpeningTime { hour: number; minute: number }
 export const DEFAULT_OPENING: OpeningTime = { hour: 8, minute: 30 };
 
-const openingOn = (day: WallTime, offset: number, { hour, minute }: OpeningTime) => {
+const openingOn = (day: WallTime, offset: number, { hour, minute }: OpeningTime, timeZone: string) => {
   const date = new Date(Date.UTC(day.year, day.month - 1, day.day + offset));
-  return resolveRomeTime({
+  return resolveWallTime({
     year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate(), hour, minute, second: 0,
-  });
+  }, timeZone);
 };
 
-export function reportLife(observedAt: number, opening: OpeningTime = DEFAULT_OPENING): ReportLife | null {
+export function reportLife(observedAt: number, opening: OpeningTime = DEFAULT_OPENING, timeZone = ROME_TIME_ZONE): ReportLife | null {
   if (!Number.isFinite(observedAt)) return null;
-  const day = wallAt(observedAt);
-  const today = openingOn(day, 0, opening);
+  const day = wallAt(observedAt, timeZone);
+  const today = openingOn(day, 0, opening, timeZone);
   if (today === null) return null;
   const first = observedAt < today ? 0 : 1;
-  const freshUntil = openingOn(day, first, opening);
-  const validUntil = openingOn(day, first + 1, opening);
+  const freshUntil = openingOn(day, first, opening, timeZone);
+  const validUntil = openingOn(day, first + 1, opening, timeZone);
   return freshUntil === null || validUntil === null ? null : { freshUntil, validUntil };
 }
 
@@ -39,10 +39,10 @@ const SETTLED_FOR_MS = 3 * 60 * 60_000;
  * May a route search use this report without asking for a newer one? By 10:00 the morning's openings
  * are settled, so a later report from today serves for hours. Starting navigation checks again anyway.
  */
-export function settledReport(fetchedAt: number | null, now: number): boolean {
+export function settledReport(fetchedAt: number | null, now: number, timeZone = ROME_TIME_ZONE): boolean {
   if (fetchedAt === null || !Number.isFinite(fetchedAt) || fetchedAt > now || now - fetchedAt >= SETTLED_FOR_MS) return false;
-  const fetched = wallAt(fetchedAt);
-  return fetched.hour >= SETTLED_HOUR && sameDay(fetched, wallAt(now));
+  const fetched = wallAt(fetchedAt, timeZone);
+  return fetched.hour >= SETTLED_HOUR && sameDay(fetched, wallAt(now, timeZone));
 }
 
 /** The first opening after now. Until then today's closures hold; what opens after it isn't known yet. */

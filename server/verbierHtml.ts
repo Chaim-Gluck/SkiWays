@@ -1,5 +1,5 @@
 import { ListedDataError, readListedPreview, type ListedPreview, type ListedRow, type ListedState } from '../src/dev/listedStatus.ts';
-import { resolveRomeTime } from '../src/dev/statusClock.ts';
+import { resolveWallTime } from '../src/dev/statusClock.ts';
 import { attr, elements, has, pageElements, slug, text, type Element } from './htmlTools.ts';
 
 const AREAS = [
@@ -14,7 +14,7 @@ function updatedAt(all: readonly Element[], retrievedAt: string): string | null 
   const match = labels.map(value => /^Last update (\d{2})\.(\d{2})\.(\d{4}) (\d{2}):(\d{2})$/.exec(value)).find(Boolean);
   if (!match) return null;
   const [day, month, year, hour, minute] = match.slice(1).map(Number);
-  const at = resolveRomeTime({ year, month, day, hour, minute, second: 0 });
+  const at = resolveWallTime({ year, month, day, hour, minute, second: 0 });
   return at === null || at > Date.parse(retrievedAt) ? null : new Date(at).toISOString();
 }
 

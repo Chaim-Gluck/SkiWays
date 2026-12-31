@@ -15,7 +15,7 @@ const ADAPTERS = new Map(LISTED_RESORTS.map(resort => {
   const read = (value: unknown) => readListedPreview(value, resort.areas);
   const source: DevStatusSource<ListedPreview> = {
     resortId: resort.resortId, isDataError, retainMissing: next => next,
-    freshUntil: snapshot => listedReportLife(snapshot)?.freshUntil ?? null,
+    freshUntil: snapshot => listedReportLife(snapshot, resort.timeZone)?.freshUntil ?? null,
     load: signal => import.meta.env.DEV
       ? requestStatusPreview(LISTED_PILOT_PATH + resort.resortId, signal, read, isDataError)
       : requestStatusPreview(LISTED_STATUS_PATH + resort.resortId, signal, read, isDataError,

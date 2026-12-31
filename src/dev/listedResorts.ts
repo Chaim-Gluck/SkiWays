@@ -1,5 +1,6 @@
 import type { ListedResort } from './listedAssessment.ts';
 import { ARLBERG_REVIEWED } from './arlbergReviewed.ts';
+import { GUDAURI_REVIEWED } from './gudauriReviewed.ts';
 import { MONTEROSA_REVIEWED } from './monterosaReviewed.ts';
 import { SOELDEN_REVIEWED } from './soeldenReviewed.ts';
 import { TONALE_REVIEWED } from './tonaleReviewed.ts';
@@ -68,6 +69,15 @@ export const LISTED_RESORTS: readonly ListedResort[] = [
     credit: 'Monterosa Ski',
     sourcePage: 'https://monterosaski.eu/en/in-tempo-reale/skirama/monterosa-ski-3-valli',
     reviewed: MONTEROSA_REVIEWED,
+  },
+  {
+    resortId: 'gudauri',
+    sourceId: 'gudauri-live',
+    areas: [{ id: 'gudauri', name: 'Gudauri' }],
+    timeZone: 'Asia/Tbilisi',
+    credit: 'Mountain Trails Agency',
+    sourcePage: 'https://mta.ski/en/resorts/gudauri-kobi',
+    reviewed: GUDAURI_REVIEWED,
   },
 ];
 

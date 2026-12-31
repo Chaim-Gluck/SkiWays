@@ -32,6 +32,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import VolumeOffIcon from '@mui/icons-material/VolumeOff';
 import VolumeUpIcon from '@mui/icons-material/VolumeUp';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
+import ScheduleIcon from '@mui/icons-material/Schedule';
 import HourglassEmptyIcon from '@mui/icons-material/HourglassEmpty';
 import GpsNotFixedIcon from '@mui/icons-material/GpsNotFixed';
 import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined';
@@ -76,6 +77,8 @@ interface Props {
     openMenu: (anchor: HTMLElement) => void;
     restartPreview: () => void;
   };
+  /** A lift ahead the skier may miss. */
+  closing?: { title: string; detail?: string; missed: boolean; onDismiss: () => void };
   onExit: () => void;
   onReviewRoute?: () => void;
   onReroute: () => void;
@@ -213,7 +216,7 @@ function StepBadge({ step, big, inline }: { step?: DisplayStep; big?: boolean; i
 
 export function NavOverlay({
   step, legKind, remaining, etaClock, speedMps, offRoute, waiting, voice, onExit, onReroute, sim, nativePreview,
-  arrived, destinationLabel, routeWarning, rerouting = false, canReroute = true, rerouteUnavailable, onReviewRoute,
+  arrived, destinationLabel, routeWarning, rerouting = false, canReroute = true, rerouteUnavailable, onReviewRoute, closing,
 }: Props) {
   const { t, i18n } = useTranslation();
   // The bottom bar is pinned to the physical corners in EVERY language (see the split-corner
@@ -350,12 +353,12 @@ export function NavOverlay({
           '@media (min-width: 821px)': { px: '260px' },
         }}
       >
+        {/* Measured as one block, so the map's own buttons also clear the closing notice. */}
+        <Box ref={bannerRef} sx={{ width: '100%', maxWidth: 620, '@media (min-width: 821px)': { maxWidth: 460 } }}>
         <Paper
-          ref={bannerRef}
           elevation={8}
           sx={{
-            pointerEvents: 'auto', width: '100%', maxWidth: 620,
-            '@media (min-width: 821px)': { maxWidth: 460 },
+            pointerEvents: 'auto', width: '100%',
             borderRadius: 3, overflow: 'hidden', border: NAV_BAR_LINE,
             bgcolor: reviewRequired || (offRoute && !rerouting) ? '#8d252c' : NAV_BAR_BG,
             color: '#fff',
@@ -437,6 +440,24 @@ export function NavOverlay({
             )}
           </Box>
         </Paper>
+        {closing && active && (
+          <Paper elevation={6} role="status" sx={{
+            pointerEvents: 'auto', mt: 0.75, display: 'flex', alignItems: 'center', gap: 1, borderRadius: 2.5,
+            paddingInlineStart: 1.25, bgcolor: closing.missed ? '#431d22' : '#3a2e14', color: '#fff',
+            border: `1px solid ${closing.missed ? '#a3434b' : '#8a6a1f'}`,
+            '& .closing-title, & > svg:first-of-type': { color: closing.missed ? '#ffb3b3' : '#ffd166' },
+          }}>
+            <ScheduleIcon aria-hidden sx={{ fontSize: 18, flexShrink: 0 }} />
+            <Typography component="div" variant="body2" sx={{ flex: 1, minWidth: 0, py: 0.75, lineHeight: 1.35, overflowWrap: 'anywhere' }}>
+              <Box component="span" className="closing-title" sx={{ fontWeight: 800 }}>{closing.title}</Box>
+              {closing.detail && <Box component="span"> · {closing.detail}</Box>}
+            </Typography>
+            <IconButton aria-label={t('common.dismiss')} onClick={closing.onDismiss} sx={{ ...NAV_ICON_SX, width: 40, height: 40, flexShrink: 0 }}>
+              <CloseIcon sx={{ fontSize: 18 }} />
+            </IconButton>
+          </Paper>
+        )}
+        </Box>
 
         {/* Non-dismissable: a simulated position must never be mistakable for a real one. */}
         {preview && (

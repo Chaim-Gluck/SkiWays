@@ -2,7 +2,7 @@ import { Fragment, lazy, Suspense, useCallback, useEffect, useEffectEvent, useId
 import { useTranslation } from 'react-i18next';
 import { useLanguage } from './i18n/language-context';
 import { tr } from './utils/text';
-import { bidiName, fmtClock, fmtDistance, fmtDuration, nameWithoutHeight } from './utils/format';
+import { bidiName, fmtClock, fmtClockIn, fmtDistance, fmtDuration, nameWithoutHeight } from './utils/format';
 import { liftText } from './utils/liftText';
 import { pointNameForNode } from './utils/pointNames';
 import { pointPisteColors } from './utils/pointPisteColors';
@@ -126,6 +126,9 @@ import { useNavigationVoice } from './hooks/useNavigationVoice';
 import { useAndroidTrip } from './hooks/useAndroidTrip';
 import { AndroidNavigation, AndroidVersion, androidWebOrigin, isAndroidApp, onSharedLink, shareOnAndroid, type AndroidAppVersion } from './native/android';
 import { createLockedTrip } from './native/lockedTrip';
+import { closingCue, upcomingClosing } from './routing/closingAhead';
+import { closingStops, hoursOf, planBeforeClosing, reportedLiftHours, routeClosing, withReportedHours, type RouteClosing } from './routing/liftClosing';
+import { LateStartDialog, type ClosingInfo } from './components/LiftClosing';
 import { voiceCueAt, type VoiceSample } from './routing/navigationVoice';
 import { NavOverlay, type SimulatedPosition } from './components/NavOverlay';
 import { LiveStatusNotice } from './components/LiveStatusNotice';
@@ -614,6 +617,11 @@ export default function App() {
   const wantsManagedStatus = wantsLiveStatus || wantsSellaStatus || wantsListedStatus;
   const managedStatusApplied = wantsManagedStatus && statusTrial.usableReport;
   const statusAssessment: TrialAssessment = statusTrial.assessment;
+  const liftHours = useMemo(() => reportedLiftHours(statusTrial.enabled && statusTrial.usableReport ? statusAssessment.reviewedItems : []),
+    [statusAssessment, statusTrial.enabled, statusTrial.usableReport]);
+  const resortZone = getResort(resortId)?.timezone ?? 'Europe/Rome';
+  const [lateStart, setLateStart] = useState<RouteClosing | null>(null);
+  const [dismissedClosing, setDismissedClosing] = useState<string | null>(null);
   const openEvidence = useMemo(() => trialOpenEvidence(statusAssessment, managedStatusApplied),
     [statusAssessment, managedStatusApplied]);
   const waitingForLiveStatus = wantsManagedStatus && !statusTrial.error
@@ -785,6 +793,14 @@ export default function App() {
     return m;
   }, [plannerGraph]);
 
+  const stopsFor = (route: Route, at: number, edges = edgeMap) => closingStops(route, edges, liftHours, prefs.speeds,
+    route.stats.timingMode === 'arrive_by' ? Date.parse(route.stats.startTime ?? '') : at, resortZone);
+  const closingInfo: ClosingInfo = {
+    timeZone: resortZone, now: statusTrial.now,
+    of: route => routeClosing(route, stopsFor(route, statusTrial.now), statusTrial.now),
+    known: id => !!hoursOf(edgeMap.get(id), liftHours),
+  };
+
   const pointFor = (nodeId: string | null): LonLat | null => {
     if (!nodeId) return null;
     const n = nodeMap.get(nodeId);
@@ -864,7 +880,8 @@ export default function App() {
     route: Route, routeEdges = edgeMap, routeNodes = nodeMap, fromPreview = false,
   ) => {
     if (!isAndroidApp || (!fromPreview && (previewMode || simPos))) return;
-    const trip = createLockedTrip(route, routeEdges, routeNodes, language, voiceGuidance, androidRouteExpiry(route));
+    const trip = createLockedTrip(route, routeEdges, routeNodes, language, voiceGuidance, androidRouteExpiry(route),
+      stopsFor(route, Date.now(), routeEdges));
     if (trip) startAndroidTrip(route, trip);
     else {
       stopAndroidTrip();
@@ -1014,8 +1031,35 @@ export default function App() {
     };
   }, [navData, navRoute, voicePath, rerouting, navNeedsReview, previewMode, simPos, live.tracking, live.position, edgeMap,
     openEvidence.skiOuts, openEvidence.pisteAccess]);
+  const navStops = useMemo(() => navRoute && !previewMode
+    ? closingStops(navRoute, edgeMap, liftHours, prefs.speeds, statusTrial.now, resortZone) : [],
+  [navRoute, previewMode, edgeMap, liftHours, prefs.speeds, statusTrial.now, resortZone]);
+  const closingAhead = navRoute && navData && !navData.offRoute && !navNeedsReview
+    ? upcomingClosing(navStops, navRoute.legs, navData.legIndex, navData.rem.timeS, statusTrial.now) : null;
+  const closingId = closingAhead && `${closingAhead.stop.name}|${closingAhead.stop.closesAt}`;
+  const closingMinutes = closingAhead && Math.floor(closingAhead.leftMs / 60_000);
+  const closingAnnouncement = useMemo(() => {
+    const message = closingCue(closingAhead);
+    return closingId && message ? { id: closingId, message } : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [closingId, closingMinutes]);
+  const closingNotice = closingAhead && dismissedClosing !== `${closingId}|${closingAhead.missed}` ? (() => {
+    const { stop, leftMs, needMs, missed, more } = closingAhead;
+    // The card above already names the lift when it comes next.
+    const next = navData?.step.next;
+    const name = next?.kind === 'lift' && next.fromLeg <= stop.leg && stop.leg <= next.toLeg ? '' : bidiName(stop.name);
+    const closed = leftMs <= 0;
+    const whole = (minutes: number) => fmtDuration(minutes * 60).replace(/ /g, '\u00a0');
+    const time = closed ? fmtClockIn(stop.closesAt, resortZone) : whole(Math.floor(leftMs / 60_000));
+    return {
+      title: t(`closing.${closed ? 'aheadClosed' : 'ahead'}${name ? 'Named' : ''}`, { name, time }),
+      detail: [!closed && t('closing.need', { time: whole(Math.ceil(needMs / 60_000)) }), more > 0 && t('closing.more', { count: more })]
+        .filter(Boolean).join(' \u00b7 ') || undefined,
+      missed, onDismiss: () => setDismissedClosing(`${closingId}|${missed}`),
+    };
+  })() : undefined;
   const navVoice = useNavigationVoice(voicePath, voiceSample, previewMode ? 'preview' : 'live',
-    voiceGuidance && !androidLive && !nativePreview, language, t, notify);
+    voiceGuidance && !androidLive && !nativePreview, language, t, notify, closingAnnouncement);
   const voiceStatus = nativePreview
     ? !voiceGuidance ? 'off' : previewReading?.active ? previewReading.voiceStatus : 'ready'
     : androidLive ? voiceGuidance ? androidReading?.voiceStatus ?? 'starting' : 'off' : navVoice.status;
@@ -1116,7 +1160,9 @@ export default function App() {
     }
   };
 
-  const startNav = () => {
+  const startNav = () => beginNav(false);
+  const beginNav = (evenIfLate: boolean) => {
+    setLateStart(null);
     if (!selected || !plannerGraph) {
       notify(t('app.notice.navNoRoute'), 'warning');
       return;
@@ -1127,7 +1173,13 @@ export default function App() {
       ? [...context.closedKeys, ...unsupportedOpenings(context.openEvidence.open).map(id => `edge:${id}`)]
       : context.closedKeys;
     const current = openingUnverified ? null
-      : routeForNavigation(plannerGraph, prefs, selected, closedKeys, new Date(context.at));
+      : routeForNavigation(withReportedHours(plannerGraph, liftHours), prefs, selected, closedKeys, new Date(context.at));
+    const late = current && !evenIfLate ? routeClosing(current, stopsFor(current, context.at), context.at) : null;
+    if (late?.state === 'late') {
+      setLateStart(late);
+      return;
+    }
+    setDismissedClosing(null);
     if (!current) {
       notify(t('statusTrial.routeChanged'), 'warning');
       setPlan(null);
@@ -1265,20 +1317,22 @@ export default function App() {
     const context = planningContext('now');
     const passed = previewMode ? navData?.passed ?? 0
       : waypointProgress.current?.route === navRoute ? waypointProgress.current.passed : 0;
-    const result = planItinerary(plannerGraph, {
+    const search = (missed: readonly string[] = []) => planItinerary(withReportedHours(plannerGraph, liftHours), {
       resortId,
       fromNodeId: near.id,
       toNodeId: destination,
       timing: { mode: 'now' },
       prefs,
-      closedKeys: [...context.closedKeys, ...unsupportedOpenings(context.openEvidence.open).map(id => `edge:${id}`)],
-    }, navRoute?.waypoints?.slice(passed).map(stop => stop.nodeId) ?? []);
+      closedKeys: [...context.closedKeys, ...[...unsupportedOpenings(context.openEvidence.open), ...missed].map(id => `edge:${id}`)],
+    }, navRoute?.waypoints?.slice(passed).map(stop => stop.nodeId) ?? [], new Date(context.at));
+    const result = planBeforeClosing(search(), edgeMap, liftHours, context.at, resortZone, route => stopsFor(route, context.at), search);
     if (result.error || !result.routes.length) {
       notify(context.hasOperatorClosures ? t('statusTrial.noRoute')
         : result.error ? tr(t, result.error) : t('app.notice.navNoRouteHere'), 'warning');
       return;
     }
-    const routes = result.routes.map(route => stampRoute(route, context));
+    const isLate = (route: Route) => Number(routeClosing(route, stopsFor(route, context.at), context.at)?.state === 'late');
+    const routes = result.routes.map(route => stampRoute(route, context)).sort((a, b) => isLate(a) - isLate(b));
     planStatusSignature.current = context.signature;
     setPlan({ ...result, routes });
     setPlanTimingMode('now');
@@ -1818,10 +1872,9 @@ export default function App() {
     const constraints = unchangedDescentSections(descentSections.current, [fromId, ...via, toId]);
     const closedKeys = exact || constraints ? [...context.closedKeys,
       ...unsupportedOpenings(context.openEvidence.open).map(id => `edge:${id}`)] : context.closedKeys;
-    const replay = exact && routeForNavigation(plannerGraph, prefs, exact, closedKeys, now);
-    const result: PlanResult = exact
-      ? replay ? { routes: [replay] } : { routes: [], error: { key: 'longest.runUnavailable' } }
-      : planItinerary(plannerGraph, {
+    const planningGraph = withReportedHours(plannerGraph, liftHours);
+    const replay = exact && routeForNavigation(planningGraph, prefs, exact, closedKeys, now);
+    const search = (missed: readonly string[] = []) => planItinerary(planningGraph, {
         resortId,
         fromNodeId: fromId,
         toNodeId: toId,
@@ -1829,8 +1882,12 @@ export default function App() {
           ? { mode: 'arrive_by', time: new Date(arriveTime).toISOString() }
           : { mode: 'now' },
         prefs,
-        closedKeys,
+        closedKeys: missed.length ? [...closedKeys, ...missed.map(id => `edge:${id}`)] : closedKeys,
       }, via, now, constraints);
+    const result: PlanResult = exact
+      ? replay ? { routes: [replay] } : { routes: [], error: { key: 'longest.runUnavailable' } }
+      : mode === 'now' ? planBeforeClosing(search(), edgeMap, liftHours, context.at, resortZone, route => stopsFor(route, context.at), search)
+        : search();
     result.routes = result.routes.map(route => stampRoute(route, context));
     planStatusSignature.current = context.signature;
     if (context.hasAvoided && (result.error?.key === 'plan.error.noneClosures' || result.error?.key === 'app.waypoints.noSegment')) {
@@ -1841,7 +1898,9 @@ export default function App() {
     setPlan(result);
     planArriveAt.current = arriveAt;
     setPlanTimingMode(mode);
-    setSelectedRoute(0);
+    // Never open on an option that no longer works today when another one does.
+    const inTime = Math.max(0, result.routes.findIndex(route => routeClosing(route, stopsFor(route, context.at), context.at)?.state !== 'late'));
+    setSelectedRoute(inTime);
     setSelectedRange(null);
     setFocusGeometry(null);
     setDetailedPlan(null);
@@ -1858,7 +1917,7 @@ export default function App() {
     // Frame the route we're about to show, the way the longest-run finder does. Without this the
     // camera stays wherever the user last left it, which after picking A and B is often nowhere
     // near the route.
-    const first = result.routes[0];
+    const first = result.routes[inTime];
     if (first && showResults && !navRoute) {
       const coords = first.legs.flatMap((l) => {
         const edge = edgeMap.get(l.edgeId);
@@ -1911,7 +1970,7 @@ export default function App() {
 
   // A search looks for a newer operator report first, but never waits long for one.
   const findRoute = (fromId = fromNodeId, toId = toNodeId) => {
-    if (wantsManagedStatus && !(statusTrial.usableReport && settledReport(statusTrial.assessment.fetchedAt, Date.now()))
+    if (wantsManagedStatus && !(statusTrial.usableReport && settledReport(statusTrial.assessment.fetchedAt, Date.now(), getResort(resortId)?.timezone))
       && statusTrial.refreshIfOlder(SEARCH_REFRESH_MS)) setSearchPending(resortId);
     else doPlan(fromId, toId);
   };
@@ -3333,7 +3392,7 @@ export default function App() {
                     <Box><Button size="small" onClick={() => setCompareArrivalPlan(plan)}>{t('app.routes.backToCompare')}</Button></Box>
                   </Stack>
                 ) : (
-                  <RouteComparison routes={plan.routes} selectedIndex={selectedRoute} showTitle={false}
+                  <RouteComparison routes={plan.routes} selectedIndex={selectedRoute} showTitle={false} closingInfo={closingInfo}
                     points={fromLabel && toLabel ? { start: fromLabel, finish: toLabel, stops: viaStops.length } : undefined}
                     onEditPoints={() => setOpenSection('plan')}
                     expandedIndex={detailedPlan === plan ? selectedRoute : null}
@@ -3354,6 +3413,7 @@ export default function App() {
                           onToggleClosure: (key, label) => closedKeys.includes(key) ? reopenClosure(key) : markClosed(key, label),
                         }}
                         onNavigate={!navRoute ? startNav : undefined}
+                        closingInfo={closingInfo}
                       />
                     )}
                     onMap={showRouteOnMap} />
@@ -3857,6 +3917,7 @@ export default function App() {
                 rerouting={rerouting}
                 onReroute={() => setRerouteRequest(navRoute)}
                 routeWarning={navRestrictionNotice}
+                closing={closingNotice}
                 onReviewRoute={() => setReviewedNavRoute(navRoute)}
                 canReroute={!!userPos && posAtResort && !onStartingLift && !navRoute.signedCircuit && navRoute.fixedDescentStart === undefined}
                 rerouteUnavailable={navRoute.signedCircuit ? t('app.resort.iconicNoReroute')
@@ -3887,6 +3948,7 @@ export default function App() {
             <div dir={dir}>
               <RoutePreview
                 routes={previewPlan.routes}
+                closingInfo={closingInfo}
                 selectedIndex={selectedRoute}
                 onSelect={(i) => { setSelectedRoute(i); setSelectedRange(null); }}
                 onStart={startNav}
@@ -3991,6 +4053,8 @@ export default function App() {
         </Snackbar>
       ))}
 
+      <LateStartDialog closing={navRoute ? null : lateStart} info={closingInfo} centerOnMap={!isMobile}
+        onClose={() => setLateStart(null)} onNavigate={() => beginNav(true)} />
       <PreviewPrompt
         reason={previewPrompt}
         resortName={resortEntry?.shortName ?? resortEntry?.name ?? ''}

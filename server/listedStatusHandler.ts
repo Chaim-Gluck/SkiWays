@@ -3,6 +3,7 @@ import { boundedText } from './boundedText.ts';
 import { OperatorBackoff } from './madonnaUpstream.ts';
 import { createStatusHandler, statusReply } from './statusHandler.ts';
 import { ARLBERG_PAGES, parseArlbergTables } from './arlbergHtml.ts';
+import { GUDAURI_TIME_ZONE, parseGudauriStatus } from './gudauriJson.ts';
 import { parseMonterosaPage } from './monterosaHtml.ts';
 import { parseSoeldenPage } from './soeldenHtml.ts';
 import { parseTonalePages } from './tonaleHtml.ts';
@@ -12,6 +13,10 @@ interface ListedSource {
   pages: readonly string[];
   /** The pages are JSON tables that the operator's site itself asks for with POST. */
   tables?: boolean;
+  /** The operator's own page asks for this JSON list. */
+  json?: boolean;
+  /** Only for a resort outside the Alps' time. */
+  timeZone?: string;
   parse: (pages: readonly string[], retrievedAt: string) => ListedPreview;
 }
 
@@ -32,11 +37,15 @@ export const LISTED_SOURCES: Readonly<Record<string, ListedSource>> = {
   'monterosa-ski': {
     pages: ['https://monterosaski.eu/en/in-tempo-reale/skirama/monterosa-ski-3-valli'], parse: ([page], at) => parseMonterosaPage(page, at),
   },
+  gudauri: {
+    pages: ['https://mta.ski/api/operations-inventory?slug=gudauri-kobi&locale=en'], json: true, timeZone: GUDAURI_TIME_ZONE,
+    parse: ([page], at) => parseGudauriStatus(page, at),
+  },
 };
 
-async function fetchPage(page: string, tables: boolean, fetcher: typeof fetch, now: () => number): Promise<string> {
+async function fetchPage(page: string, tables: boolean, json: boolean, fetcher: typeof fetch, now: () => number): Promise<string> {
   const response = await fetcher(page, {
-    method: tables ? 'POST' : 'GET', headers: { Accept: tables ? 'application/json' : 'text/html' }, redirect: 'error', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(15_000),
+    method: tables ? 'POST' : 'GET', headers: { Accept: json ? 'application/json' : 'text/html' }, redirect: 'error', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok || response.redirected) {
     const retryAfter = response.headers.get('retry-after');
@@ -44,19 +53,19 @@ async function fetchPage(page: string, tables: boolean, fetcher: typeof fetch, n
     if (response.status === 429 || (response.status === 503 && retryAfter)) throw new OperatorBackoff(response.status, retryAfter, now());
     throw new Error(`Operator returned HTTP ${response.status}`);
   }
-  return boundedText(response, tables ? 'application/json' : 'text/html', 4 * 1024 * 1024);
+  return boundedText(response, json ? 'application/json' : 'text/html', 4 * 1024 * 1024);
 }
 
 /** Every page must load. The report counts from the start, so no item looks newer than it is. */
-export async function fetchListedStatus({ pages, tables = false, parse }: ListedSource, fetcher = fetch, now = Date.now): Promise<ListedPreview> {
+export async function fetchListedStatus({ pages, tables = false, json = tables, parse }: ListedSource, fetcher = fetch, now = Date.now): Promise<ListedPreview> {
   const at = new Date(now()).toISOString();
-  return parse(await Promise.all(pages.map(page => fetchPage(page, tables, fetcher, now))), at);
+  return parse(await Promise.all(pages.map(page => fetchPage(page, tables, json, fetcher, now))), at);
 }
 
 export function createListedStatusHandler({ fetcher = fetch, now = Date.now }: { fetcher?: typeof fetch; now?: () => number } = {}) {
   const handlers = new Map(Object.entries(LISTED_SOURCES).map(([resortId, source]) => [resortId, createStatusHandler({
     label: `${resortId} status`, now, load: () => fetchListedStatus(source, fetcher, now),
-    freshUntil: snapshot => listedReportLife(snapshot)?.freshUntil ?? null,
+    freshUntil: snapshot => listedReportLife(snapshot, source.timeZone)?.freshUntil ?? null,
   })]));
   return async (resortId: string | undefined, method: string, logError: (message: string) => void) =>
     handlers.get(resortId ?? '')?.(method, logError) ?? statusReply(404, { error: 'resort' });

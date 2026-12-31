@@ -1,6 +1,7 @@
 import { boundedText } from './boundedText.ts';
 import { OperatorBackoff } from './madonnaUpstream.ts';
 import { createStatusHandler } from './statusHandler.ts';
+import { wallAt } from '../src/dev/statusClock.ts';
 import {
   readSellaPreview, SELLA_MAX_ITEMS, SELLA_SECTORS, SellaDataError, sellaReportLife,
   sellaObject, sellaText, sellaTimestamp, type SellaPreview, type SellaRow,
@@ -10,13 +11,35 @@ const REUSE_HOLDER = 'https://www.dolomitisuperski.com';
 const ENDPOINT = 'https://tourism.api.opendatahub.com/v1/ODHActivityPoi';
 const QUERY = new URLSearchParams({
   language: 'en', source: 'dss', activitytype: '768', pagesize: String(SELLA_MAX_ITEMS),
-  fields: 'Id,Shortname,Number,Source,Mapping,IsOpen,LastChange,LicenseInfo,Active,OdhActive,TagIds',
+  fields: 'Id,Shortname,Number,Source,Mapping,IsOpen,LastChange,LicenseInfo,Active,OdhActive,TagIds,OperationSchedule',
   rawfilter: "in(Mapping.dss.regionId,'3','4','5','6')",
 });
 const OUTSIDE_GRAPH = new Set([
   // Kastelruth village services share the Alpe di Siusi sector code.
   'urn:odhactivitypoi:dss:slope:4_1666183931', 'urn:odhactivitypoi:dss:lift:4_441', 'urn:odhactivitypoi:dss:lift:4_440',
 ]);
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+/** Today's hours from the season timetable, which also lists summer. */
+function hoursToday(schedule: unknown, retrievedAt: string): string | null {
+  const { year, month, day } = wallAt(Date.parse(retrievedAt));
+  const date = new Date(Date.UTC(year, month - 1, day));
+  const today = date.toISOString().slice(0, 10);
+  const windows = new Set<string>();
+  for (const value of Array.isArray(schedule) ? schedule : []) {
+    const season = sellaObject(value);
+    if (typeof season?.Start !== 'string' || typeof season.Stop !== 'string'
+        || season.Start.slice(0, 10) > today || season.Stop.slice(0, 10) < today) continue;
+    for (const entry of Array.isArray(season.OperationScheduleTime) ? season.OperationScheduleTime : []) {
+      const time = sellaObject(entry);
+      const [start, end] = [time?.Start, time?.End].map(clock => typeof clock === 'string' ? /^([01]\d|2[0-3]):[0-5]\d(?=:|$)/.exec(clock)?.[0] : undefined);
+      if (time?.[WEEKDAYS[date.getUTCDay()]] === true && start && end && start < end) windows.add(`${start} - ${end}`);
+    }
+  }
+  const text = [...windows].sort().join(', ');
+  return text && text.length <= 40 ? text : null;
+}
 
 export function parseSellaReport(value: unknown, retrievedAt: string): SellaPreview {
   const page = sellaObject(value);
@@ -47,6 +70,7 @@ export function parseSellaReport(value: unknown, retrievedAt: string): SellaPrev
     const recordChangedAt = change && change <= retrievedAt ? change : null;
     const row: SellaRow = {
       id, sector, kind, name, ref: sellaText(item.Number, 32), recordChangedAt,
+      hours: kind === 'lift' ? hoursToday(item.OperationSchedule, retrievedAt) : null,
       status: change && !recordChangedAt ? 'unknown' : item.IsOpen === true ? 'open' : item.IsOpen === false ? 'closed' : 'unknown',
     };
     const previous = rows.get(id);
@@ -75,7 +99,7 @@ export async function fetchSellaStatus(fetcher = fetch, now = Date.now): Promise
     }
     throw new Error(`Open Data Hub returned HTTP ${response.status}`);
   }
-  const data: unknown = JSON.parse(await boundedText(response, 'application/json', 1024 * 1024));
+  const data: unknown = JSON.parse(await boundedText(response, 'application/json', 2 * 1024 * 1024));
   return parseSellaReport(data, new Date(now()).toISOString());
 }
 

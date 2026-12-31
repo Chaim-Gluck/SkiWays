@@ -86,5 +86,13 @@ export function fmtClock(iso: string | undefined): string {
   return isolate(d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }));
 }
 
+/** The clock at the resort, whatever the device is set to. For times that are printed on a sign there. */
+export function fmtClockIn(ms: number, timeZone: string): string {
+  return isolate(new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone }));
+}
+
+export const fmtMinuteOfDay = (minutes: number): string =>
+  isolate(`${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`);
+
 /** The map data composes point names as "Name (top) \u00b7 1671 m"; the height is noise in a summary. The name may be bidi-isolated. */
 export const nameWithoutHeight = (label: string) => label.replace(/ \u00b7 -?\d+ m(?=[\u2066-\u2069]*$)/, '');

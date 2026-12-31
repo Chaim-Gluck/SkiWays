@@ -19,6 +19,7 @@ import { GondolaIcon } from './GondolaIcon';
 import { PersonalTerrainActions, TerrainActionRow } from './PersonalTerrainActions';
 import { PisteDot } from './PisteColorMix';
 import { PlanChevron, PlanFeature, PlanMetrics, PlanRow, PlanRows } from './PlanSurfaces';
+import { LiftClosingCue, LiftClosingNotice, type ClosingInfo } from './LiftClosing';
 import { RouteObjectivePills } from './RouteObjectivePills';
 import { RoutePoints } from './RoutePoints';
 import { RouteEstimateNotes, RoutePlanningNotices } from './RoutePlanningNotices';
@@ -48,6 +49,7 @@ interface Props {
   inlineDetail?: boolean;
   endpoints?: string[];
   onNavigate?: () => void;
+  closingInfo?: ClosingInfo;
 }
 
 function Endpoints({ names }: { names: string[] }) {
@@ -57,7 +59,7 @@ function Endpoints({ names }: { names: string[] }) {
   return <><bdi>{names[0]}</bdi>{i18n.dir() === 'rtl' ? ' \u2190 ' : ' \u2192 '}<bdi>{names[1]}</bdi></>;
 }
 
-export function RouteComparison({ routes, selectedIndex, expandedIndex, onToggleDetails, expandedDetails, onMap, points, onEditPoints, showTitle = true }: {
+export function RouteComparison({ routes, selectedIndex, expandedIndex, onToggleDetails, expandedDetails, onMap, points, onEditPoints, showTitle = true, closingInfo }: {
   routes: Route[];
   selectedIndex: number;
   expandedIndex: number | null;
@@ -67,6 +69,7 @@ export function RouteComparison({ routes, selectedIndex, expandedIndex, onToggle
   points?: { start: string; finish: string; stops: number };
   onEditPoints?: () => void;
   showTitle?: boolean;
+  closingInfo?: ClosingInfo;
 }) {
   const { t } = useTranslation();
   const disclosureId = useId();
@@ -78,7 +81,8 @@ export function RouteComparison({ routes, selectedIndex, expandedIndex, onToggle
       <PlanRows>
         {routes.map((route, index) => {
           const labels = optionLabels[index];
-          const clock = route.stats.timingMode === 'arrive_by' && route.stats.startTime
+          const closing = closingInfo?.of(route);
+          const clock = closing ? null : route.stats.timingMode === 'arrive_by' && route.stats.startTime
             ? t('preview.leave', { time: fmtClock(route.stats.startTime) })
             : route.stats.arriveTime && t('preview.eta', { time: fmtClock(route.stats.arriveTime) });
           const expanded = index === expandedIndex;
@@ -94,6 +98,7 @@ export function RouteComparison({ routes, selectedIndex, expandedIndex, onToggle
                   </Box>
                   {' \u00b7 '}{[fmtDistance(route.stats.totalDistanceM), liftText(t, route.stats), clock]
                     .filter(Boolean).join(' \u00b7 ')}
+                  {closing && closingInfo && !expanded && <LiftClosingCue closing={closing} info={closingInfo} />}
                 </Box>}
                 trailing={<Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0, color: 'text.secondary' }}>
                   {index === selectedIndex && <Typography component="span" variant="caption">{t('app.routes.selected')}</Typography>}
@@ -112,7 +117,7 @@ export function RouteComparison({ routes, selectedIndex, expandedIndex, onToggle
 }
 
 export function RouteOptions({ routes, selectedIndex, onSelect, selectedRange, onStepClick, onShowStepOnMap, onMarkClosed, personalTerrain,
-  onShowOnMap, detailOnly, inlineDetail, endpoints = [], onNavigate }: Props) {
+  onShowOnMap, detailOnly, inlineDetail, endpoints = [], onNavigate, closingInfo }: Props) {
   const optionLabels = routeOptionLabels(routes);
   return (
     <Box>
@@ -136,6 +141,7 @@ export function RouteOptions({ routes, selectedIndex, onSelect, selectedRange, o
           onNavigate={onNavigate}
           detailOnly={detailOnly}
           inlineDetail={inlineDetail}
+          closingInfo={closingInfo}
         />
       ))}
     </Box>
@@ -144,7 +150,7 @@ export function RouteOptions({ routes, selectedIndex, onSelect, selectedRange, o
 
 function RouteCard({
   route, labels, index, total, color, selected, selectedRange, onSelect, onStepClick, onShowStepOnMap, onMarkClosed,
-  onShowOnMap, detailOnly, inlineDetail, endpoints, onNavigate, personalTerrain,
+  onShowOnMap, detailOnly, inlineDetail, endpoints, onNavigate, personalTerrain, closingInfo,
 }: {
   route: Route;
   labels: readonly RouteLabel[];
@@ -163,6 +169,7 @@ function RouteCard({
   inlineDetail?: boolean;
   endpoints: string[];
   onNavigate?: () => void;
+  closingInfo?: ClosingInfo;
 }) {
   const { t } = useTranslation();
   const [stepsOpen, setStepsOpen] = useState<boolean | null>(null);
@@ -174,6 +181,7 @@ function RouteCard({
   const duration = fmtDuration(s.totalDurationS);
   const leaveBy = s.timingMode === 'arrive_by' && !!s.startTime;
   const clock = leaveBy ? s.startTime : s.arriveTime;
+  const closing = closingInfo?.of(route);
 
   return (
     <Box sx={{ display: 'grid', gap: 0.875, mb: 1 }}>
@@ -199,7 +207,8 @@ function RouteCard({
         </Box>
       )}
 
-      <RoutePlanningNotices route={route} />
+      {closing && closingInfo && <LiftClosingNotice closing={closing} info={closingInfo} />}
+      <RoutePlanningNotices route={route} hoursKnown={closingInfo?.known} />
 
       {!detailOnly && (
         <Button size="small" aria-expanded={showSteps} aria-controls={showSteps ? stepsId : undefined}

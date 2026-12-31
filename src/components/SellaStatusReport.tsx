@@ -32,7 +32,8 @@ export function SellaStatusReport({ preview, routingAvailable = false, reviewedI
     notApplied: row.status === 'closed' && !previous && !reviewed.has(row.id),
     details: <span>{t(previous ? 'sellaStatus.previousNotice' : !routingAvailable ? 'sellaStatus.displayOnly'
       : shared.has(row.id) ? 'madonnaPilot.inferredPisteAccessDetail' : reviewed.has(row.id) ? 'statusReport.matched'
-        : disagreeing.has(row.id) ? 'sellaStatus.disagreeingClosure' : 'sellaStatus.unmatchedClosure')}</span>,
+        : disagreeing.has(row.id) ? 'sellaStatus.disagreeingClosure' : 'sellaStatus.unmatchedClosure')}
+      {row.hours && !previous && <><br />{t('madonnaPilot.hours', { value: row.hours })}</>}</span>,
   }));
 
   const info = (area: string | null) => {

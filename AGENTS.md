@@ -1974,7 +1974,7 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
   forced to a run with no gaps; and setting max difficulty to red must **auto-drop black** from
   preferred, because a preference for terrain the same panel has just declared off-limits is a
   contradiction the router then has to resolve silently. Raising it adds the new colour
-  only for a skier who already preferred every colour allowed so far (2026-12-29). Max ability is the **ceiling** and preferred
+  when the hardest colour allowed so far was preferred (`preferredForMax`, 2026-12-30); an easier taste stays. Max ability is the **ceiling** and preferred
   colours are a taste *within* it, never beside it.
 - **The resort picker has no search box, on purpose.** It was removed at the user's request: on a
   phone, focusing a search field throws up the keyboard and covers the very list you are choosing
@@ -3077,6 +3077,15 @@ The rest is deliberately unmatched: Codes (#10) is a real map omission, Fedaia-P
 Fiacconi is retired, and most other rows are links or training areas with no line that
 can be tied to the record. The operator's per-run KML links return 403; do not work around it.
 
+**Lifts are not chased after closing** (`liftClosing.ts`, 2026-12-31). Today's report gives lift hours (`hours` on a reviewed
+lift); they replace the map's own `opening_hours`, which refuse the lift. The route card says "Leave by" once under an hour is
+left, and "Too late for this route today" after that; Navigate then asks first. The time needed includes the usual queue. If every option
+would miss a lift, the search looks for another way before saying so. Several missed lifts: the first one reached is named, the
+rest open in a list in route order, and the Navigate question shows them all. Closing times are shown on the resort's clock. While
+navigating, a notice (spoken once) appears when under ten minutes are to spare. `closingAhead.ts` also runs in Android's
+locked-screen engine, which has no `Intl`, so time zones stay out of it. Tonale and Monterosa publish no hours. Sella Ronda's
+are today's entry in its season timetable, which also lists summer.
+
 **A report counts from one opening to the next, not until midnight** (`src/dev/reportLife.ts`, used
 by Madonna, Sella Ronda and every operator list). Nothing reopens at midnight, and breakfast is when
 people plan. Opening is the middle value of the published lift hours, or 08:30 without them. At
@@ -3153,8 +3162,11 @@ Sölden, Ski Arlberg, Passo Tonale and Monterosa use compact registries built by
   as the page's "load more" button does; the page itself lists only ten rows. Both sides number
   pistes alike: match on the number, then check every differing name and grade by hand.
 - A lift the map draws as pieces meeting at a station, not end to end, is pinned as `'branched'`.
+- **Gudauri** reads the JSON list behind mta.ski (its page shows "Unconfirmed" until its script has run). It keeps its own
+  time, three hours ahead: `timeZone` on the resort reaches every clock rule. Names repeat, so rows go by ID. At closing
+  the operator marks everything closed; only items with an older check time are closures, the rest is `night`.
 - Checked 2026-12-29 and not usable: Portes du Soleil (only embeds INTERMAPS), Mayrhofen (status comes
-  from an interface its robots.txt excludes), Gudauri (site in testing, lifts "Unconfirmed").
+  from an interface its robots.txt excludes).
 - Mapped areas with a piste's own label go in `areas`, or the app's links inside them would lead
   around the closed centreline.
 

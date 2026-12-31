@@ -4,7 +4,7 @@ import {
   CERVINIA_REVIEWED_MAPPINGS, type CerviniaReviewedMapping,
 } from './cerviniaReviewedMappings.ts';
 import { resolveReviewedFeature } from './reviewedFeatures.ts';
-import { ROME_TIME_ZONE, fetchedTimestamp, resolveRomeTime, romeDayEnd, sameDay, wallAt } from './statusClock.ts';
+import { ROME_TIME_ZONE, fetchedTimestamp, resolveWallTime, romeDayEnd, sameDay, wallAt } from './statusClock.ts';
 
 export const CURRENT_STATUS_REFRESH_AFTER_MS = 20 * 60_000;
 export const CERVINIA_SOURCE_TIME_ZONE = ROME_TIME_ZONE;
@@ -61,7 +61,7 @@ function reviewHold(row: PilotRow): CerviniaReviewHold {
 function sourceTimestamp(raw: string | null): number | null {
   const match = raw?.match(/^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2})$/);
   if (!match) return null;
-  return resolveRomeTime({
+  return resolveWallTime({
     day: Number(match[1]), month: Number(match[2]), year: Number(match[3]),
     hour: Number(match[4]), minute: Number(match[5]), second: 0,
   });

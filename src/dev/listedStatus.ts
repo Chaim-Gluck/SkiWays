@@ -1,5 +1,5 @@
 import { openingTime, reportLife } from './reportLife.ts';
-import { fetchedTimestamp, sameDay, wallAt } from './statusClock.ts';
+import { fetchedTimestamp, ROME_TIME_ZONE, sameDay, wallAt } from './statusClock.ts';
 
 /** Status read from an operator's public list. Each resort adds only a page reader and a reviewed registry. */
 export type ListedState = 'open' | 'preparation' | 'closed' | 'unknown';
@@ -13,6 +13,8 @@ export interface ListedRow {
   status: ListedState;
   /** Reported closed because it is kept for training or races. */
   reserved?: true;
+  /** Shut only because the day is over. Says nothing about tomorrow, so the status is unknown. */
+  night?: true;
   hours: string | null;
 }
 
@@ -50,25 +52,26 @@ export function readListedPreview(value: unknown, areas: ListedAreas): ListedPre
         || (row.kind !== 'lift' && row.kind !== 'piste') || !text(row.name, 180) || (row.category !== null && !text(row.category, 80))
         || (row.status !== 'open' && row.status !== 'preparation' && row.status !== 'closed' && row.status !== 'unknown')
         || (row.hours !== null && !text(row.hours, 40))
-        || (row.reserved !== undefined && (row.reserved !== true || row.status !== 'closed'))) throw new ListedDataError('Invalid resort status row');
+        || (row.reserved !== undefined && (row.reserved !== true || row.status !== 'closed'))
+        || (row.night !== undefined && (row.night !== true || row.status !== 'unknown'))) throw new ListedDataError('Invalid resort status row');
     seen.add(row.id);
-    const { id, area, kind, name, category, status, hours, reserved } = row as ListedRow;
-    return { id, area, kind, name, category, status, hours, ...(reserved ? { reserved } : {}) };
+    const { id, area, kind, name, category, status, hours, reserved, night } = row as ListedRow;
+    return { id, area, kind, name, category, status, hours, ...(reserved ? { reserved } : {}), ...(night ? { night } : {}) };
   });
   return { retrievedAt: report.retrievedAt!, sourceUpdatedAt: report.sourceUpdatedAt!, rows };
 }
 
 /**
- * All supported resorts keep Rome's clock (Zurich and Vienna share it). A page the operator hasn't
+ * Counted on the resort's own clock; the Alps share Rome's. A page the operator hasn't
  * updated since the last ski day counts from its own update time, so it is already overdue.
  */
-export function listedReportLife(snapshot: ListedPreview) {
+export function listedReportLife(snapshot: ListedPreview, timeZone = ROME_TIME_ZONE) {
   const retrieved = fetchedTimestamp(snapshot.retrievedAt);
   if (retrieved === null) return null;
   const opening = openingTime(snapshot.rows.filter(row => row.kind === 'lift').map(row => row.hours));
-  const life = reportLife(retrieved, opening);
+  const life = reportLife(retrieved, opening, timeZone);
   const updated = snapshot.sourceUpdatedAt === null ? null : fetchedTimestamp(snapshot.sourceUpdatedAt);
   // An update from this same morning, before opening, is still today's report.
-  if (!life || updated === null || sameDay(wallAt(updated), wallAt(retrieved))) return life;
-  return reportLife(updated, opening);
+  if (!life || updated === null || sameDay(wallAt(updated, timeZone), wallAt(retrieved, timeZone))) return life;
+  return reportLife(updated, opening, timeZone);
 }

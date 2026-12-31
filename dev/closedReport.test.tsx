@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createInstance } from 'i18next';
 import { I18nextProvider } from 'react-i18next';
+import { mergeAlike } from '../src/components/mergeAlike';
 import { ResortStatusReport, type StatusReportRow } from '../src/components/ResortStatusReport';
 import { trainingText } from '../src/dev/madonnaTraining';
 import type { MadonnaRow } from '../src/dev/madonnaStatus';
@@ -41,4 +42,11 @@ test('a training note says why and when, and disappears once it is over', () => 
   assert.deepEqual(at(day, '29T21:00'), { active: false, text: 'Closed for training \u00b7 tomorrow' });
   assert.equal(at('30/12 8.00-11.00 CHIUSA PER GARA', '30T09:00')?.text, 'Closed for a race \u00b7 until 11:00');
   assert.equal(at('PARTE BASSA CHIUSA', '30T09:00'), null);
+});
+
+test('entries that read the same share a row, and a different status keeps its own', () => {
+  const kobi = (id: string, extra: Partial<StatusReportRow> = {}) => row(id, { ref: null, name: 'KOBI', kind: 'lift', ...extra });
+  const merged = mergeAlike([kobi('1', { notApplied: true }), kobi('2'), kobi('3', { status: 'Reported open' }), kobi('4', { area: 'b' })]);
+  assert.deepEqual(merged.map(item => [item.id, item.times, !!item.notApplied]), [['2', 2, false], ['3', undefined, false], ['4', undefined, false]]);
+  assert.match(text(mergeAlike([kobi('1', { closure: 'now' }), kobi('2', { closure: 'now' })])), /KOBI \u00d72\|Reported closed/);
 });

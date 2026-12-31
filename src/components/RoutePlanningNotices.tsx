@@ -31,7 +31,8 @@ export function RouteSafetyCue({ route }: { route: Route }) {
   );
 }
 
-export function RoutePlanningNotices({ route }: { route: Route }) {
+/** `hoursKnown`: lifts whose hours today's report gives, so nobody is sent to look them up. */
+export function RoutePlanningNotices({ route, hoursKnown }: { route: Route; hoursKnown?: (edgeId: string) => boolean }) {
   const { t, i18n } = useTranslation();
   const warnings = route.warnings;
   const closed = warnings.filter(warning => warning.code === 'lift_closed');
@@ -43,7 +44,9 @@ export function RoutePlanningNotices({ route }: { route: Route }) {
   const status = route.stats.operatingStatus;
   const usesReportedOpening = !!status?.liveOpeningEdgeIds?.length;
 
-  const unknownHours = warnings.filter(warning => warning.code === 'missing_opening_hours');
+  const someKnown = !!hoursKnown && route.legs.some(leg => leg.kind === 'lift' && hoursKnown(leg.edgeId));
+  const unknownHours = (someKnown ? route.legs.flatMap(leg => hoursKnown(leg.edgeId) ? [] : leg.warnings) : warnings)
+    .filter(warning => warning.code === 'missing_opening_hours');
   const names = [...new Set(unknownHours.flatMap(({ message }) => typeof message.params?.name === 'string'
     ? [bidiName(message.params.name)] : []))];
   const namedLifts = new Intl.ListFormat(i18n.resolvedLanguage ?? i18n.language).format(names);

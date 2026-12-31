@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { PisteColor, Preferences, SkillLevel, RouteType } from '../types/domain';
 import { ALL_LIFT_TYPES } from '../config/defaults';
 import { trueSpeedMps } from '../config/speedModel';
+import { BAND_COLORS, preferredForMax, type BandColor } from '../utils/preferredBand';
 import {
   Alert, Box, Button, Chip, DialogContent, Stack, Typography,
 } from '@mui/material';
@@ -16,8 +17,8 @@ import PaletteOutlinedIcon from '@mui/icons-material/PaletteOutlined';
 import SpeedIcon from '@mui/icons-material/Speed';
 
 const ROUTE_TYPES: RouteType[] = ['balanced', 'fastest', 'fewest_lifts', 'preferred', 'longest'];
-const COLORS = ['green', 'blue', 'red', 'black'] as const;
-type Color = (typeof COLORS)[number];
+const COLORS = BAND_COLORS;
+type Color = BandColor;
 const SKILL_LEVELS: SkillLevel[] = ['cautious', 'average', 'advanced', 'expert'];
 type Screen = 'overview' | 'route' | 'lifts' | 'speeds' | 'avoided';
 type Picker = 'difficulty' | 'pace' | 'objective' | 'preferred';
@@ -55,18 +56,9 @@ export function PreferencesPanel({ prefs, onChange, titleInShell = false, render
     .format(colors.map(c => t(`color.${c}`)));
 
   const change = <K extends keyof Preferences>(key: K, value: Preferences[K]) => onChange({ ...prefs, [key]: value });
-  const setMaxDifficulty = (max: Color) => {
-    const ceiling = COLORS.indexOf(max);
-    const selected = COLORS.flatMap((c, i) => prefs.preferredColors.includes(c) ? [i] : []);
-    // Lowering the ceiling clamps the band. Raising it extends the band only for a skier who already
-    // preferred every colour allowed so far; a narrower taste stays as it was.
-    const likedAll = allowedColors.every(color => prefs.preferredColors.includes(color));
-    const last = likedAll && ceiling > difficulty ? ceiling : Math.min(selected[selected.length - 1], ceiling);
-    const band = selected.length
-      ? COLORS.slice(Math.min(selected[0], ceiling), last + 1)
-      : prefs.preferredColors;
-    onChange({ ...prefs, maxDifficulty: max, preferredColors: band });
-  };
+  const setMaxDifficulty = (max: Color) => onChange({
+    ...prefs, maxDifficulty: max, preferredColors: preferredForMax(prefs.preferredColors, prefs.maxDifficulty, max),
+  });
   const toggleColor = (color: Color) => {
     const index = allowedColors.indexOf(color);
     const selected = allowedColors.flatMap((c, i) => prefs.preferredColors.includes(c) ? [i] : []);

@@ -8,7 +8,9 @@ export type LiftPart = readonly [mapName: string | null, type: LiftType, downloa
 export type LiftPin = readonly [
   id: string, area: string, name: string, category: string | null, parts: readonly LiftPart[],
   /** 1: the parts are one service in several mapped ways, pinned by way ID. 'branched': pieces that meet at a station. */
-  joined?: 1 | 'branched',
+  joined?: 1 | 'branched' | null,
+  /** Other rows for this same lift. It closes only while all of them agree. */
+  peers?: readonly string[],
 ];
 export type PisteWay = readonly [id: number, mapName: string | null, mapRef: string | null, line: string, connectorOnly?: 1];
 export type PistePin = readonly [
@@ -25,7 +27,7 @@ export type PistePin = readonly [
 
 export function listedRegistry(lifts: readonly LiftPin[], pistes: readonly PistePin[]): readonly ListedReviewedEntry[] {
   return [
-    ...lifts.map(([id, area, name, category, parts, joined]): ListedReviewedEntry => {
+    ...lifts.map(([id, area, name, category, parts, joined, peers]): ListedReviewedEntry => {
       const source = { id, kind: 'lift' as const, area, name, category };
       if (joined === 'branched') {
         const [[mapName, liftType, download, line, way], ...rest] = parts;
@@ -43,7 +45,7 @@ export function listedRegistry(lifts: readonly LiftPin[], pistes: readonly Piste
       const [feature, ...rest] = parts.map(([mapName, liftType, download, line, way]): ReviewedFeature => ({
         kind: 'lift', name: mapName ?? name, liftName: mapName, liftType, download, line: decodeLine(line), liftWayId: way,
       }));
-      return { source, feature, parts: rest };
+      return { source, feature, parts: rest, peers };
     }),
     ...pistes.map(([id, area, name, category, ways, options]): ListedReviewedEntry => {
       const pisteRef = ways.find(way => way[2] !== null)?.[2] ?? '';

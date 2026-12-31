@@ -31,6 +31,7 @@ export interface ReviewedMadonnaItem {
   skiOutNeedsReview?: true;
   canShowSharedOpen?: true;
   canShareClosureOverlay?: true;
+  hours?: string;
 }
 
 export interface MadonnaRoutingAssessment {
@@ -228,6 +229,8 @@ export function assessMadonnaRouting(
         sourceId: mapping.sourceId, rowIds: rows.map(row => row.id).sort(), kind: first.kind,
         name: first.kind === 'piste' ? `${first.ref} ${first.name}` : first.name,
         edgeIds: edges.map(edge => edge.id).sort(), state,
+        ...(first.kind === 'lift' && current[0]?.hours && current.every(row => row.hours === current[0].hours)
+          ? { hours: current[0].hours } : {}),
         ...(first.kind === 'piste' && state === 'open' && current.every(row => !row.note?.trim()) ? { canShowSharedOpen: true as const } : {}),
         ...(first.kind === 'piste' && (state === 'closed' || state === 'partial') && current.every(row => {
           const note = row.note?.trim().toLowerCase();

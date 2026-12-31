@@ -262,7 +262,7 @@ test('both resort reports share one layout: filters, collapsed information, then
   const sella = renderToStaticMarkup(<I18nextProvider i18n={i18n}><SellaStatusReport routingAvailable preview={{
     available: true, busy: false, refreshIfOlder: () => false, error: null, now: Date.parse(at), refresh: async () => {}, setNow: () => {},
     snapshot: { retrievedAt: at, omitted: 0, rows: [{ id: 'urn:odhactivitypoi:dss:lift:3_1', sector: '3/3', kind: 'lift', name: 'Example',
-      ref: '1', status: 'closed', recordChangedAt: null }] },
+      ref: '1', status: 'closed', recordChangedAt: null, hours: null }] },
   }} /></I18nextProvider>).replace(/<style\b[^>]*>[\s\S]*?<\/style>/g, '');
   const outline = (html: string) => {
     const info = html.match(/<button[^>]*aria-expanded="false"[^>]*aria-controls="([^"]+-info)"[^>]*>/);

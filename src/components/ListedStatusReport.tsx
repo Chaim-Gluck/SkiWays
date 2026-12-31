@@ -3,7 +3,11 @@ import Link from '@mui/material/Link';
 import type { ListedResort } from '../dev/listedAssessment';
 import { listedReportLife } from '../dev/listedStatus';
 import type { ListedStatusTrial } from '../dev/useListedStatus';
+import { mergeAlike } from './mergeAlike';
 import { ResortStatusReport, type StatusReportRow } from './ResortStatusReport';
+
+/** An operator's stand-in for a name says nothing to a skier; what kind of lift it is does. */
+const NAMELESS = /^(no name|n\d+)$/i;
 
 /** Supplies an operator's published list to the shared report. */
 export function ListedStatusReport({ resort, trial }: {
@@ -12,20 +16,21 @@ export function ListedStatusReport({ resort, trial }: {
 }) {
   const { t, i18n } = useTranslation();
   const { snapshot: visible, busy, error, now } = trial.preview;
-  const life = visible && listedReportLife(visible);
+  const life = visible && listedReportLife(visible, resort.timeZone);
   const previous = !!visible && (!life || now >= life.validUntil);
   const overdue = !!life && !previous && now >= life.freshUntil;
   const retained = overdue || (!!life && !previous && !!error);
   const reviewed = new Set(trial.assessment.reviewedItems.map(item => item.sourceId));
   const shared = new Set(previous ? [] : trial.assessment.reviewedItems.flatMap(item => item.inferredPisteAccessEdgeIds?.length ? [item.sourceId] : []));
   const disagreeing = new Set(trial.assessment.heldItems.flatMap(item => item.reason === 'peers-disagree' ? [item.sourceId] : []));
-  const format = new Intl.DateTimeFormat(i18n.language, { timeZone: 'Europe/Rome', dateStyle: 'short', timeStyle: 'short' });
+  const format = new Intl.DateTimeFormat(i18n.language, { timeZone: resort.timeZone ?? 'Europe/Rome', dateStyle: 'short', timeStyle: 'short' });
   const clock = (iso: string) => format.format(new Date(iso));
 
-  const rows = visible && visible.rows.map((row): StatusReportRow => ({
-    id: row.id, area: row.area, kind: row.kind, ref: null, name: row.name,
+  const rows = visible && mergeAlike(visible.rows.map((row): StatusReportRow => ({
+    id: row.id, area: row.area, kind: row.kind, ref: null,
+    name: row.category && NAMELESS.test(row.name) ? t(`liftType.${row.category.replace(/-/g, '_')}`, { defaultValue: row.name }) : row.name,
     tone: row.status === 'preparation' || shared.has(row.id) ? 'partial' : row.status,
-    status: t(shared.has(row.id) ? 'statusReport.partlyClosed' : (previous || overdue) && row.status !== 'unknown' ? `statusReport.previous.${row.status}`
+    status: t(row.night && !previous ? 'statusReport.night' : shared.has(row.id) ? 'statusReport.partlyClosed' : (previous || overdue) && row.status !== 'unknown' ? `statusReport.previous.${row.status}`
       : row.status === 'preparation' ? 'statusReport.preparation' : `statusPilot.state.${row.status}`),
     closure: row.status === 'closed' ? 'now' : row.status === 'preparation' && !previous && !overdue ? 'preparing' : undefined,
     notApplied: (row.status === 'closed' || (row.status === 'preparation' && !overdue)) && !previous && !reviewed.has(row.id),
@@ -38,7 +43,7 @@ export function ListedStatusReport({ resort, trial }: {
         : shared.has(row.id) ? 'madonnaPilot.inferredPisteAccessDetail' : reviewed.has(row.id) ? 'statusReport.matched'
           : disagreeing.has(row.id) ? 'sellaStatus.disagreeingClosure' : 'sellaStatus.unmatchedClosure')}</span>
     </>,
-  }));
+  })));
 
   const info = (area: string | null) => {
     const coverage = (kind: 'lift' | 'piste') => {

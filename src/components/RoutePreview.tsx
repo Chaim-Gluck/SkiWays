@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { Route } from '../types/domain';
-import { fmtClock, fmtDistance, fmtDuration } from '../utils/format';
+import { fmtClock, fmtDistance, fmtDuration, fmtMinuteOfDay } from '../utils/format';
 import { liftText } from '../utils/liftText';
 import { routeOptionLabels } from '../utils/routeLabels';
 import Box from '@mui/material/Box';
@@ -9,6 +9,7 @@ import { PlanMetrics } from './PlanSurfaces';
 import { GondolaIcon } from './GondolaIcon';
 import { MapOptionCard } from './MapOptionCard';
 import { RouteObjectivePills } from './RouteObjectivePills';
+import { LiftClosingNotice, type ClosingInfo } from './LiftClosing';
 import { RouteSafetyCue } from './RoutePlanningNotices';
 
 const SLOPE_HEX: Record<string, string> = {
@@ -23,6 +24,7 @@ interface Props {
   onDetails: () => void;
   onDismiss: () => void;
   bottom: number | string;
+  closingInfo?: ClosingInfo;
 }
 
 /**
@@ -30,7 +32,7 @@ interface Props {
  * start navigation without digging into the controls sheet/sidebar. Positioned absolutely inside
  * the map area so it centres over the map on both desktop and mobile.
  */
-export function RoutePreview({ routes, selectedIndex, onSelect, onStart, onDetails, onDismiss, bottom }: Props) {
+export function RoutePreview({ routes, selectedIndex, onSelect, onStart, onDetails, onDismiss, bottom, closingInfo }: Props) {
   const { t } = useTranslation();
   const n = routes.length;
   const r = routes[selectedIndex];
@@ -39,7 +41,8 @@ export function RoutePreview({ routes, selectedIndex, onSelect, onStart, onDetai
   const colorParts = Object.entries(s.colorBreakdownM).filter(([, m]) => (m ?? 0) > 0);
   const cycle = (d: number) => onSelect((selectedIndex + d + n) % n);
   const leaveBy = s.timingMode === 'arrive_by' && !!s.startTime;
-  const clock = leaveBy ? s.startTime : s.arriveTime;
+  const closing = closingInfo?.of(r) ?? null;
+  const clock = !leaveBy ? s.arriveTime : closing ? new Date(closing.leaveBy).toISOString() : s.startTime;
   const labels = routeOptionLabels(routes)[selectedIndex];
 
   return (
@@ -54,7 +57,8 @@ export function RoutePreview({ routes, selectedIndex, onSelect, onStart, onDetai
       <PlanMetrics readings={[
         [t('app.routes.travelTime'), fmtDuration(s.totalDurationS)],
         [t('app.routes.distance'), fmtDistance(s.totalDistanceM)],
-        ...(clock ? [[t(leaveBy ? 'route.leaveBy' : 'app.routes.eta'), fmtClock(clock)] as const] : []),
+        ...(closing?.state === 'late' ? [[t('closing.opens'), fmtMinuteOfDay(closing.stop.openMin)] as const]
+          : clock ? [[t(leaveBy ? 'route.leaveBy' : 'app.routes.eta'), fmtClock(clock)] as const] : []),
       ]} />
       <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.875 }}>
         <GondolaIcon sx={{ fontSize: 16 }} />
@@ -69,6 +73,7 @@ export function RoutePreview({ routes, selectedIndex, onSelect, onStart, onDetai
         </Box>
       )}
 
+      {closing && closingInfo && <Box sx={{ mt: 1 }}><LiftClosingNotice closing={closing} info={closingInfo} /></Box>}
       <RouteSafetyCue route={r} />
     </MapOptionCard>
   );

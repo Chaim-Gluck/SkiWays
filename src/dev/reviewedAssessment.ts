@@ -100,7 +100,7 @@ export interface ReviewedAssessment {
  * Apply a reviewed registry to one report. Null means the graph itself is unusable. The caller owns
  * source identity and observation time: `current` says whether this report may close anything now.
  */
-export function assessReviewedRows<R extends { id: string; name: string; status: string; reserved?: unknown }, E extends ReviewedEntry>(
+export function assessReviewedRows<R extends { id: string; name: string; status: string; reserved?: unknown; hours?: string | null }, E extends ReviewedEntry>(
   sourceRows: readonly R[], graph: ResortGraph | null, resortId: string, registry: ReadonlyMap<string, E>,
   sameSource: (row: R, source: E['source']) => boolean, current: boolean,
 ): ReviewedAssessment | null {
@@ -134,6 +134,7 @@ export function assessReviewedRows<R extends { id: string; name: string; status:
       sourceId: row.id, kind: entry.feature.kind === 'piste' ? 'piste' : 'lift', name: row.name,
       edgeIds: edges.map(edge => edge.id).sort(),
       state: row.status === 'closed' || row.status === 'preparation' || row.status === 'open' ? row.status : 'unknown',
+      ...(row.hours && entry.feature.kind !== 'piste' ? { hours: row.hours } : {}),
       ...(row.status === 'open' ? { canShowSharedOpen: true as const } : {}),
       ...(shut(row.status) ? { canShareClosureOverlay: true as const } : {}),
     });

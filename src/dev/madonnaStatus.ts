@@ -1,5 +1,5 @@
 import { openingTime, reportLife } from './reportLife.ts';
-import { fetchedTimestamp, resolveRomeTime, wallAt } from './statusClock.ts';
+import { fetchedTimestamp, resolveWallTime, wallAt } from './statusClock.ts';
 import { requestStatusPreview } from './statusRequest.ts';
 
 export const MADONNA_PILOT_PATH = '/__dev/madonna-status';
@@ -177,7 +177,7 @@ export function trainingNote(row: MadonnaRow, retrievedAt: string) {
   if (!match || retrieved === null) return null;
   const [day, month] = [Number(match[1]), Number(match[2])];
   const allDay = match[3] === undefined;
-  const at = (year: number, hour: number, minute: number, second = 0) => resolveRomeTime({ year, month, day, hour, minute, second });
+  const at = (year: number, hour: number, minute: number, second = 0) => resolveWallTime({ year, month, day, hour, minute, second });
   // The note has no year, and the season crosses New Year.
   const { year } = wallAt(retrieved);
   const nearest = [year - 1, year, year + 1].flatMap(option => {
