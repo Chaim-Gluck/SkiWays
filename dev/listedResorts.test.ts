@@ -149,6 +149,7 @@ test('the shared endpoint reads each resort from its own fixed pages, and one fa
     'https://www.soelden.com/en/live-information/status?card=lifts': soelden(),
     'https://www.pontedilegnotonale.com/en/ski-area/lifts/': tonale(10), 'https://www.pontedilegnotonale.com/en/ski-area/runs/': tonale(20),
     'https://monterosaski.eu/en/in-tempo-reale/skirama/monterosa-ski-3-valli': monterosa,
+    'https://monterosaski.eu/en/schedules-monterosa-ski-area-19384': '<p></p>',
   };
   ARLBERG_PAGES.forEach((page, i) => { pages[page] = arlberg()[i]; });
   const html = (body: string, status = 200) => new Response(body, { status, headers: { 'Content-Type': body.startsWith('{') ? 'application/json' : 'text/html; charset=utf-8' } });

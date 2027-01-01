@@ -12,6 +12,8 @@ export interface ReviewedLiftWays {
   /** Whether the mapped service also carries skiers down. */
   download: boolean;
   ways: readonly { id: number; name: string | null; line: ReviewedLine }[];
+  /** Same-name stages that were reviewed as other records. Any further one still needs a review. */
+  siblings?: readonly number[];
 }
 
 export function resolveReviewedLiftWays(
@@ -43,6 +45,7 @@ export function resolveReviewedLiftWays(
   if (components(owned).length !== 1 || owned.some(edge => edge.isDownload) !== feature.download) return null;
   // A new same-name section needs a fresh review rather than silently escaping the closure.
   if (graph.edges.some(edge => edge.kind === 'lift' && !edge.custom && !edge.synthetic && edge.liftWayId !== undefined
-    && edge.liftType === feature.liftType && names.has(edge.liftName ?? '') && !pinned.has(edge.liftWayId))) return null;
+    && edge.liftType === feature.liftType && names.has(edge.liftName ?? '') && !pinned.has(edge.liftWayId)
+    && !feature.siblings?.includes(edge.liftWayId))) return null;
   return owned;
 }

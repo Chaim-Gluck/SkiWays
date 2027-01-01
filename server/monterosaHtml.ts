@@ -1,5 +1,6 @@
 import { ListedDataError, readListedPreview, type ListedPreview, type ListedRow } from '../src/dev/listedStatus.ts';
 import { attr, pageElements, slug } from './htmlTools.ts';
+import { monterosaHours } from './monterosaHours.ts';
 
 const AREAS = [{ id: 'ayas', name: 'Ayas' }, { id: 'gressoney', name: 'Gressoney' }, { id: 'alagna', name: 'Alagna' }] as const;
 
@@ -7,7 +8,8 @@ const AREAS = [{ id: 'ayas', name: 'Ayas' }, { id: 'gressoney', name: 'Gressoney
  * The resort's live ski map marks every lift and piste. It names no valley, but lists each valley's
  * lifts and then its pistes, so a lift after a piste starts the next one.
  */
-export function parseMonterosaPage(html: string, retrievedAt: string): ListedPreview {
+export function parseMonterosaPage(html: string, retrievedAt: string, timetable = ''): ListedPreview {
+  const hours = monterosaHours(timetable);
   const rows = new Map<string, ListedRow>();
   let valley = 0;
   let previous: ListedRow['kind'] = 'lift';
@@ -25,7 +27,7 @@ export function parseMonterosaPage(html: string, retrievedAt: string): ListedPre
     const id = `${kind}:${slug(name)}`;
     if (!AREAS[valley] || rows.has(id)) throw new ListedDataError('Unexpected Monterosa list');
     rows.set(id, {
-      id, area: AREAS[valley].id, kind, name, category: null, hours: null,
+      id, area: AREAS[valley].id, kind, name, category: null, hours: hours.get(id) ?? null,
       status: state === 'open' ? 'open' : state === 'closed' || reserved ? 'closed' : 'unknown', ...(reserved ? { reserved } : {}),
     });
   }

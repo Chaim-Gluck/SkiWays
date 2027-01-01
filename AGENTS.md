@@ -1431,6 +1431,17 @@ npm run probe:liftmix        # lift counts by type per resort — a quick read o
   that edits a field another pass derived a decision from owes that decision a re-derivation, and the
   cheapest way to find the gap is to dump one neighbourhood and ask *why* of each one-way edge —
   `files/whyoneway.ts` prints exactly that, with the failing rule named.
+- **A tunnel has no height in a DEM.** Both rasters read the ground above or beside it. Klein Matterhorn's station tunnel
+  (`tunnel=yes`, `layer=-1`, published at about 3820 m) read 3704-3778 m, below its glacier exit at 3812 m, so piste 85 pointed
+  into the station and **no route led from Zermatt to Cervinia**. Fixed 2027-01-01 by pinning the whole tunnel, its split twin
+  and the exit: without the exit pin, the consensus pass lowered that instead. No check saw it, because a sign-off for the small
+  Balmbrunnen dead end matched the whole 335-node Swiss side (B20 in the backlog). After any fix near a border or hub, compare what each place can reach
+  in the old and new graph.
+- **An edge that a correction turns around is not its own way back.** `addFlatReverse` used to find the edge's old
+  direction and skip the reverse traverse. Fixed 2027-01-01; on a rebuild it adds one link each in Alpe d'Huez and Portes
+  du Soleil, and nothing elsewhere.
+- **To rebuild without downloading the map again, pass `--ttl-days=3650`.** After 30 days a plain `npm run data <id>` fetches
+  new data, which mixes other changes into a small fix.
 - **A big lift station is a BUILDING, so the vertical between it and the piste beside it is stairs,
   not snow.** The DEM samples the ground at the station's footprint - often the boarding level, or
   the road outside - while skiers leave from the top floor. Paradiski's Vanoise Express base reads
@@ -3083,7 +3094,8 @@ left, and "Too late for this route today" after that; Navigate then asks first. 
 would miss a lift, the search looks for another way before saying so. Several missed lifts: the first one reached is named, the
 rest open in a list in route order, and the Navigate question shows them all. Closing times are shown on the resort's clock. While
 navigating, a notice (spoken once) appears when under ten minutes are to spare. `closingAhead.ts` also runs in Android's
-locked-screen engine, which has no `Intl`, so time zones stay out of it. Tonale and Monterosa publish no hours. Sella Ronda's
+locked-screen engine, which has no `Intl`, so time zones stay out of it. Tonale publishes no hours. Monterosa's come from its
+separate timetable page (`monterosaHours.ts`), and the report never waits for it. Sella Ronda's
 are today's entry in its season timetable, which also lists summer.
 
 **A report counts from one opening to the next, not until midnight** (`src/dev/reportLife.ts`, used
@@ -3162,6 +3174,11 @@ Sölden, Ski Arlberg, Passo Tonale and Monterosa use compact registries built by
   as the page's "load more" button does; the page itself lists only ten rows. Both sides number
   pistes alike: match on the number, then check every differing name and grade by hand.
 - A lift the map draws as pieces meeting at a station, not end to end, is pinned as `'branched'`.
+- **Zermatt-Cervinia** (2027-01-01) needs five lists, one per area, from Zermatt Bergbahnen; they cover the Italian side too.
+  The legal notice allows copying only with a mention of Zermatt Bergbahnen AG, so that credit stays visible. Lifts carry IDs, pistes
+  don't. Both countries reuse piste numbers: match by area, number and name. Stages sharing one map name (Matterhorn
+  Express, Kumme) are pinned by way, with the others as `siblings`. It lists only part of the Italian lifts, and an unlisted item stays
+  unknown. The older DEV-only Cervinia trial uses another feed without known reuse terms; don't publish that one.
 - **Gudauri** reads the JSON list behind mta.ski (its page shows "Unconfirmed" until its script has run). It keeps its own
   time, three hours ahead: `timeZone` on the resort reaches every clock rule. Names repeat, so rows go by ID. At closing
   the operator marks everything closed; only items with an older check time are closures, the rest is `night`.

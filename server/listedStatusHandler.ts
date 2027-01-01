@@ -8,9 +8,12 @@ import { parseMonterosaPage } from './monterosaHtml.ts';
 import { parseSoeldenPage } from './soeldenHtml.ts';
 import { parseTonalePages } from './tonaleHtml.ts';
 import { parseVerbierPage } from './verbierHtml.ts';
+import { parseZermattLists, ZERMATT_PAGES } from './zermattHtml.ts';
 
 interface ListedSource {
   pages: readonly string[];
+  /** A page with lift hours only. Read after the others, as '' when it can't be loaded: the report must not wait for it. */
+  timetable?: string;
   /** The pages are JSON tables that the operator's site itself asks for with POST. */
   tables?: boolean;
   /** The operator's own page asks for this JSON list. */
@@ -35,8 +38,10 @@ export const LISTED_SOURCES: Readonly<Record<string, ListedSource>> = {
     parse: ([lifts, pistes], at) => parseTonalePages(lifts, pistes, at),
   },
   'monterosa-ski': {
-    pages: ['https://monterosaski.eu/en/in-tempo-reale/skirama/monterosa-ski-3-valli'], parse: ([page], at) => parseMonterosaPage(page, at),
+    pages: ['https://monterosaski.eu/en/in-tempo-reale/skirama/monterosa-ski-3-valli'], parse: ([page, hours], at) => parseMonterosaPage(page, at, hours),
+    timetable: 'https://monterosaski.eu/en/schedules-monterosa-ski-area-19384',
   },
+  'cervinia-zermatt': { pages: ZERMATT_PAGES, json: true, parse: parseZermattLists },
   gudauri: {
     pages: ['https://mta.ski/api/operations-inventory?slug=gudauri-kobi&locale=en'], json: true, timeZone: GUDAURI_TIME_ZONE,
     parse: ([page], at) => parseGudauriStatus(page, at),
@@ -57,9 +62,11 @@ async function fetchPage(page: string, tables: boolean, json: boolean, fetcher: 
 }
 
 /** Every page must load. The report counts from the start, so no item looks newer than it is. */
-export async function fetchListedStatus({ pages, tables = false, json = tables, parse }: ListedSource, fetcher = fetch, now = Date.now): Promise<ListedPreview> {
+export async function fetchListedStatus({ pages, timetable, tables = false, json = tables, parse }: ListedSource, fetcher = fetch, now = Date.now): Promise<ListedPreview> {
   const at = new Date(now()).toISOString();
-  return parse(await Promise.all(pages.map(page => fetchPage(page, tables, json, fetcher, now))), at);
+  const load = (page: string) => fetchPage(page, tables, json, fetcher, now);
+  const [hours, ...loaded] = await Promise.all([timetable ? load(timetable).catch(() => '') : '', ...pages.map(load)]);
+  return parse([...loaded, hours], at);
 }
 
 export function createListedStatusHandler({ fetcher = fetch, now = Date.now }: { fetcher?: typeof fetch; now?: () => number } = {}) {

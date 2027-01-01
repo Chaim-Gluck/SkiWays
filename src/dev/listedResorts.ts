@@ -5,6 +5,7 @@ import { MONTEROSA_REVIEWED } from './monterosaReviewed.ts';
 import { SOELDEN_REVIEWED } from './soeldenReviewed.ts';
 import { TONALE_REVIEWED } from './tonaleReviewed.ts';
 import { VERBIER_REVIEWED } from './verbierReviewed.ts';
+import { ZERMATT_REVIEWED } from './zermattReviewed.ts';
 
 export const LISTED_RESORTS: readonly ListedResort[] = [
   {
@@ -69,6 +70,21 @@ export const LISTED_RESORTS: readonly ListedResort[] = [
     credit: 'Monterosa Ski',
     sourcePage: 'https://monterosaski.eu/en/in-tempo-reale/skirama/monterosa-ski-3-valli',
     reviewed: MONTEROSA_REVIEWED,
+  },
+  {
+    resortId: 'cervinia-zermatt',
+    sourceId: 'zermatt-bergbahnen-live',
+    areas: [
+      { id: 'rothorn', name: 'Rothorn' },
+      { id: 'gornergrat', name: 'Gornergrat' },
+      { id: 'glacier', name: 'Matterhorn Glacier Paradise' },
+      { id: 'cervinia', name: 'Breuil-Cervinia' },
+      { id: 'valtournenche', name: 'Valtournenche' },
+    ],
+    // The legal notice permits copying only with this mention.
+    credit: 'Zermatt Bergbahnen AG',
+    sourcePage: 'https://www.matterhornparadise.ch/en/information/lifts-and-pistes',
+    reviewed: ZERMATT_REVIEWED,
   },
   {
     resortId: 'gudauri',

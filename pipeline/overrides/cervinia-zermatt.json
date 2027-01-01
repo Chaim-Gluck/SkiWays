@@ -45,6 +45,32 @@
     {
       "node": "n3400152764",
       "ele": 3461
+    },
+    {
+      "_why": "Klein Matterhorn tunnel (w22341541, w1036016461: tunnel=yes, layer=-1, oneway=no, note 'Tunnel through peak to glacier'). Both DEMs read the outer face of the peak above or beside it, 3704-3778 m, below the glacier exit n713084048 at 3812 m, so piste 85 pointed INTO the station and nobody could leave it towards the glacier or Italy. The top station is published at about 3820 m. Heights run evenly from the glacier exit to there, so the paved tunnel stays walkable both ways. Pin the whole group, including the split twin sn11017749649: one unpinned node would leave a hole.",
+      "node": "n240324415",
+      "ele": 3820
+    },
+    {
+      "node": "n9631079070",
+      "ele": 3816
+    },
+    {
+      "node": "n5069111999",
+      "ele": 3817
+    },
+    {
+      "node": "n11017749649",
+      "ele": 3817
+    },
+    {
+      "node": "sn11017749649",
+      "ele": 3815
+    },
+    {
+      "_why": "The glacier exit of that tunnel, held at the height it already had. Otherwise the consensus pass lowers it to match the peak's outer face and turns the first metres of pistes 85 and 86 around.",
+      "node": "n713084048",
+      "ele": 3811.5
     }
   ],
   "_comment_zermatt_village": "n253323900 <-> n240240207: Zermatt village. The runs and paths ending on the Moosstrasse / Zen Steckenstrasse side of the village (16 nodes, incl. the Zmutt ski route) had no link to the Matterhorn Express base 100 m away and 9 m higher, so the whole lower-village side was a trapped basin. Zermatt is car-free and skiers routinely walk or skate the last block between a run-out and a lift station, so this is a flat traverse both ways.",

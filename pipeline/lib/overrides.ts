@@ -384,7 +384,11 @@ export function applyOverrides(graph: ResortGraph, ov: Overrides): ResortGraph {
         // A piste (or skiable_down connector) now pointing uphill is flipped to descend.
         if (drop > 0 && (e.kind === 'piste' || e.connectorKind === 'skiable_down')) {
           const flipped: GraphEdge = { ...e, from: e.to, to: e.from, geometry: [...geom].reverse(), dropM: -Math.abs(drop) };
-          if (flipped.kind === 'piste') addFlatReverse(flipped, flipped.geometry, -Math.abs(drop));
+          if (flipped.kind === 'piste') {
+            // This edge's own old direction is not a way back: it is the one that just turned around.
+            if (prior.filter((x) => x.from === e.from && x.to === e.to).length === 1) havePair.delete(`${e.from}>${e.to}`);
+            addFlatReverse(flipped, flipped.geometry, -Math.abs(drop));
+          }
           return flipped;
         }
         if (e.kind === 'piste') addFlatReverse(e, geom, drop);
