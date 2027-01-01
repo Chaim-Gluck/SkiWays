@@ -306,6 +306,9 @@
     "terrain": "Type",
     "noRows": "No items reported for this selection. That does not mean the terrain is open.",
     "noReport": "No operator report yet. Use Refresh status to request one.",
+    "iconicRoute": "Iconic route",
+    "iconicRouteDetail": "This is an Iconic route over several pistes, not a piste of its own. Routes avoid the closed pistes on it.",
+    "closedOnRoute": "Closed on it now: {{pistes}}.",
     "notApplied": "Not applied to routes",
     "matched": "Matched to the map. Reported closures apply to routes."
   },
@@ -389,6 +392,7 @@
     "closedSummary": "Operator now: {{reported}} · My changes: {{manual}}"
   },
   "iconicDetails": {
+    "closedNow": "Closed now: {{names}}",
     "sources": "Winter map and source",
     "landmarks": "Route landmarks",
     "difficulty": "Difficulty",

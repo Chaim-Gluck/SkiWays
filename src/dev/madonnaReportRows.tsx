@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 import type { StatusReportRow } from '../components/ResortStatusReport';
 import { bidiName, fmtDistance } from '../utils/format';
+import { closedOnItinerary } from './madonnaItineraries';
 import { madonnaReadingAt, type MadonnaPreview } from './madonnaStatus';
 import { trainingText } from './madonnaTraining';
 import type { MadonnaRoutingTrial } from './useMadonnaRoutingTrial';
@@ -18,6 +19,7 @@ export function madonnaReportRows(
     const inferredSkiOut = !!review?.inferredSkiOutEdgeIds?.length;
     const partlyClosed = reading.state === 'closed' && !!review?.inferredPisteAccessEdgeIds?.length;
     const training = trainingText(row, now, snapshot.pageFetchedAt.pistes, t);
+    const closedOn = closedOnItinerary(row, snapshot, now);
     const restricted = reading.state === 'closed' || reading.state === 'partial';
     const lines = [
       reading.issue && t(`statusPilot.issue.${reading.issue}`, {
@@ -32,7 +34,9 @@ export function madonnaReportRows(
         && (row.hours ? t('madonnaPilot.hours', { value: bidiName(row.hours) }) : t('madonnaPilot.hoursUnknown')),
       row.kind === 'piste' && row.lengthM != null && !row.missing && t('madonnaPilot.length', { value: fmtDistance(row.lengthM) }),
       row.period && !row.missing && t('madonnaPilot.period', { value: bidiName(row.period) }),
-      trial?.enabled && t(heldRows.has(row.id) ? `madonnaTrial.hold.${heldRows.get(row.id)}`
+      closedOn && t('statusReport.iconicRouteDetail'),
+      closedOn?.length && t('statusReport.closedOnRoute', { pistes: closedOn.map(item => bidiName([item.ref, item.name].filter(Boolean).join(' \u00b7 '))).join(', ') }),
+      !closedOn && trial?.enabled && t(heldRows.has(row.id) ? `madonnaTrial.hold.${heldRows.get(row.id)}`
         : reviewedRows.get(row.id)?.mappedSectionsOnly ? 'madonnaPilot.mappedSections'
           : reviewedRows.has(row.id) ? 'statusReport.matched' : 'statusTrial.unreviewedItem'),
     ].filter((line): line is string => typeof line === 'string' && line !== '');
@@ -45,6 +49,7 @@ export function madonnaReportRows(
             : reading.state === 'partial' ? 'madonnaPilot.partialOpen' : `statusPilot.state.${reading.state}`),
       closure: restricted ? 'now' : training && !training.active ? 'later' : undefined,
       reason: training?.text,
+      note: closedOn ? t('statusReport.iconicRoute') : undefined,
       notApplied: restricted && ready && !!trial?.enabled && trial.usableReport && !review,
       details: lines.map(line => <span key={line}>{line}</span>),
     };

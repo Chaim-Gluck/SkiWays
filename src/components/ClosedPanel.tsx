@@ -31,7 +31,7 @@ import { ClosureLeading } from './ClosureSign';
 import { ReportInfoSlot } from './reportInfoSlot';
 import { PlanDialog, PlanFeature, PlanRow, PlanRows } from './PlanSurfaces';
 import { optionBPanelPalette } from '../themeStyles';
-import { panelTabsSx } from './panelStyles';
+import { panelTabsSx, stickyPanelTabsSx } from './panelStyles';
 
 const textActionSx = (theme: Theme) => ({
   color: optionBPanelPalette[theme.palette.mode].accent, fontSize: '0.75rem',
@@ -221,12 +221,10 @@ export function ClosedPanel({
       {operatorReport ? (
         <>
           <div ref={tabsStart} />
-          <Box sx={{
-            position: 'sticky', top: 0, zIndex: 1, bgcolor: 'background.paper', pb: 0.75,
-            // The mobile sheet pads its scroller, and rows would show in that gap above the strip.
-            '@media (max-width: 820px)': { top: '-10px', mt: '-10px', pt: '10px' },
+          <Box sx={[{
+            position: 'sticky', top: 0, zIndex: 2, bgcolor: 'background.paper', pb: 0.75,
             display: 'flex', alignItems: 'center', gap: 0.5,
-          }}>
+          }, stickyPanelTabsSx, { '@media (max-width: 820px)': { mb: 0 } }]}>
             <Tabs aria-label={t('app.closed.title')} value={view} variant="fullWidth"
               onChange={(_, next: 'report' | 'manual') => {
                 setView(next);

@@ -342,6 +342,24 @@ test('a closure that routes ignore says so on the row and explains why in its de
   assert((await render(fixture(), NOON)).rows.every(row => !row.notApplied));
 });
 
+test("an Iconic route in Madonna's report names the piste that closes it", async () => {
+  const snapshot = fixture();
+  const area = 'folgarida-marilleva' as const;
+  const piste = (sourceId: string, ref: string, name: string, open: boolean) => ({
+    ...row(sourceId, area, 'piste', name, 'Pista nera'), ref, rawStatus: open ? 'Aperto' : 'Chiuso', rawCode: open ? '1' : '0', missing: false });
+  snapshot.items = [...snapshot.items, piste('9001', '1', 'Nera Folgarida', false), piste('9002', '5', 'Provetti', true),
+    piste('2348', 'D', 'M. Spolverino - Folgarida', false), piste('2346', 'B', 'M.Vigo - Marilleva 1400', true)];
+  const { rows } = await render(snapshot, NOON, 'en', null, true);
+  const text = (name: string) => renderToStaticMarkup(<>{rows.find(item => item.name === name)!.details}</>);
+  const route = rows.find(item => item.ref === 'D')!;
+  assert.equal(route.note, 'Iconic route');
+  assert(text(route.name).includes('Closed on it now: 1 \u00b7 Nera Folgarida.'));
+  assert(!text(route.name).includes(escaped(en.madonnaTrial.hold.activity)));
+  assert(!text('M.Vigo - Marilleva 1400').includes('Closed on it now'));
+  assert.equal(rows.find(item => item.ref === '1')!.note, undefined);
+  assert.equal(reported(rows, 'Brenta Snowpark').notApplied, true, 'parks keep their own explanation');
+});
+
 test('Madonna same-day age advice does not discard displayed data and midnight changes its qualification', async () => {
   const { html: aged } = await render(fixture(), Date.parse('2026-11-18T12:00:00.000Z'));
   assert(aged.includes(escaped(en.madonnaPilot.refreshRecommended)));

@@ -34,6 +34,8 @@ export interface StatusReportRow {
   reason?: string;
   /** A reported restriction that routes ignore. Shown on the row; the reason belongs in the details. */
   notApplied?: boolean;
+  /** What kind of entry this is, where its name doesn't say. Takes the place of `notApplied`. */
+  note?: string;
   /** How many entries of the report this row stands for, when more than one. */
   times?: number;
   details: ReactNode;
@@ -85,7 +87,7 @@ function ClosedNow({ rows, filtered, areas, label, onOpen }: {
             <PlanRow compact key={row.id} opensDialog onClick={() => onOpen(row.id)} label={<bdi>{label(row)}</bdi>}
               leading={<ClosureLeading kind={row.kind} sign={group.id === 'later' ? 'later' : 'closed'} />}
               detail={[row.reason ?? row.status, areas.find(area => area.id === row.area)?.name,
-                row.notApplied && t('statusReport.notApplied')].filter(Boolean).join(' \u00b7 ')} />
+                row.note ?? (row.notApplied && t('statusReport.notApplied'))].filter(Boolean).join(' \u00b7 ')} />
           ))}</PlanRows>
         </Box>
       ))}
@@ -183,7 +185,7 @@ export function ResortStatusReport({ areas, rows, busy, warning, placeholder, in
       {shown && (shown.length ? <PlanRows>
         {shown.map(row => (
           <PlanRow compact key={row.id} opensDialog onClick={() => setDetailId(row.id)} label={<bdi>{label(row)}</bdi>}
-            detail={row.notApplied ? t('statusReport.notApplied') : undefined}
+            detail={row.note ?? (row.notApplied ? t('statusReport.notApplied') : undefined)}
             trailing={<><StatusChip row={row} /><PlanChevron direction="forward" /></>} />
         ))}
       </PlanRows> : <Typography variant="body2" color="text.secondary">{t('statusReport.noRows')}</Typography>)}

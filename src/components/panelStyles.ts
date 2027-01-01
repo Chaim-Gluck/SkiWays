@@ -14,6 +14,17 @@ export const mapControlButtonSx = {
   '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: -3 },
 } satisfies SxProps<Theme>;
 
+/**
+ * Keeps a panel's tabs in view while the sheet scrolls under them, on phones. The sheet pads its scroller by
+ * 10px, so the strip covers that gap too. Above 1, because a select's label sits at 1 and would show through.
+ */
+export const stickyPanelTabsSx = {
+  '@media (max-width: 820px)': {
+    position: 'sticky', top: '-10px', mt: '-10px', pt: '10px', pb: 0.75, mb: 0.75, zIndex: 2, bgcolor: 'background.paper',
+    '& .MuiTabs-root': { mb: 0 },
+  },
+} satisfies SxProps<Theme>;
+
 export const panelTabsSx = {
   minHeight: 40,
   mb: 1.5,

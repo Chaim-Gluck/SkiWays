@@ -13,8 +13,9 @@ import DownhillSkiingIcon from '@mui/icons-material/DownhillSkiing';
 import MapIcon from '@mui/icons-material/Map';
 import type { IconicRouteOverview, IconicRoutesOverview } from '../data/iconicRoutes';
 import { loadIconicRoutes } from '../data/resortData';
-import { measureIconicProfile } from '../routing/iconicProfile';
-import { optionBPanelPalette } from '../themeStyles';
+import { closedOnIconicRoute, measureIconicProfile } from '../routing/iconicProfile';
+import { bidiName } from '../utils/format';
+import { operatorStatusTones, optionBPanelPalette } from '../themeStyles';
 import type { ResortGraph } from '../types/domain';
 import { IconicDirectionArrow } from './IconicDirectionArrow';
 import { IconicRouteDetails } from './IconicRouteDetails';
@@ -26,7 +27,11 @@ type OverviewState =
   | { kind: 'loading' | 'missing' | 'error' }
   | { kind: 'ready'; overview: IconicRoutesOverview };
 
-type Props = { resortId: string } & ({
+type Props = {
+  resortId: string;
+  /** Everything shut now, by the resort or by the skier. */
+  closedKeys?: readonly string[];
+} & ({
   graph?: ResortGraph | null;
   featured: { preferredId?: string; onView: (route: IconicRouteOverview) => void };
 } | {
@@ -113,6 +118,24 @@ export function IconicRoutesPanel(props: Props) {
     const routes = isFeatured ? (featuredRoute ? [featuredRoute] : []) : overview?.routes;
     return new Map(graph && routes ? routes.map(route => [route.id, measureIconicProfile(graph, route)]) : []);
   }, [graph, isFeatured, overview, featuredRoute]);
+  // The list is rebuilt with every clock tick; only its content matters.
+  const closedSignature = JSON.stringify(props.closedKeys ?? []);
+  const closures = useMemo(() => {
+    const keys: string[] = JSON.parse(closedSignature);
+    const routes = isFeatured ? (featuredRoute ? [featuredRoute] : []) : overview?.routes;
+    return new Map(graph && routes && keys.length ? routes.map(route => [route.id, closedOnIconicRoute(graph, route, keys)]) : []);
+  }, [graph, isFeatured, overview, featuredRoute, closedSignature]);
+  const closedText = (route: IconicRouteOverview, most = Infinity) => {
+    const names = closures.get(route.id);
+    if (!names?.length) return null;
+    const more = names.length - most;
+    return t('iconicDetails.closedNow', { names: [...names.slice(0, most).map(item => bidiName(item)),
+      ...(more > 0 ? [t('closing.more', { count: more })] : [])].join(', ') });
+  };
+  const closedLine = (route: IconicRouteOverview) => {
+    const text = closedText(route, 2);
+    return text && <Box component="span" sx={theme => ({ display: 'block', fontWeight: 700, color: operatorStatusTones[theme.palette.mode].closed[1] })}>{text}</Box>;
+  };
   const name = (route: IconicRouteOverview) => route.name
     ? <bdi>{route.name}</bdi> : t(`app.resort.iconicDirection.${route.direction}`);
   const whole = new Intl.NumberFormat(i18n.resolvedLanguage, { maximumFractionDigits: 0 });
@@ -137,7 +160,7 @@ export function IconicRoutesPanel(props: Props) {
       <Box sx={{ mb: 1 }}>
         <PlanFeature label={t('app.resort.featuredIconic')} title={name(route)}
           hint={t(reasonKey, { defaultValue: t('app.resort.iconicBlurb') })} />
-        {profile && <Typography component="div" variant="caption" color="text.secondary" sx={{ mt: 0.75 }}>{readings(profile, true)}</Typography>}
+        {profile && <Typography component="div" variant="caption" color="text.secondary" sx={{ mt: 0.75 }}>{readings(profile, true)}{closedLine(route)}</Typography>}
         <Button size="small" onClick={() => featured.onView(route)}>{t('app.resort.viewIconic')}</Button>
       </Box>
     );
@@ -185,6 +208,7 @@ export function IconicRoutesPanel(props: Props) {
                 detail={<>
                   {profile && readings(profile, false)}
                   {!profile && !route.loop && t('app.resort.iconicDirection.descent')}
+                  {closedLine(route)}
                 </>} />
             );
           })}
@@ -206,6 +230,7 @@ export function IconicRoutesPanel(props: Props) {
             </Button>
             {selectedId && <Button size="small" onClick={onClear}>{t('common.clear')}</Button>}
           </Box>
+          {closedText(selected) && <Alert severity="warning" sx={{ mt: 1, py: 0.25 }}>{closedText(selected)}</Alert>}
           <Button fullWidth variant="contained" startIcon={<DownhillSkiingIcon />} sx={{ mt: 1 }}
             disabled={!selected.routing} onClick={() => onSki(selected)}>
             {t('longest.skiThisRun')}

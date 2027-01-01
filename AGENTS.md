@@ -3148,6 +3148,16 @@ closed sign, and a route over it says so (`marked_open`).
 sits beside each sign, because the signs would push it off the line. `joinLines` joins a piste's or lift's
 pieces before labels are placed: the graph cuts them at every junction, and short pieces got no number.
 
+**Madonna's report also lists Iconic routes** (A-D, DoloMitica Tour, Dolomitica Star) beside the pistes they use. They are labelled as
+such, with the closed pistes on them (`madonnaItineraries.ts`), and are never closures of their own: the pistes close by themselves. The
+operator isn't consistent about them, so don't infer a piste's state from a route's.
+
+**The Iconic list says what is closed on a route** (`closedOnIconicRoute`), in every resort, from the same closures routes use, the skier's
+own included. It says nothing while a marked alternative still gets through.
+
+**Tabs stay in view while a phone sheet scrolls** through one shared style, `stickyPanelTabsSx`. Its z-index must be above 1, where MUI draws
+a select's label.
+
 **Operator lists (Verbier first)** share one path, so another resort needs only a page reader
 under `server/`, a fixed URL in `LISTED_SOURCES`, a reviewed registry and an entry in
 `src/dev/listedResorts.ts`. `reviewedAssessment.ts` does the matching for these and for Sella

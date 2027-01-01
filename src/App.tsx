@@ -144,7 +144,7 @@ import { MapView, type LonLat, type RouteFeatureCollection } from './components/
 import { PointPicker } from './components/PointPicker';
 import { ArriveTimePicker } from './components/ArriveTimePicker';
 import { AccordionSection } from './components/AccordionSection';
-import { mapControlButtonSx, panelTabsSx } from './components/panelStyles';
+import { mapControlButtonSx, panelTabsSx, stickyPanelTabsSx } from './components/panelStyles';
 import { PanelBackButton, PlanDialog, PlanFeature, PlanMetrics, PlanRow, PlanRows } from './components/PlanSurfaces';
 import { PanelTaskList } from './components/PanelTaskList';
 import type { ElevationEndpoint } from './utils/resortStats';
@@ -3241,6 +3241,7 @@ export default function App() {
                 card down 40 px at exactly the moment the user is reading it - the same "nothing
                 may jump" rule that gives the mobile sheet a single fixed height - and a greyed tab
                 says where the results are going to land. */}
+            <Box sx={stickyPanelTabsSx}>
             <Tabs
               value={planTab}
               onChange={(_, v: 'plan' | 'routes') => { setOpenSection(v); setDetailedPlan(null); }}
@@ -3263,6 +3264,7 @@ export default function App() {
                   : t('app.plan.tabOptions')}
               />
             </Tabs>
+            </Box>
 
           <Box role="tabpanel" id="plan-panel-plan" aria-labelledby="plan-tab-plan" hidden={planTab !== 'plan'}>
           {planTab === 'plan' && (
@@ -3438,7 +3440,7 @@ export default function App() {
               <Box>
                 {!isMobile && <Typography component="h3" variant="subtitle1" sx={{ fontWeight: 800, mb: 0.75 }}>{t('app.resort.explore')}</Typography>}
                 {openSection === 'longest' && (panelOpen || !isMobile) && (
-                  <IconicRoutesPanel key={resortId} resortId={resortId} graph={routingGraph}
+                  <IconicRoutesPanel key={resortId} resortId={resortId} closedKeys={currentClosedKeys} graph={routingGraph}
                     featured={{
                       preferredId: resortId === MADONNA_STATUS_RESORT ? 'spinale-direttissima' : undefined,
                       onView: route => {
@@ -3456,7 +3458,7 @@ export default function App() {
                 ]} />
               </Box>
             ) : showResortSwitcher && (
-              <Box sx={isMobile ? { position: 'sticky', top: '-10px', mt: '-10px', pt: '10px', zIndex: 1, bgcolor: 'background.paper', pb: 0.75, mb: 0.75 } : undefined}>
+              <Box sx={stickyPanelTabsSx}>
                 {!isMobile && <Button size="small" onClick={() => selectResortTab('overview')} sx={{ mb: 0.5 }}>
                   {t('app.resort.explore')}
                 </Button>}
@@ -3465,7 +3467,7 @@ export default function App() {
                   value={visibleResortTab}
                   onChange={(_, v: ResortTab) => selectResortTab(v)}
                   variant={showStatusPilot && !isMobile ? 'scrollable' : 'fullWidth'}
-                  sx={isMobile ? [panelTabsSx, { mb: 0 }] : panelTabsSx}
+                  sx={panelTabsSx}
                 >
                   <Tab value="longest" id="resort-tab-longest" aria-controls="resort-panel-longest"
                        icon={<EmojiEventsIcon />} iconPosition="start"
@@ -3501,7 +3503,7 @@ export default function App() {
 
           <Box role="tabpanel" id="resort-panel-iconic" aria-labelledby="resort-tab-iconic" hidden={visibleResortTab !== 'iconic'}>
             {visibleResortTab === 'iconic' && (
-              <IconicRoutesPanel key={resortId} resortId={resortId} graph={routingGraph} selectedId={iconicMapPreview?.route.id} initialRouteId={featuredIconicId}
+              <IconicRoutesPanel key={resortId} resortId={resortId} closedKeys={currentClosedKeys} graph={routingGraph} selectedId={iconicMapPreview?.route.id} initialRouteId={featuredIconicId}
                 onBackToResort={isMobile ? undefined : () => selectResortTab('overview')}
                 onScreenChange={setIconicScreen}
                 onSelect={selectIconicPreview} onClear={() => setIconicSelection(null)}
