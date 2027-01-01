@@ -122,7 +122,8 @@ test('live status is opt-in and its settings show one immediate switch without a
     ]) assert(html.includes(escaped(text)), text);
     assert(html.includes(`aria-label="${escaped(catalogue.common.close)}"`));
     assert(!html.includes(`>${escaped(catalogue.common.cancel)}<`));
-    assert.match(html, /<ul[^>]*aria-labelledby="live-status-not-supported"[^>]*><li><bdi>Verbier<\/bdi><\/li><\/ul>/);
+    const signs = [...html.matchAll(/data-testid="(CheckCircleIcon|HourglassEmptyIcon)"[\s\S]*?<bdi>([^<]+)<\/bdi>/g)].map(match => [match[2], match[1]]);
+    assert.deepEqual(signs, [['Madonna di Campiglio', 'CheckCircleIcon'], ['Verbier', 'HourglassEmptyIcon']]);
     assert.doesNotMatch(html, /<details\b|Partial routing coverage|כיסוי חלקי/);
     const switches = html.match(/<input[^>]*role="switch"[^>]*>/g) ?? [];
     assert.equal(switches.length, 1);

@@ -4,6 +4,8 @@ import DialogContent from '@mui/material/DialogContent';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Switch from '@mui/material/Switch';
 import Typography from '@mui/material/Typography';
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import HourglassEmptyIcon from '@mui/icons-material/HourglassEmpty';
 import { PlanDialog, PlanRow, PlanRows, type PanelBackAction } from './PlanSurfaces';
 import { optionBPanelPalette } from '../themeStyles';
 
@@ -50,17 +52,19 @@ export function LiveStatusSettingsDialog({ open, useLiveStatus, supported, unsup
         </Typography>
         <PlanRows>
           {supported.map(resort => (
-            <PlanRow compact key={resort.id} label={<bdi>{resort.name}</bdi>} />
+            <PlanRow compact key={resort.id} label={<bdi>{resort.name}</bdi>}
+              leading={<CheckCircleIcon aria-hidden sx={{ fontSize: 18, flexShrink: 0, color: 'success.main' }} />} />
           ))}
         </PlanRows>
         {unsupported.length > 0 && (
           <>
-            <Typography id="live-status-not-supported" component="h3" sx={sectionHeading}>{t('liveStatus.notSupported')}</Typography>
-            <Box component="ul" aria-labelledby="live-status-not-supported" sx={{
-              m: 0, ps: 2.5, pe: 0.5, pb: 0.5, display: 'grid', gap: 0.5, fontSize: '0.8125rem', lineHeight: 1.45,
-            }}>
-              {unsupported.map(resort => <li key={resort.id}><bdi>{resort.name}</bdi></li>)}
-            </Box>
+            <Typography component="h3" sx={sectionHeading}>{t('liveStatus.notSupported')}</Typography>
+            <PlanRows>
+              {unsupported.map(resort => (
+                <PlanRow compact key={resort.id} label={<bdi>{resort.name}</bdi>}
+                  leading={<HourglassEmptyIcon aria-hidden sx={{ fontSize: 18, flexShrink: 0, color: 'text.secondary' }} />} />
+              ))}
+            </PlanRows>
           </>
         )}
       </DialogContent>
