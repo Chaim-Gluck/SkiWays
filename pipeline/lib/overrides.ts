@@ -69,6 +69,8 @@ export interface Overrides {
   liftRideTimes?: { liftName: string; seconds: number; estimated?: boolean; why: string }[];
   /** Differently named lifts that skiers ride through without getting off, in order of travel. */
   throughRides?: { wayIds: number[]; why: string }[];
+  /** Lifts that only stand in for another one during maintenance. Routes skip them unless a live report lists them open. */
+  replacementLifts?: { wayIds: number[]; why: string }[];
   /** Preserve manual closures for a renamed lift or piste with an exact source way and current key. */
   legacyClosureKeys?: { wayId: number; current: string; previous: string }[];
   /**

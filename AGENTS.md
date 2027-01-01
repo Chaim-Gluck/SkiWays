@@ -3179,6 +3179,10 @@ Sölden, Ski Arlberg, Passo Tonale and Monterosa use compact registries built by
   don't. Both countries reuse piste numbers: match by area, number and name. Stages sharing one map name (Matterhorn
   Express, Kumme) are pinned by way, with the others as `siblings`. It lists only part of the Italian lifts, and an unlisted item stays
   unknown. The older DEV-only Cervinia trial uses another feed without known reuse terms; don't publish that one.
+- **Some lifts only stand in for another one** (`replacementLifts` in the override, 2027-01-01): Zermatt's three old cable cars run
+  only during maintenance, by the operator's timetable. Routes skip them, with or without live status, unless today's report lists
+  one as open (`replacements`, matched by area and exact name because their row IDs aren't known). They stay on the map, and
+  their card says so. Before marking a lift, check that no place loses a connection without it.
 - **Gudauri** reads the JSON list behind mta.ski (its page shows "Unconfirmed" until its script has run). It keeps its own
   time, three hours ahead: `timeZone` on the resort reaches every clock rule. Names repeat, so rows go by ID. At closing
   the operator marks everything closed; only items with an older check time are closures, the rest is `night`.

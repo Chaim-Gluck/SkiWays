@@ -111,7 +111,9 @@ export function TerrainInspector({ candidates, selected, onSelect, onDismiss, av
             </Box>
           )}
           {!operatorState && (
-            <Typography variant="caption" color="text.secondary">{t('terrain.reported.unknown')}</Typography>
+            <Typography variant="caption" color="text.secondary">
+              {t(selected.edge.replacementOnly ? 'terrain.replacementOnly' : 'terrain.reported.unknown')}
+            </Typography>
           )}
           {reason && <Typography variant="body2" sx={{ fontWeight: 600 }}>{reason}</Typography>}
           {operatorState && reportedTime && (

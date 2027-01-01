@@ -56,6 +56,13 @@ export function withReportedHours(graph: ResortGraph, hours: LiftHoursByEdge): R
   return { ...graph, edges: graph.edges.map(edge => edge.openingHours && hoursOf(edge, hours) ? { ...edge, openingHours: undefined } : edge) };
 }
 
+/** A replacement lift that today's report lists as open can be used like any other. */
+export function withRunningReplacements(graph: ResortGraph, open: ReadonlySet<string>): ResortGraph {
+  const runs = (edge: GraphEdge) => !!edge.replacementOnly && open.has(edge.routeStartParentId ?? edge.id);
+  return graph.edges.some(runs)
+    ? { ...graph, edges: graph.edges.map(edge => runs(edge) ? { ...edge, replacementOnly: undefined } : edge) } : graph;
+}
+
 export function closingStops(
   route: Pick<Route, 'legs'>, edges: ReadonlyMap<string, GraphEdge>, hours: LiftHoursByEdge,
   speeds: Preferences['speeds'], day: number, timeZone: string,

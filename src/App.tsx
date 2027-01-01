@@ -127,7 +127,7 @@ import { useAndroidTrip } from './hooks/useAndroidTrip';
 import { AndroidNavigation, AndroidVersion, androidWebOrigin, isAndroidApp, onSharedLink, shareOnAndroid, type AndroidAppVersion } from './native/android';
 import { createLockedTrip } from './native/lockedTrip';
 import { closingCue, upcomingClosing } from './routing/closingAhead';
-import { closingStops, hoursOf, planBeforeClosing, reportedLiftHours, routeClosing, withReportedHours, type RouteClosing } from './routing/liftClosing';
+import { closingStops, hoursOf, planBeforeClosing, reportedLiftHours, routeClosing, withReportedHours, withRunningReplacements, type RouteClosing } from './routing/liftClosing';
 import { LateStartDialog, type ClosingInfo } from './components/LiftClosing';
 import { voiceCueAt, type VoiceSample } from './routing/navigationVoice';
 import { NavOverlay, type SimulatedPosition } from './components/NavOverlay';
@@ -624,6 +624,7 @@ export default function App() {
   const [dismissedClosing, setDismissedClosing] = useState<string | null>(null);
   const openEvidence = useMemo(() => trialOpenEvidence(statusAssessment, managedStatusApplied),
     [statusAssessment, managedStatusApplied]);
+  const graphToday = (map: ResortGraph) => withRunningReplacements(withReportedHours(map, liftHours), openEvidence.open);
   const waitingForLiveStatus = wantsManagedStatus && !statusTrial.error
     && (!statusTrial.snapshot || (!effectiveGraph && status?.kind === 'loadingResort'
       && (!wantsLiveStatus || madonnaTrial.preview.assessment.reason === 'ready')));
@@ -1173,7 +1174,7 @@ export default function App() {
       ? [...context.closedKeys, ...unsupportedOpenings(context.openEvidence.open).map(id => `edge:${id}`)]
       : context.closedKeys;
     const current = openingUnverified ? null
-      : routeForNavigation(withReportedHours(plannerGraph, liftHours), prefs, selected, closedKeys, new Date(context.at));
+      : routeForNavigation(graphToday(plannerGraph), prefs, selected, closedKeys, new Date(context.at));
     const late = current && !evenIfLate ? routeClosing(current, stopsFor(current, context.at), context.at) : null;
     if (late?.state === 'late') {
       setLateStart(late);
@@ -1317,7 +1318,7 @@ export default function App() {
     const context = planningContext('now');
     const passed = previewMode ? navData?.passed ?? 0
       : waypointProgress.current?.route === navRoute ? waypointProgress.current.passed : 0;
-    const search = (missed: readonly string[] = []) => planItinerary(withReportedHours(plannerGraph, liftHours), {
+    const search = (missed: readonly string[] = []) => planItinerary(graphToday(plannerGraph), {
       resortId,
       fromNodeId: near.id,
       toNodeId: destination,
@@ -1464,7 +1465,7 @@ export default function App() {
     const safeClosedKeys = resumeOffer.fixedDescent
       ? [...context.closedKeys, ...unsupportedOpenings(context.openEvidence.open).map(id => `edge:${id}`)]
       : context.closedKeys;
-    const resumed = planResumedNavigation(effectiveGraph, resumeOffer, position, prefs, safeClosedKeys, new Date(context.at));
+    const resumed = planResumedNavigation(graphToday(effectiveGraph), resumeOffer, position, prefs, safeClosedKeys, new Date(context.at));
     if (resumed.error) {
       live.stop();
       setResumeError(resumed.error);
@@ -1872,7 +1873,7 @@ export default function App() {
     const constraints = unchangedDescentSections(descentSections.current, [fromId, ...via, toId]);
     const closedKeys = exact || constraints ? [...context.closedKeys,
       ...unsupportedOpenings(context.openEvidence.open).map(id => `edge:${id}`)] : context.closedKeys;
-    const planningGraph = withReportedHours(plannerGraph, liftHours);
+    const planningGraph = graphToday(plannerGraph);
     const replay = exact && routeForNavigation(planningGraph, prefs, exact, closedKeys, now);
     const search = (missed: readonly string[] = []) => planItinerary(planningGraph, {
         resortId,

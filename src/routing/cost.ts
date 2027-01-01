@@ -194,6 +194,10 @@ export function edgeCost(
     if (edge.liftType && edge.liftType !== 'people_mover' && !prefs.allowedLiftTypes.includes(edge.liftType)) {
       return { allowed: false, seconds: 0, distanceM, descentM, ascentM, weight: Infinity, warnings };
     }
+    // Someone already riding it is carried on; nobody else is sent there.
+    if (edge.replacementOnly && !edge.routeStartParentId) {
+      return { allowed: false, seconds: 0, distanceM, descentM, ascentM, weight: Infinity, warnings };
+    }
     const windows = parseDailyWindows(edge.openingHours);
     if (edge.openingHours && !isOpenAt(windows, arrival)) {
       return { allowed: false, seconds: 0, distanceM, descentM, ascentM, weight: Infinity, warnings };

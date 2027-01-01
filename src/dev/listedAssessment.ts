@@ -21,6 +21,11 @@ export interface ListedResort {
   credit: string;
   sourcePage: string;
   reviewed: readonly ListedReviewedEntry[];
+  /**
+   * Lifts the operator lists only while they stand in for another one, so their IDs aren't known beforehand.
+   * A row counts as one of these by its area and exact name; the map side is pinned like every other match.
+   */
+  replacements?: readonly ListedReviewedEntry[];
 }
 
 export type ListedReason = 'no-report' | 'no-graph' | 'invalid-time' | 'future-time' | 'different-day' | 'ready';
@@ -39,8 +44,18 @@ export const EMPTY_LISTED_ASSESSMENT: ListedAssessment = {
 const sameSource = (row: ListedRow, source: ListedReviewedEntry['source']) => row.area === source.area
   && row.kind === source.kind && row.name === source.name && row.category === source.category;
 
+const plainName = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
 export function createListedAssessor(resort: ListedResort) {
-  const registry = new Map(resort.reviewed.map(entry => [entry.source.id, entry]));
+  const reviewed = new Map(resort.reviewed.map(entry => [entry.source.id, entry]));
+  const withReplacements = (rows: readonly ListedRow[]) => {
+    const found = (resort.replacements ?? []).flatMap(entry => {
+      const named = rows.filter(row => !reviewed.has(row.id) && row.kind === entry.source.kind && row.area === entry.source.area
+        && plainName(row.name) === plainName(entry.source.name));
+      return named.length === 1 ? [{ ...entry, source: named[0] }] : [];
+    });
+    return found.length ? new Map([...reviewed, ...found.map(entry => [entry.source.id, entry] as const)]) : reviewed;
+  };
   return (snapshot: ListedPreview | null, graph: ResortGraph | null, now: number): ListedAssessment => {
     if (!snapshot) return EMPTY_LISTED_ASSESSMENT;
     const fetchedAt = fetchedTimestamp(snapshot.retrievedAt);
@@ -58,7 +73,7 @@ export function createListedAssessor(resort: ListedResort) {
     // Last night's "in preparation" says nothing once the resort has opened; its closures still might.
     const rows = !overdue ? snapshot.rows
       : snapshot.rows.map(row => row.status === 'preparation' ? { ...row, status: 'unknown' as const } : row);
-    const matched = assessReviewedRows(rows, graph, resort.resortId, registry, sameSource, reason === 'ready');
+    const matched = assessReviewedRows(rows, graph, resort.resortId, withReplacements(snapshot.rows), sameSource, reason === 'ready');
     return matched ? { ...base, ...matched } : { ...base, reason: 'no-graph' };
   };
 }

@@ -190,6 +190,8 @@ export interface GraphEdge {
   rideSeconds?: number;
   /** The reviewed ride time is itself an estimate, from similar lifts nearby. Shown with "~". */
   rideEstimated?: boolean;
+  /** Runs only while another lift is out of service. Routes skip it unless today's report says it is open. */
+  replacementOnly?: true;
 
   // Connector-only
   connectorKind?: ConnectorKind;

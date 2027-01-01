@@ -357,6 +357,12 @@ async function buildResort(resort: Resort, opts: { refresh: boolean; ttlDays: nu
     graph = { ...graph, edges: graph.edges.map(edge => edge.liftWayId !== undefined && wayIds.includes(edge.liftWayId)
       ? { ...edge, throughRide: `w${wayIds[0]}` } : edge) };
   }
+  for (const { wayIds } of ov?.replacementLifts ?? []) {
+    const missing = wayIds.filter(id => !graph.edges.some(edge => edge.liftWayId === id));
+    if (missing.length) throw new Error(`Replacement lift: no lift for w${missing.join(', w')}`);
+    graph = { ...graph, edges: graph.edges.map(edge => edge.liftWayId !== undefined && wayIds.includes(edge.liftWayId)
+      ? { ...edge, replacementOnly: true as const } : edge) };
+  }
   for (const { wayId, current, previous } of ov?.legacyClosureKeys ?? []) {
     let found = false;
     graph = { ...graph, edges: graph.edges.map(edge => {

@@ -1301,6 +1301,7 @@
     "rise": "Vertical rise",
     "stations": "Base: {{start}} · Top: {{end}}",
     "endpoints": "Start: {{start}} · Finish: {{end}}",
+    "replacementOnly": "Runs only as a replacement for another lift. Routes do not use it.",
     "publishedHours": "Published hours: {{hours}}",
     "retrievedAt": "Report retrieved at {{time}} resort time",
     "actions": "My changes",

@@ -109,6 +109,16 @@
       "why": "Checked on the map: the two ends really are ~1 m apart on the glacier plateau, so our near-level orientation is right and the DEM's 15 m drop is wrong."
     }
   ],
+  "replacementLifts": [
+    {
+      "wayIds": [
+        22338264,
+        22337638,
+        22341540
+      ],
+      "why": "The older cable cars Zermatt - Furi - Trockener Steg - Klein Matterhorn. Zermatt Bergbahnen's winter timetable 2026/27 (fahrplan_winter 2026_27.pdf, notes 3 and 8) runs them only while the Matterhorn Express or Glacier Ride I is in maintenance: until 2026-11-13 below Trockener Steg, and until 2026-10-30 and 2027-04-26 to 05-21 above it. Checked 2027-01-01: without them no place loses a connection."
+    }
+  ],
   "acceptedBasins": [
     {
       "nodes": [

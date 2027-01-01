@@ -5,6 +5,7 @@ import { MONTEROSA_REVIEWED } from './monterosaReviewed.ts';
 import { SOELDEN_REVIEWED } from './soeldenReviewed.ts';
 import { TONALE_REVIEWED } from './tonaleReviewed.ts';
 import { VERBIER_REVIEWED } from './verbierReviewed.ts';
+import { ZERMATT_REPLACEMENTS } from './zermattReplacements.ts';
 import { ZERMATT_REVIEWED } from './zermattReviewed.ts';
 
 export const LISTED_RESORTS: readonly ListedResort[] = [
@@ -85,6 +86,7 @@ export const LISTED_RESORTS: readonly ListedResort[] = [
     credit: 'Zermatt Bergbahnen AG',
     sourcePage: 'https://www.matterhornparadise.ch/en/information/lifts-and-pistes',
     reviewed: ZERMATT_REVIEWED,
+    replacements: ZERMATT_REPLACEMENTS,
   },
   {
     resortId: 'gudauri',
